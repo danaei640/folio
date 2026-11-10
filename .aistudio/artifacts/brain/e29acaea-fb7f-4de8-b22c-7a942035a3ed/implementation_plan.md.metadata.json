@@ -1,0 +1,6 @@
+{
+  "summary":  "Comprehensive implementation plan for Folio, a self-hosted, air-gapped editorial publishing platform and Obsidian-compatible knowledge studio featuring a Kinfolk-inspired guest publication, a Base-UI Mira editor/admin workspace, Plate.js rich-text and Obsidian syntax support, automatic 4-cell media grid grouping with lightbox rail, soft lease document locking, dynamic schema fields, and content-addressed MinIO/S3 object storage.",
+  "updatedAt":  "2026-11-10T08:06:08.366203045Z",
+  "requestFeedback":  true,
+  "userFacing":  true
+}
