@@ -3,6 +3,7 @@ import {
   FolderUp,
   FileText,
   Image as ImageIcon,
+  Film,
   CheckCircle2,
   X,
   Sparkles,
@@ -14,7 +15,13 @@ import {
   type ResolvedAttachment,
 } from '../lib/obsidianParser';
 import type { PostRecord } from '../types/folio';
-import { formatBytes } from '../lib/utils';
+import {
+  apiFetch,
+  formatBytes,
+  inferMimeTypeFromName,
+  isVideoMedia,
+  uploadMediaFileToMinio,
+} from '../lib/utils';
 
 interface ObsidianImportModalProps {
   isOpen: boolean;
@@ -29,18 +36,21 @@ interface StagedFolderFile {
   mimeType: string;
   isMarkdown: boolean;
   textContent?: string;
-  base64Data?: string;
+  fileObject?: File;
   publicUrl?: string;
 }
 
 const SAMPLE_OBSIDIAN_MARKDOWN = `---
 title: "Monastic Scriptoria & The Geometry of Natural Light"
-description: "Imported from an Obsidian Vault folder containing 6 consecutive architectural & archival plates, YAML frontmatter, callouts, KaTeX acoustics, and internal WikiLinks."
-discipline: "Architecture"
+subtitle: "Photometric studies of lime-washed reading vaults and deep travertine embrasures"
+type: "Monograph"
+subSubtitle: "Field Survey No. 16 · Scriptorium Conservation"
+abstract: "Imported from an Obsidian Vault folder containing 6 consecutive architectural & archival plates, YAML frontmatter, callouts, KaTeX acoustics, and internal WikiLinks."
+resources: "ISO 11799 Archival Document Storage · [[The Architecture of Silence: Light & Limestone]] · [[Botanical Taxonomies & Paper Permanence]] · Zumthor, Atmosphere (2006)"
 readingTime: 8
 issueDate: "2026-11-10"
 issueNumber: 16
-tags: ["Obsidian Vault", "Monograph", "Spatial Theory"]
+tags: ["Monograph", "Obsidian Vault", "Spatial Theory"]
 ---
 
 # Monastic Scriptoria & The Geometry of Natural Light
@@ -140,14 +150,6 @@ export const ObsidianImportModal: React.FC<ObsidianImportModalProps> = ({
       reader.readAsText(file);
     });
 
-  const readFileAsBase64 = (file: File): Promise<string> =>
-    new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result || ''));
-      reader.onerror = reject;
-      reader.readAsDataURL(file);
-    });
-
   const handleFolderSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const fileList = e.target.files;
     if (!fileList || fileList.length === 0) return;
@@ -163,11 +165,19 @@ export const ObsidianImportModal: React.FC<ObsidianImportModalProps> = ({
       if (i === 0 && relPath.includes('/')) {
         detectedFolder = relPath.split('/')[0];
       }
-      // Skip hidden OS files like .DS_Store or .obsidian config files
-      if (f.name.startsWith('.')) continue;
+      // Skip hidden OS or .obsidian config files
+      const pathParts = relPath.split('/');
+      if (pathParts.some((part: string) => part.startsWith('.'))) continue;
 
-      const isMd = f.name.toLowerCase().endsWith('.md');
-      const isMedia = /\.(png|jpe?g|webp|gif|svg|avif|bmp)$/i.test(f.name);
+      const isMd = /\.(md|markdown)$/i.test(f.name);
+      const isMedia =
+        /\.(png|jpe?g|webp|gif|svg|avif|bmp|ico|tiff?|mp4|webm|mov|m4v|ogv|mkv|avi|mp3|wav|ogg|m4a|flac|pdf)$/i.test(
+          f.name
+        ) ||
+        f.type.startsWith('image/') ||
+        f.type.startsWith('video/') ||
+        f.type.startsWith('audio/');
+
       if (!isMd && !isMedia) continue;
 
       if (isMd) {
@@ -181,14 +191,13 @@ export const ObsidianImportModal: React.FC<ObsidianImportModalProps> = ({
           textContent,
         });
       } else if (isMedia) {
-        const base64Data = await readFileAsBase64(f);
         collected.push({
           relativePath: relPath,
           name: f.name,
           size: f.size,
-          mimeType: f.type || 'image/jpeg',
+          mimeType: inferMimeTypeFromName(f.name, f.type),
           isMarkdown: false,
-          base64Data,
+          fileObject: f,
         });
       }
     }
@@ -247,43 +256,36 @@ export const ObsidianImportModal: React.FC<ObsidianImportModalProps> = ({
         caption?: string;
       }[] = [];
 
-      // 1. Upload or deduplicate each attachment in MinIO object storage
+      // 1. Stream each attachment (image, video, audio) into MinIO object storage with SHA-256 deduplication
       for (const media of mediaFiles) {
-        if (media.base64Data) {
-          const uploadRes = await fetch('/api/files/upload', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              originalName: media.name,
-              mimeType: media.mimeType,
-              base64Data: media.base64Data,
-              usageContext: 'obsidian-import',
-            }),
+        if (media.fileObject) {
+          const uploaded = await uploadMediaFileToMinio(media.fileObject, {
+            usageContext: 'obsidian-import',
           });
-          if (uploadRes.ok) {
-            const data = await uploadRes.json();
+          if (uploaded && uploaded.asset) {
             const relWithoutRoot = media.relativePath.includes('/')
               ? media.relativePath.split('/').slice(1).join('/')
               : media.relativePath;
             resolvedAttachments.push({
               originalPath: relWithoutRoot,
               basename: media.name,
-              url: data.asset.publicUrl,
-              mediaAssetId: data.asset.id,
-              sha256Hash: data.asset.sha256Hash,
-              mimeType: data.asset.mimeType,
+              url: uploaded.asset.publicUrl,
+              mediaAssetId: uploaded.asset.id,
+              sha256Hash: uploaded.asset.sha256Hash,
+              mimeType: uploaded.asset.mimeType,
             });
             mediaAssetLinks.push({
-              mediaAssetId: data.asset.id,
-              url: data.asset.publicUrl,
-              usageContext: 'media-group',
+              mediaAssetId: uploaded.asset.id,
+              url: uploaded.asset.publicUrl,
+              usageContext: 'obsidian-import',
               caption: media.name,
             });
             logs.push(
-              data.deduplicated
-                ? `Deduplicated ${media.name} via SHA-256 (${data.asset.sha256Hash.slice(0, 10)}…)`
-                : `Stored ${media.name} in MinIO bucket (${data.asset.sha256Hash.slice(0, 10)}…)`
+              uploaded.deduplicated
+                ? `Deduplicated ${media.name} via SHA-256 (${uploaded.asset.sha256Hash.slice(0, 10)}…)`
+                : `Stored ${media.name} (${formatBytes(media.size)}) in MinIO bucket`
             );
+            setImportLog([...logs]);
           }
         } else if (media.publicUrl) {
           const relWithoutRoot = media.relativePath.includes('/')
@@ -313,16 +315,53 @@ export const ObsidianImportModal: React.FC<ObsidianImportModalProps> = ({
         resolvedAttachments
       );
 
-      // Map frontmatter + inline properties into dynamic fields
+      // Map frontmatter + inline properties into canonical post metadata & dynamic fields
+      const abstractVal =
+        typeof parsed.frontmatter.abstract === 'string'
+          ? parsed.frontmatter.abstract
+          : typeof parsed.frontmatter.description === 'string'
+          ? parsed.frontmatter.description
+          : `Imported from Obsidian folder "${folderName}" with ${mediaFiles.length} linked attachments.`;
+
+      const typeVal =
+        typeof parsed.frontmatter.type === 'string'
+          ? parsed.frontmatter.type
+          : parsed.tags[0] || 'Monograph';
+
+      const subSubtitleVal =
+        typeof parsed.frontmatter.subSubtitle === 'string'
+          ? parsed.frontmatter.subSubtitle
+          : typeof parsed.frontmatter['sub-subtitle'] === 'string'
+          ? parsed.frontmatter['sub-subtitle']
+          : typeof parsed.frontmatter.sub_subtitle === 'string'
+          ? parsed.frontmatter.sub_subtitle
+          : '';
+
       const fieldsPayload: Record<string, any> = {
-        description:
-          typeof parsed.frontmatter.description === 'string'
-            ? parsed.frontmatter.description
-            : `Imported from Obsidian folder "${folderName}" with ${mediaFiles.length} linked attachments.`,
+        subtitle:
+          typeof parsed.frontmatter.subtitle === 'string' ? parsed.frontmatter.subtitle : '',
+        type: typeVal,
+        subSubtitle: subSubtitleVal,
+        abstract: abstractVal,
+        description: abstractVal,
+        resources:
+          typeof parsed.frontmatter.resources === 'string'
+            ? parsed.frontmatter.resources
+            : Array.isArray(parsed.frontmatter.resources)
+            ? parsed.frontmatter.resources.join(' · ')
+            : '',
       };
 
       for (const [k, v] of Object.entries(parsed.frontmatter)) {
-        if (k === 'title' || k === 'tags' || k === 'cover') continue;
+        if (
+          k === 'title' ||
+          k === 'tags' ||
+          k === 'cover' ||
+          k === 'sub-subtitle' ||
+          k === 'sub_subtitle'
+        ) {
+          continue;
+        }
         if (!Array.isArray(v)) {
           fieldsPayload[k] = v;
         }
@@ -331,8 +370,15 @@ export const ObsidianImportModal: React.FC<ObsidianImportModalProps> = ({
         fieldsPayload[k] = v;
       }
 
+      const mergedTags = Array.from(
+        new Set([
+          ...(typeVal ? [typeVal] : []),
+          ...(parsed.tags.length > 0 ? parsed.tags : ['Obsidian Vault']),
+        ])
+      );
+
       // 3. Create Post in Database linked to MinIO assets
-      const createRes = await fetch('/api/posts', {
+      const createRes = await apiFetch('/api/posts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -345,7 +391,7 @@ export const ObsidianImportModal: React.FC<ObsidianImportModalProps> = ({
           rawMarkdown: mdFile.textContent,
           obsidianFolder: folderName,
           fields: fieldsPayload,
-          tags: parsed.tags.length > 0 ? parsed.tags : ['Obsidian Vault'],
+          tags: mergedTags,
           mediaAssetLinks,
         }),
       });
@@ -383,7 +429,7 @@ export const ObsidianImportModal: React.FC<ObsidianImportModalProps> = ({
               Import Obsidian Vault Folder
             </h2>
             <p className="text-xs text-[#78716C] dark:text-[#A8A29E]">
-              Ingests <code className="font-mono-tabular">.md</code> post + nested attachments into MinIO with SHA-256 deduplication and auto 4-cell Media Grouping
+              Ingests <code className="font-mono-tabular">.md</code> post + nested images, videos &amp; audio into MinIO with SHA-256 deduplication and auto 4-cell Media Grouping
             </p>
           </div>
           <button
@@ -421,7 +467,7 @@ export const ObsidianImportModal: React.FC<ObsidianImportModalProps> = ({
                 <span>Select Local Obsidian Folder</span>
               </div>
               <p className="text-xs text-[#78716C] dark:text-[#A8A29E] leading-relaxed">
-                Choose a directory from your computer containing a Markdown note and any attachment subfolders.
+                Choose a directory from your computer containing a Markdown note and any attachment subfolders (images, videos, audio).
               </p>
             </button>
 
@@ -462,6 +508,8 @@ export const ObsidianImportModal: React.FC<ObsidianImportModalProps> = ({
                     <div className="flex items-center gap-2 truncate">
                       {file.isMarkdown ? (
                         <FileText className="w-3.5 h-3.5 text-[#9A3412] shrink-0" />
+                      ) : isVideoMedia(file.name, file.mimeType) ? (
+                        <Film className="w-3.5 h-3.5 text-[#9A3412] shrink-0" />
                       ) : (
                         <ImageIcon className="w-3.5 h-3.5 text-[#14532D] dark:text-[#4ADE80] shrink-0" />
                       )}
@@ -476,8 +524,8 @@ export const ObsidianImportModal: React.FC<ObsidianImportModalProps> = ({
 
               <div className="text-[11px] text-[#78716C] dark:text-[#A8A29E] flex flex-wrap items-center gap-x-3 gap-y-1 pt-1">
                 <span>• Consecutive media auto-grouped into 4-cell grid</span>
+                <span>• Binary streaming for images &amp; video files</span>
                 <span>• SHA-256 MinIO deduplication enabled</span>
-                <span>• Frontmatter mapped to dynamic fields</span>
               </div>
             </div>
           )}
@@ -518,12 +566,12 @@ export const ObsidianImportModal: React.FC<ObsidianImportModalProps> = ({
             {isImporting ? (
               <>
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                <span>Ingesting & Deduplicating…</span>
+                <span>Ingesting &amp; Deduplicating…</span>
               </>
             ) : (
               <>
                 <FolderUp className="w-3.5 h-3.5" />
-                <span>Import Vault Folder & Open in Editor</span>
+                <span>Import Vault Folder &amp; Open in Editor</span>
               </>
             )}
           </button>

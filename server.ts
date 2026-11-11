@@ -211,29 +211,37 @@ function seedDatabaseIfNeeded() {
 
   logAudit(adminId, 'admin', 'SYSTEM_SEED', 'Seeded initial admin user and editorial team accounts');
 
-  // 2. Seed Dynamic Field Definitions (with "description" initiated by default as required)
+  // 2. Seed Dynamic Field Definitions (including the canonical post metadata fields)
   const insertField = db.prepare(`
     INSERT INTO field_definitions (id, name, label, type, is_default, is_required, options, created_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
+  const fieldSubtitleId = 'fld-subtitle';
+  const fieldTypeId = 'fld-type';
+  const fieldSubSubtitleId = 'fld-sub-subtitle';
+  const fieldAbstractId = 'fld-abstract';
+  const fieldResourcesId = 'fld-resources';
   const fieldDescId = 'fld-description';
-  const fieldDisciplineId = 'fld-discipline';
   const fieldReadingTimeId = 'fld-reading-time';
   const fieldIssueDateId = 'fld-issue-date';
   const fieldEditionNumberId = 'fld-edition-number';
 
-  insertField.run(fieldDescId, 'description', 'Description', 'STRING', 1, 1, null, now);
+  insertField.run(fieldSubtitleId, 'subtitle', 'Subtitle', 'STRING', 1, 1, null, now);
   insertField.run(
-    fieldDisciplineId,
-    'discipline',
-    'Discipline',
+    fieldTypeId,
+    'type',
+    'Type (Tag-Based)',
     'KEYWORD',
-    0,
-    0,
-    JSON.stringify(['Architecture', 'Material Craft', 'Botanical Archive', 'Typography', 'Philosophy']),
+    1,
+    1,
+    JSON.stringify(['Monograph', 'Essay', 'Field Note', 'Case Study', 'Archival Study', 'Translation']),
     now
   );
+  insertField.run(fieldSubSubtitleId, 'subSubtitle', 'Sub-Subtitle (Optional)', 'STRING', 1, 0, null, now);
+  insertField.run(fieldAbstractId, 'abstract', 'Abstract', 'STRING', 1, 1, null, now);
+  insertField.run(fieldResourcesId, 'resources', 'Resources (Optional)', 'STRING', 1, 0, null, now);
+  insertField.run(fieldDescId, 'description', 'Description', 'STRING', 1, 0, null, now);
   insertField.run(fieldReadingTimeId, 'readingTime', 'Reading Time (min)', 'NUMBER', 0, 0, null, now);
   insertField.run(fieldIssueDateId, 'issueDate', 'Issue Date', 'DATE', 0, 0, null, now);
   insertField.run(fieldEditionNumberId, 'issueNumber', 'Issue Number', 'NUMBER', 0, 0, null, now);
@@ -247,6 +255,8 @@ function seedDatabaseIfNeeded() {
   insertTag.run('tag-3', 'Obsidian Vault', 'obsidian-vault', '#14532D', now);
   insertTag.run('tag-4', 'Spatial Theory', 'spatial-theory', '#1E3A8A', now);
   insertTag.run('tag-5', 'Bilingual RTL', 'bilingual-rtl', '#57534E', now);
+  insertTag.run('tag-6', 'Field Note', 'field-note', '#9A3412', now);
+  insertTag.run('tag-7', 'Archival Study', 'archival-study', '#14532D', now);
 
   // 4. Register Generated Editorial Assets in MinIO Storage Table with Real SHA-256 Deduplication
   const seedAssets = [
@@ -310,7 +320,7 @@ function seedDatabaseIfNeeded() {
     );
   }
 
-  // 5. Seed Posts with Rich Plate Blocks, Media Groups (5 items -> 4 cells + "+2" collapse!), WikiLinks, Callouts, Math, Mermaid & RTL
+  // 5. Seed Posts with Rich Plate Blocks, Media Groups, WikiLinks, Callouts, Math, Mermaid & RTL
   const post1Blocks = [
     {
       id: 'blk-101',
@@ -585,73 +595,7 @@ function seedDatabaseIfNeeded() {
     null
   );
 
-  // 6. Seed Post Field Values
-  const insertFieldValue = db.prepare(`
-    INSERT INTO post_field_values (id, post_id, field_definition_id, string_value, number_value, date_value, keyword_value)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
-  `);
-
-  // Post 1 fields
-  insertFieldValue.run(
-    'pfv-1',
-    'post-architecture-silence',
-    fieldDescId,
-    'An architectural monograph examining how Mediterranean limestone quarries, travertine colonnades, and calibrated window apertures transform sunlight into a tactile structural medium.',
-    null,
-    null,
-    null
-  );
-  insertFieldValue.run('pfv-2', 'post-architecture-silence', fieldDisciplineId, null, null, null, 'Architecture');
-  insertFieldValue.run('pfv-3', 'post-architecture-silence', fieldReadingTimeId, null, 7, null, null);
-  insertFieldValue.run('pfv-4', 'post-architecture-silence', fieldIssueDateId, null, null, '2026-10-20', null);
-  insertFieldValue.run('pfv-5', 'post-architecture-silence', fieldEditionNumberId, null, 14, null, null);
-
-  // Post 2 fields
-  insertFieldValue.run(
-    'pfv-6',
-    'post-tactile-clay',
-    fieldDescId,
-    'Inside a quiet rural ceramic studio where wild river clay, wood-ash glazes, and unbleached linen worktables define an unhurried rhythm of domestic vessel making.',
-    null,
-    null,
-    null
-  );
-  insertFieldValue.run('pfv-7', 'post-tactile-clay', fieldDisciplineId, null, null, null, 'Material Craft');
-  insertFieldValue.run('pfv-8', 'post-tactile-clay', fieldReadingTimeId, null, 5, null, null);
-  insertFieldValue.run('pfv-9', 'post-tactile-clay', fieldIssueDateId, null, null, '2026-10-28', null);
-  insertFieldValue.run('pfv-10', 'post-tactile-clay', fieldEditionNumberId, null, 14, null, null);
-
-  // Post 3 fields
-  insertFieldValue.run(
-    'pfv-11',
-    'post-botanical-herbarium',
-    fieldDescId,
-    'How 19th-century Mediterranean herbaria and bilingual Persian-Latin archival manuscripts preserved pressed olive and fern specimens on rag paper.',
-    null,
-    null,
-    null
-  );
-  insertFieldValue.run('pfv-12', 'post-botanical-herbarium', fieldDisciplineId, null, null, null, 'Botanical Archive');
-  insertFieldValue.run('pfv-13', 'post-botanical-herbarium', fieldReadingTimeId, null, 6, null, null);
-  insertFieldValue.run('pfv-14', 'post-botanical-herbarium', fieldIssueDateId, null, null, '2026-11-03', null);
-  insertFieldValue.run('pfv-15', 'post-botanical-herbarium', fieldEditionNumberId, null, 15, null, null);
-
-  // Post 4 fields
-  insertFieldValue.run(
-    'pfv-16',
-    'post-kyoto-alcove-draft',
-    fieldDescId,
-    'Field notes on shoji paper luminance, cedar joinery, and the ergonomics of contemplative reading rooms.',
-    null,
-    null,
-    null
-  );
-  insertFieldValue.run('pfv-17', 'post-kyoto-alcove-draft', fieldDisciplineId, null, null, null, 'Typography');
-  insertFieldValue.run('pfv-18', 'post-kyoto-alcove-draft', fieldReadingTimeId, null, 4, null, null);
-  insertFieldValue.run('pfv-19', 'post-kyoto-alcove-draft', fieldIssueDateId, null, null, '2026-11-10', null);
-  insertFieldValue.run('pfv-20', 'post-kyoto-alcove-draft', fieldEditionNumberId, null, 15, null, null);
-
-  // 7. Seed Post Media Links (Demonstrates smart deduplication across multiple posts in /editor/files!)
+  // 7. Seed Post Media Links
   const insertLink = db.prepare(`
     INSERT OR IGNORE INTO post_media_links (id, post_id, media_asset_id, usage_context, caption)
     VALUES (?, ?, ?, ?, ?)
@@ -676,8 +620,7 @@ function seedDatabaseIfNeeded() {
   insertPostTag.run('post-kyoto-alcove-draft', 'tag-3');
   insertPostTag.run('post-kyoto-alcove-draft', 'tag-4');
 
-  // 9. Seed an active editor lock on the draft post ('post-kyoto-alcove-draft') held by Elena Rostova
-  // so the user immediately sees the "Elena Rostova is editing" badge in /editor and can test Force Takeover!
+  // 9. Seed active editor lock on the draft post
   const lockExpires = new Date(Date.now() + 1000 * 60 * 15).toISOString();
   db.prepare(`
     INSERT INTO document_locks (post_id, user_id, username, display_name, acquired_at, expires_at)
@@ -692,7 +635,285 @@ function seedDatabaseIfNeeded() {
   );
 }
 
+/**
+ * Idempotent schema & metadata migration that ensures existing SQLite databases have
+ * the canonical post metadata fields (subtitle, type, subSubtitle, abstract, resources)
+ * and populates them on seeded posts.
+ */
+function ensureCanonicalPostMetadata() {
+  const now = new Date().toISOString();
+  const canonicalFields: {
+    id: string;
+    name: string;
+    label: string;
+    type: 'STRING' | 'NUMBER' | 'DATE' | 'KEYWORD';
+    isDefault: number;
+    isRequired: number;
+    options: string[] | null;
+  }[] = [
+    {
+      id: 'fld-subtitle',
+      name: 'subtitle',
+      label: 'Subtitle',
+      type: 'STRING',
+      isDefault: 1,
+      isRequired: 1,
+      options: null,
+    },
+    {
+      id: 'fld-type',
+      name: 'type',
+      label: 'Type (Tag-Based)',
+      type: 'KEYWORD',
+      isDefault: 1,
+      isRequired: 1,
+      options: ['Monograph', 'Essay', 'Field Note', 'Case Study', 'Archival Study', 'Translation'],
+    },
+    {
+      id: 'fld-sub-subtitle',
+      name: 'subSubtitle',
+      label: 'Sub-Subtitle (Optional)',
+      type: 'STRING',
+      isDefault: 1,
+      isRequired: 0,
+      options: null,
+    },
+    {
+      id: 'fld-abstract',
+      name: 'abstract',
+      label: 'Abstract',
+      type: 'STRING',
+      isDefault: 1,
+      isRequired: 1,
+      options: null,
+    },
+    {
+      id: 'fld-resources',
+      name: 'resources',
+      label: 'Resources (Optional)',
+      type: 'STRING',
+      isDefault: 1,
+      isRequired: 0,
+      options: null,
+    },
+    {
+      id: 'fld-description',
+      name: 'description',
+      label: 'Description',
+      type: 'STRING',
+      isDefault: 1,
+      isRequired: 0,
+      options: null,
+    },
+  ];
+
+  const fieldIdMap: Record<string, string> = {};
+  for (const cf of canonicalFields) {
+    const existing = db
+      .prepare('SELECT id FROM field_definitions WHERE LOWER(name) = LOWER(?)')
+      .get(cf.name) as { id: string } | undefined;
+    if (existing) {
+      fieldIdMap[cf.name] = existing.id;
+      db.prepare(
+        `UPDATE field_definitions SET label = ?, type = ?, is_default = ?, is_required = ?, options = COALESCE(?, options) WHERE id = ?`
+      ).run(
+        cf.label,
+        cf.type,
+        cf.isDefault,
+        cf.isRequired,
+        cf.options ? JSON.stringify(cf.options) : null,
+        existing.id
+      );
+    } else {
+      db.prepare(
+        `INSERT INTO field_definitions (id, name, label, type, is_default, is_required, options, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(
+        cf.id,
+        cf.name,
+        cf.label,
+        cf.type,
+        cf.isDefault,
+        cf.isRequired,
+        cf.options ? JSON.stringify(cf.options) : null,
+        now
+      );
+      fieldIdMap[cf.name] = cf.id;
+    }
+  }
+
+  // Remove deprecated "discipline" field definition if present in existing SQLite DB
+  db.prepare(`DELETE FROM field_definitions WHERE LOWER(name) = 'discipline'`).run();
+
+  // Also ensure extra field definitions exist
+  for (const fName of ['readingTime', 'issueDate', 'issueNumber']) {
+    const row = db
+      .prepare('SELECT id FROM field_definitions WHERE LOWER(name) = LOWER(?)')
+      .get(fName) as { id: string } | undefined;
+    if (row) fieldIdMap[fName] = row.id;
+  }
+
+  const upsertVal = (
+    postId: string,
+    fieldName: string,
+    val: string | number,
+    isKeyword = false,
+    isNumber = false,
+    isDate = false
+  ) => {
+    const fid = fieldIdMap[fieldName];
+    if (!fid) return;
+    const postExists = db.prepare('SELECT id FROM posts WHERE id = ?').get(postId);
+    if (!postExists) return;
+    const existingVal = db
+      .prepare('SELECT id, string_value, keyword_value, number_value, date_value FROM post_field_values WHERE post_id = ? AND field_definition_id = ?')
+      .get(postId, fid) as any;
+    if (existingVal && (existingVal.string_value || existingVal.keyword_value || existingVal.number_value !== null || existingVal.date_value)) {
+      return;
+    }
+    db.prepare(
+      `INSERT INTO post_field_values (id, post_id, field_definition_id, string_value, number_value, date_value, keyword_value)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(post_id, field_definition_id) DO UPDATE SET
+         string_value = excluded.string_value,
+         number_value = excluded.number_value,
+         date_value = excluded.date_value,
+         keyword_value = excluded.keyword_value`
+    ).run(
+      `pfv-${crypto.randomUUID().slice(0, 8)}`,
+      postId,
+      fid,
+      !isKeyword && !isNumber && !isDate ? String(val) : null,
+      isNumber ? Number(val) : null,
+      isDate ? String(val) : null,
+      isKeyword ? String(val) : null
+    );
+  };
+
+  // Seed canonical metadata for the 4 initial posts
+  upsertVal(
+    'post-architecture-silence',
+    'subtitle',
+    'How Mediterranean limestone quarries and calibrated apertures transform daylight into a primary structural material'
+  );
+  upsertVal('post-architecture-silence', 'type', 'Monograph', true);
+  upsertVal(
+    'post-architecture-silence',
+    'subSubtitle',
+    'Mediterranean Stone & Daylight Series · Folio Archive Vol. XIV'
+  );
+  upsertVal(
+    'post-architecture-silence',
+    'abstract',
+    'An architectural monograph examining how Mediterranean limestone quarries, travertine colonnades, and calibrated window apertures transform sunlight into a tactile structural medium with measured Sabine acoustic attenuation.'
+  );
+  upsertVal(
+    'post-architecture-silence',
+    'resources',
+    'Sabine, W. C. (1922). Collected Papers on Acoustics — Harvard University Press\nISO 11799:2015 — Information and documentation: Document storage requirements for archive and library materials\n[[The Tactile Grammar of Unfired Clay]] — Comparative mineral porosity data\n[[Botanical Taxonomies & Paper Permanence]] — Cotton rag lightfastness index'
+  );
+  upsertVal(
+    'post-architecture-silence',
+    'description',
+    'An architectural monograph examining how Mediterranean limestone quarries, travertine colonnades, and calibrated window apertures transform sunlight into a tactile structural medium.'
+  );
+  upsertVal('post-architecture-silence', 'readingTime', 7, false, true);
+  upsertVal('post-architecture-silence', 'issueDate', '2026-10-20', false, false, true);
+  upsertVal('post-architecture-silence', 'issueNumber', 14, false, true);
+
+  upsertVal(
+    'post-tactile-clay',
+    'subtitle',
+    'Wild river stoneware, wood-ash glazes, and the unhurried rhythm of rural kiln worktables'
+  );
+  upsertVal('post-tactile-clay', 'type', 'Essay', true);
+  upsertVal(
+    'post-tactile-clay',
+    'subSubtitle',
+    'Material Culture & Kiln Ethnography · Autumn Firing Notes'
+  );
+  upsertVal(
+    'post-tactile-clay',
+    'abstract',
+    'Inside a quiet rural ceramic studio where wild river clay, 60-mesh phosphor bronze sieves, wood-ash glazes, and unbleached Belgian linen worktables define an unhurried rhythm of domestic vessel making.'
+  );
+  upsertVal(
+    'post-tactile-clay',
+    'resources',
+    'Leach, B. (1940). A Potter’s Book — Faber & Faber Archival Edition\nYanagi, S. (1972). The Unknown Craftsman: A Japanese Insight into Beauty\n[[The Architecture of Silence: Light & Limestone]] — Quarry mineral composition'
+  );
+  upsertVal(
+    'post-tactile-clay',
+    'description',
+    'Inside a quiet rural ceramic studio where wild river clay, wood-ash glazes, and unbleached linen worktables define an unhurried rhythm of domestic vessel making.'
+  );
+  upsertVal('post-tactile-clay', 'readingTime', 5, false, true);
+  upsertVal('post-tactile-clay', 'issueDate', '2026-10-28', false, false, true);
+  upsertVal('post-tactile-clay', 'issueNumber', 14, false, true);
+
+  upsertVal(
+    'post-botanical-herbarium',
+    'subtitle',
+    'Preserving pressed Mediterranean flora and bilingual Persian-Latin manuscripts on 300gsm cotton rag'
+  );
+  upsertVal('post-botanical-herbarium', 'type', 'Archival Study', true);
+  upsertVal(
+    'post-botanical-herbarium',
+    'subSubtitle',
+    'Bilingual Herbarium Folio (LTR / RTL) · Herbarium Plate IV'
+  );
+  upsertVal(
+    'post-botanical-herbarium',
+    'abstract',
+    'How 19th-century Mediterranean herbaria and bilingual Persian-Latin archival manuscripts preserved pressed olive and fern specimens on unbuffered 100% cotton rag sheets without acidic degradation.'
+  );
+  upsertVal(
+    'post-botanical-herbarium',
+    'resources',
+    'Herbarium Universitatis Basiliensis — Archival Rag Paper Conservation Protocol\nSamarqand Laid Paper & Linen Fibre Permanence Study (1894–2025)\n[[The Architecture of Silence: Light & Limestone]] — UV daylight factor thresholds'
+  );
+  upsertVal(
+    'post-botanical-herbarium',
+    'description',
+    'How 19th-century Mediterranean herbaria and bilingual Persian-Latin archival manuscripts preserved pressed olive and fern specimens on rag paper.'
+  );
+  upsertVal('post-botanical-herbarium', 'readingTime', 6, false, true);
+  upsertVal('post-botanical-herbarium', 'issueDate', '2026-11-03', false, false, true);
+  upsertVal('post-botanical-herbarium', 'issueNumber', 15, false, true);
+
+  upsertVal(
+    'post-kyoto-alcove-draft',
+    'subtitle',
+    'Calibrating mulberry washi shoji screens and cedar joinery for glare-free reading rooms'
+  );
+  upsertVal('post-kyoto-alcove-draft', 'type', 'Field Note', true);
+  upsertVal(
+    'post-kyoto-alcove-draft',
+    'subSubtitle',
+    'Working Field Draft · Kyoto & Basel Scriptoria Survey'
+  );
+  upsertVal(
+    'post-kyoto-alcove-draft',
+    'abstract',
+    'Field notes on mulberry shoji paper luminance, Hinoki cedar joinery, and the visual ergonomics of contemplative reading alcoves.'
+  );
+  upsertVal(
+    'post-kyoto-alcove-draft',
+    'resources',
+    'Tanizaki, J. (1933). In Praise of Shadows\n[[The Architecture of Silence: Light & Limestone]] — Acoustic & luminance reference'
+  );
+  upsertVal(
+    'post-kyoto-alcove-draft',
+    'description',
+    'Field notes on shoji paper luminance, cedar joinery, and the ergonomics of contemplative reading rooms.'
+  );
+  upsertVal('post-kyoto-alcove-draft', 'readingTime', 4, false, true);
+  upsertVal('post-kyoto-alcove-draft', 'issueDate', '2026-11-10', false, false, true);
+  upsertVal('post-kyoto-alcove-draft', 'issueNumber', 15, false, true);
+}
+
 seedDatabaseIfNeeded();
+ensureCanonicalPostMetadata();
 
 // ============================================================================
 // 4. HELPER QUERIES TO HYDRATE POSTS & MEDIA ASSETS
@@ -739,11 +960,25 @@ function getHydratedPosts(includeDrafts: boolean) {
       else if (fr.field_type === 'KEYWORD') fields[fr.field_name] = fr.keyword_value;
       else fields[fr.field_name] = fr.string_value;
     }
-    if (fields.description === undefined) {
-      fields.description = '';
-    }
 
     const tags = tagRows.filter((t) => t.post_id === r.id).map((t) => t.name);
+
+    // Ensure canonical post metadata fields are always normalized
+    if (!fields.abstract && fields.description) {
+      fields.abstract = fields.description;
+    }
+    if (!fields.description && fields.abstract) {
+      fields.description = fields.abstract;
+    }
+    if (fields.subtitle === undefined) fields.subtitle = '';
+    if (fields.subSubtitle === undefined) fields.subSubtitle = '';
+    if (fields.abstract === undefined) fields.abstract = '';
+    if (fields.description === undefined) fields.description = '';
+    if (fields.resources === undefined) fields.resources = '';
+    if (!fields.type) {
+      fields.type = tags[0] || 'Monograph';
+    }
+
     const lockRow = lockRows.find((l) => l.post_id === r.id);
 
     let parsedBlocks = [];
@@ -791,7 +1026,20 @@ function getHydratedPosts(includeDrafts: boolean) {
 // ============================================================================
 async function startServer() {
   const app = express();
-  app.use(express.json({ limit: '50mb' }));
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    if (req.path === '/api/files/upload-binary') {
+      next();
+      return;
+    }
+    express.json({ limit: '250mb' })(req, res, next);
+  });
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    if (req.path === '/api/files/upload-binary') {
+      next();
+      return;
+    }
+    express.urlencoded({ limit: '250mb', extended: true })(req, res, next);
+  });
   app.use(cookieParser());
 
   // Serve MinIO local object storage files directly under /api/minio/folio-media-vault/:filename
@@ -856,9 +1104,11 @@ async function startServer() {
     };
     const token = signToken(payload);
 
+    const isSecure = req.secure || req.headers['x-forwarded-proto'] === 'https';
     res.cookie('folio_session', token, {
       httpOnly: true,
-      sameSite: 'lax',
+      sameSite: isSecure ? 'none' : 'lax',
+      secure: isSecure,
       path: '/',
       maxAge: 1000 * 60 * 60 * 24 * 7,
     });
@@ -883,7 +1133,12 @@ async function startServer() {
     if (user) {
       logAudit(user.userId, user.username, 'LOGOUT', 'User signed out');
     }
-    res.clearCookie('folio_session', { path: '/' });
+    const isSecure = req.secure || req.headers['x-forwarded-proto'] === 'https';
+    res.clearCookie('folio_session', {
+      path: '/',
+      sameSite: isSecure ? 'none' : 'lax',
+      secure: isSecure,
+    });
     res.json({ ok: true });
   });
 
@@ -1353,7 +1608,7 @@ async function startServer() {
   });
 
   // --- MINIO OBJECT UPLOAD & SMART SHA-256 DEDUPLICATION API (/editor/files) ---
-  app.get('/api/files', requireAuth, (_req: Request, res: Response) => {
+  app.get('/api/files', (_req: Request, res: Response) => {
     const assets = db.prepare('SELECT * FROM media_assets ORDER BY created_at DESC').all() as any[];
     const links = db
       .prepare(
@@ -1385,6 +1640,82 @@ async function startServer() {
       })),
     });
   });
+
+  // Binary streaming upload endpoint for large videos, images, audio, and Obsidian folder attachments
+  app.post(
+    '/api/files/upload-binary',
+    requireAuth,
+    express.raw({ type: '*/*', limit: '500mb' }),
+    (req: Request, res: Response) => {
+      const user = (req as any).user as SessionPayload;
+      const rawName = req.headers['x-file-name']
+        ? decodeURIComponent(String(req.headers['x-file-name']))
+        : `upload-${Date.now()}`;
+      const mimeType = req.headers['x-mime-type']
+        ? String(req.headers['x-mime-type'])
+        : 'application/octet-stream';
+      const postId = req.headers['x-post-id'] ? String(req.headers['x-post-id']) : undefined;
+      const usageContext = req.headers['x-usage-context']
+        ? String(req.headers['x-usage-context'])
+        : 'attachment';
+
+      const buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.from(req.body || '');
+      if (buffer.byteLength === 0) {
+        res.status(400).json({ error: 'Uploaded binary file is empty.' });
+        return;
+      }
+
+      const sha256Hash = crypto.createHash('sha256').update(buffer).digest('hex');
+
+      let asset = db.prepare('SELECT * FROM media_assets WHERE sha256_hash = ?').get(sha256Hash) as any;
+      let deduplicated = false;
+
+      if (asset) {
+        deduplicated = true;
+      } else {
+        const ext = path.extname(rawName) || '';
+        const base = path.basename(rawName, ext).replace(/[^a-zA-Z0-9._-]/g, '_') || 'media';
+        const safeExt = ext.replace(/[^a-zA-Z0-9.]/g, '');
+        const filename = `${sha256Hash.slice(0, 16)}-${base}${safeExt}`;
+        const filePath = path.join(MINIO_BUCKET_DIR, filename);
+        fs.writeFileSync(filePath, buffer);
+
+        const id = `ast-${crypto.randomUUID().slice(0, 8)}`;
+        const storageKey = `folio-media-vault/${filename}`;
+        const publicUrl = `/api/minio/folio-media-vault/${filename}`;
+        const now = new Date().toISOString();
+
+        db.prepare(
+          `INSERT INTO media_assets (id, sha256_hash, original_name, mime_type, size_bytes, storage_key, public_url, uploaded_by, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        ).run(id, sha256Hash, rawName, mimeType, buffer.byteLength, storageKey, publicUrl, user.username, now);
+
+        asset = db.prepare('SELECT * FROM media_assets WHERE id = ?').get(id);
+      }
+
+      if (postId && asset) {
+        db.prepare(
+          `INSERT OR IGNORE INTO post_media_links (id, post_id, media_asset_id, usage_context)
+           VALUES (?, ?, ?, ?)`
+        ).run(`lnk-${crypto.randomUUID().slice(0, 8)}`, postId, asset.id, usageContext);
+      }
+
+      res.json({
+        deduplicated,
+        asset: {
+          id: asset.id,
+          sha256Hash: asset.sha256_hash,
+          originalName: asset.original_name,
+          mimeType: asset.mime_type,
+          sizeBytes: asset.size_bytes,
+          storageKey: asset.storage_key,
+          publicUrl: asset.public_url,
+          uploadedBy: asset.uploaded_by,
+          createdAt: asset.created_at,
+        },
+      });
+    }
+  );
 
   app.post('/api/files/upload', requireAuth, (req: Request, res: Response) => {
     const user = (req as any).user as SessionPayload;

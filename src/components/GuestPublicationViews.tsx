@@ -9,16 +9,20 @@ import {
   Languages,
   RotateCcw,
   BookOpen,
+  MoreHorizontal,
+  Share2,
 } from 'lucide-react';
 import type {
   FieldDefinition,
+  MediaAssetRecord,
   PostRecord,
   TagRecord,
   TextDirection,
 } from '../types/folio';
-import { BlockRenderer } from './BlockRenderer';
+import { BlockRenderer, renderInlineObsidianContent } from './BlockRenderer';
 import { ImageWithFallback } from './MediaGroupAndLightbox';
-import { formatDateShort } from '../lib/utils';
+import { KnowledgeGraphView } from './KnowledgeGraphView';
+import { apiFetch, formatDateShort } from '../lib/utils';
 
 interface GuestPostsIndexProps {
   posts: PostRecord[];
@@ -33,14 +37,13 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
   tags,
   onOpenPost,
 }) => {
-  // Only show RELEASED posts to guest readers
   const releasedPosts = posts.filter((p) => p.status === 'RELEASED');
 
-  // Dynamic Field Filters State
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedTag, setSelectedTag] = useState<string>('ALL');
   const [fieldFilters, setFieldFilters] = useState<Record<string, string>>({});
   const [numberMaxFilters, setNumberMaxFilters] = useState<Record<string, number | ''>>({});
+  const [showGlobalGraph, setShowGlobalGraph] = useState<boolean>(false);
 
   const resetAllFilters = () => {
     setSearchQuery('');
@@ -56,21 +59,34 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
     Object.values(numberMaxFilters).some((v) => v !== '' && v !== undefined);
 
   const filteredPosts = releasedPosts.filter((post) => {
-    // 1. Free-text query across title, description, and string fields
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
       const inTitle = post.title.toLowerCase().includes(q);
-      const inDesc = String(post.fields.description || '').toLowerCase().includes(q);
+      const inSubtitle = String(post.fields.subtitle || '').toLowerCase().includes(q);
+      const inSubSubtitle = String(post.fields.subSubtitle || '').toLowerCase().includes(q);
+      const inAbstract = String(
+        post.fields.abstract || post.fields.description || ''
+      )
+        .toLowerCase()
+        .includes(q);
+      const inResources = String(post.fields.resources || '').toLowerCase().includes(q);
       const inAuthor = post.authorName.toLowerCase().includes(q);
-      if (!inTitle && !inDesc && !inAuthor) return false;
+      if (
+        !inTitle &&
+        !inSubtitle &&
+        !inSubSubtitle &&
+        !inAbstract &&
+        !inResources &&
+        !inAuthor
+      ) {
+        return false;
+      }
     }
 
-    // 2. Tag filter
     if (selectedTag !== 'ALL' && !post.tags.includes(selectedTag)) {
       return false;
     }
 
-    // 3. Dynamic Field Filters (KEYWORD, STRING, DATE)
     for (const [fieldName, filterVal] of Object.entries(fieldFilters)) {
       if (!filterVal || filterVal === 'ALL') continue;
       const postVal = post.fields[fieldName];
@@ -85,7 +101,6 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
       }
     }
 
-    // 4. Dynamic Numeric Field Filter (<= max)
     for (const [fieldName, maxVal] of Object.entries(numberMaxFilters)) {
       if (maxVal === '' || maxVal === undefined) continue;
       const numVal = Number(post.fields[fieldName]);
@@ -98,12 +113,13 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
   const leadPost = !hasActiveFilters && filteredPosts.length > 0 ? filteredPosts[0] : null;
   const catalogPosts = leadPost ? filteredPosts.slice(1) : filteredPosts;
 
-  // Extract distinct keyword options for any KEYWORD field
   const keywordFields = fieldDefinitions.filter((f) => f.type === 'KEYWORD');
   const numberFields = fieldDefinitions.filter((f) => f.type === 'NUMBER');
   const dateFields = fieldDefinitions.filter((f) => f.type === 'DATE');
   const customStringFields = fieldDefinitions.filter(
-    (f) => f.type === 'STRING' && f.name !== 'description'
+    (f) =>
+      f.type === 'STRING' &&
+      !['description', 'abstract', 'subtitle', 'subSubtitle', 'resources'].includes(f.name)
   );
 
   return (
@@ -112,7 +128,6 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
       {leadPost && (
         <section className="pb-12 border-b border-[#E7E2D8] dark:border-[#2E2A27]">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-stretch">
-            {/* Left 7 Cols: Editorial Cover Plate */}
             <div
               onClick={() => onOpenPost(leadPost.id)}
               className="lg:col-span-7 group cursor-pointer overflow-hidden rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#EBE6DF] dark:bg-[#262320] min-h-[320px] sm:min-h-[420px]"
@@ -124,21 +139,17 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
               />
             </div>
 
-            {/* Right 5 Cols: Curatorial Typography & Story Entry */}
             <div className="lg:col-span-5 flex flex-col justify-between py-2">
-              <div className="space-y-4">
-                {/* Zero-Pill Unboxed Metadata Line */}
+              <div className="space-y-3.5">
                 <div className="flex flex-wrap items-center gap-2 text-xs text-[#78716C] dark:text-[#A8A29E] font-sans-ui">
-                  <span className="text-[#9A3412] dark:text-[#FB923C] font-medium">
-                    Lead Monograph
+                  <span className="px-2 py-0.5 rounded bg-[#9A3412]/15 text-[#9A3412] dark:text-[#FB923C] font-semibold">
+                    {String(leadPost.fields.type || leadPost.tags[0] || 'Monograph')}
                   </span>
-                  <span aria-hidden="true">·</span>
-                  <span>{String(leadPost.fields.discipline || 'Editorial')}</span>
-                  {leadPost.fields.issueNumber && (
+                  {leadPost.fields.subSubtitle && (
                     <>
                       <span aria-hidden="true">·</span>
                       <span className="font-mono-tabular">
-                        Issue No. {leadPost.fields.issueNumber}
+                        {String(leadPost.fields.subSubtitle)}
                       </span>
                     </>
                   )}
@@ -159,9 +170,28 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                   {leadPost.title}
                 </h1>
 
-                <p className="font-serif-prose text-base text-[#57534E] dark:text-[#A8A29E] leading-relaxed">
-                  {String(leadPost.fields.description || '')}
+                {leadPost.fields.subtitle && (
+                  <p className="text-lg font-serif-prose italic text-[#292524] dark:text-[#E7E5E4] leading-snug">
+                    {String(leadPost.fields.subtitle)}
+                  </p>
+                )}
+
+                <p className="font-serif-prose text-sm text-[#57534E] dark:text-[#A8A29E] leading-relaxed">
+                  {String(leadPost.fields.abstract || leadPost.fields.description || '')}
                 </p>
+
+                {leadPost.tags.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                    {leadPost.tags.map((t) => (
+                      <span
+                        key={t}
+                        className="text-[11px] font-mono-tabular text-[#78716C] dark:text-[#A8A29E]"
+                      >
+                        #{t}
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
 
               <div className="pt-8 mt-8 border-t border-[#E7E2D8] dark:border-[#2E2A27] flex items-center justify-between">
@@ -202,19 +232,44 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
             </span>
           </div>
 
-          {hasActiveFilters && (
+          <div className="flex items-center gap-3">
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={resetAllFilters}
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-[#9A3412] hover:underline whitespace-nowrap shrink-0"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Reset All Filters</span>
+              </button>
+            )}
             <button
               type="button"
-              onClick={resetAllFilters}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#9A3412] hover:underline whitespace-nowrap shrink-0"
+              onClick={() => setShowGlobalGraph((v) => !v)}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                showGlobalGraph
+                  ? 'border-[#9A3412] bg-[#9A3412] text-white'
+                  : 'border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#141210] text-[#1C1917] dark:text-[#F5F2EB] hover:border-[#9A3412]'
+              }`}
             >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>Reset All Filters</span>
+              <Share2 className="w-3.5 h-3.5" />
+              <span>{showGlobalGraph ? 'Hide Knowledge Graph' : 'Global Graph View'}</span>
             </button>
-          )}
+          </div>
         </div>
 
-        {/* Row 1: Keyword Segmented Buttons (Interactive Filter Controls) */}
+        {showGlobalGraph && (
+          <div className="pt-2">
+            <KnowledgeGraphView
+              posts={releasedPosts}
+              onNavigatePost={onOpenPost}
+              title="Global Archive Knowledge Graph"
+              subtitle="Interactive Cytoscape network of all published monographs linked via [[WikiLinks]] and #tags"
+              heightClass="h-[440px]"
+            />
+          </div>
+        )}
+
         {keywordFields.map((kwField) => {
           const distinctValues = Array.from(
             new Set([
@@ -266,9 +321,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
           );
         })}
 
-        {/* Row 2: Search + Numeric Field Filters + Date Field Filters + Tag Filter */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-1">
-          {/* Search Title & Description */}
           <div className="space-y-1">
             <label className="block text-[11px] font-medium text-[#78716C]">
               Search Title &amp; Description Field
@@ -285,7 +338,6 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
             </div>
           </div>
 
-          {/* Numeric Dynamic Fields (e.g. Reading Time, Issue Number) */}
           {numberFields.map((numField) => (
             <div key={numField.id} className="space-y-1">
               <label className="block text-[11px] font-medium text-[#78716C]">
@@ -306,7 +358,6 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
             </div>
           ))}
 
-          {/* Date Dynamic Fields */}
           {dateFields.map((dtField) => (
             <div key={dtField.id} className="space-y-1">
               <label className="block text-[11px] font-medium text-[#78716C]">
@@ -323,7 +374,6 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
             </div>
           ))}
 
-          {/* Custom String Dynamic Fields */}
           {customStringFields.map((strField) => (
             <div key={strField.id} className="space-y-1">
               <label className="block text-[11px] font-medium text-[#78716C]">
@@ -341,7 +391,6 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
             </div>
           ))}
 
-          {/* Tag Filter Dropdown */}
           <div className="space-y-1">
             <label className="block text-[11px] font-medium text-[#78716C]">
               Curatorial Tag
@@ -403,7 +452,6 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                   className="group cursor-pointer flex flex-col justify-between border-b border-[#E7E2D8] dark:border-[#2E2A27] pb-6"
                 >
                   <div className="space-y-3.5">
-                    {/* Cover Image */}
                     <div className="aspect-[4/3] w-full overflow-hidden rounded-md border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#EBE6DF] dark:bg-[#262320]">
                       <ImageWithFallback
                         src={post.coverImage || ''}
@@ -412,16 +460,15 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                       />
                     </div>
 
-                    {/* Zero-Pill Unboxed Metadata Line */}
                     <div className="flex flex-wrap items-center gap-1.5 text-xs text-[#78716C] dark:text-[#A8A29E] font-sans-ui">
-                      <span className="text-[#9A3412] dark:text-[#FB923C] font-medium">
-                        {String(post.fields.discipline || 'Monograph')}
+                      <span className="px-2 py-0.5 rounded bg-[#9A3412]/10 text-[#9A3412] dark:text-[#FB923C] font-semibold">
+                        {String(post.fields.type || post.tags[0] || 'Monograph')}
                       </span>
-                      {post.fields.readingTime && (
+                      {post.fields.subSubtitle && (
                         <>
                           <span aria-hidden="true">·</span>
-                          <span className="font-mono-tabular">
-                            {post.fields.readingTime} min read
+                          <span className="font-mono-tabular truncate max-w-[180px]">
+                            {String(post.fields.subSubtitle)}
                           </span>
                         </>
                       )}
@@ -433,18 +480,34 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                       )}
                     </div>
 
-                    {/* Title */}
                     <h3 className="text-2xl font-serif-display font-semibold text-[#1C1917] dark:text-[#F5F2EB] group-hover:text-[#9A3412] dark:group-hover:text-[#FB923C] transition-colors leading-snug text-balance">
                       {post.title}
                     </h3>
 
-                    {/* Default Description Field */}
+                    {post.fields.subtitle && (
+                      <p className="font-serif-prose italic text-sm text-[#292524] dark:text-[#E7E5E4] line-clamp-2 leading-snug">
+                        {String(post.fields.subtitle)}
+                      </p>
+                    )}
+
                     <p className="font-serif-prose text-sm text-[#57534E] dark:text-[#A8A29E] line-clamp-3 leading-relaxed">
-                      {String(post.fields.description || '')}
+                      {String(post.fields.abstract || post.fields.description || '')}
                     </p>
+
+                    {post.tags.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                        {post.tags.slice(0, 4).map((t) => (
+                          <span
+                            key={t}
+                            className="text-[11px] font-mono-tabular text-[#78716C]"
+                          >
+                            #{t}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </div>
 
-                  {/* Card Footer: Author + Dynamic Fields Summary */}
                   <div className="pt-4 mt-4 flex items-center justify-between text-xs text-[#78716C] font-sans-ui">
                     <span>{post.authorName}</span>
                     <span className="font-mono-tabular">
@@ -485,16 +548,24 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
   onNavigatePost,
   onEditPost,
 }) => {
-  // Reader-adjustable direction & paragraph justification overrides
   const [readerDirection, setReaderDirection] = useState<TextDirection>(post.direction || 'LTR');
   const [readerJustify, setReaderJustify] = useState<boolean>(post.justifyParagraphs);
+  const [moreMenuOpen, setMoreMenuOpen] = useState<boolean>(false);
   const [scrollProgress, setScrollProgress] = useState<number>(0);
+  const [vaultAssets, setVaultAssets] = useState<MediaAssetRecord[]>([]);
 
   useEffect(() => {
     setReaderDirection(post.direction || 'LTR');
     setReaderJustify(post.justifyParagraphs);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [post.id, post.direction, post.justifyParagraphs]);
+
+  useEffect(() => {
+    apiFetch('/api/files')
+      .then((r) => (r.ok ? r.json() : { files: [] }))
+      .then((d) => setVaultAssets(d.files || []))
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     const onScroll = () => {
@@ -510,13 +581,17 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
-  // Related posts for backlinks / further reading
   const relatedPosts = allPosts
     .filter((p) => p.id !== post.id && p.status === 'RELEASED')
     .slice(0, 2);
 
   return (
-    <div className="relative pb-24">
+    <div
+      className="relative pb-24"
+      onClick={() => {
+        if (moreMenuOpen) setMoreMenuOpen(false);
+      }}
+    >
       {/* Thin Reading Progress Bar */}
       <div className="fixed top-0 left-0 right-0 z-40 h-0.5 bg-transparent pointer-events-none">
         <div
@@ -525,7 +600,7 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
         />
       </div>
 
-      {/* Reader Utility Ribbon (Back + RTL/LTR + Paragraph Justify Toggle) */}
+      {/* Reader Utility Ribbon (Back + More Viewing Options Menu) */}
       <div className="border-b border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6]/60 dark:bg-[#1C1917]/70 px-6 py-2.5">
         <div className="max-w-4xl mx-auto flex flex-wrap items-center justify-between gap-4 font-sans-ui">
           <button
@@ -537,36 +612,59 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
             <span>Back to All Monographs</span>
           </button>
 
-          {/* Reader Typography & Viewing Controls */}
+          {/* Reader Viewing Options in More (⋯) Menu */}
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() =>
-                setReaderDirection((prev) => (prev === 'RTL' ? 'LTR' : 'RTL'))
-              }
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#141210] text-xs font-medium text-[#1C1917] dark:text-[#F5F2EB] hover:border-[#9A3412] transition-colors whitespace-nowrap shrink-0"
-            >
-              <Languages className="w-3.5 h-3.5 text-[#9A3412]" />
-              <span>Direction: {readerDirection}</span>
-            </button>
+            <div className="relative" onClick={(e) => e.stopPropagation()}>
+              <button
+                type="button"
+                onClick={() => setMoreMenuOpen((v) => !v)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#141210] text-xs font-medium text-[#1C1917] dark:text-[#F5F2EB] hover:border-[#9A3412] transition-colors"
+                title="Reading Options (Direction, Justify)"
+              >
+                <MoreHorizontal className="w-3.5 h-3.5 text-[#9A3412]" />
+                <span>Reading Options</span>
+              </button>
 
-            <button
-              type="button"
-              onClick={() => setReaderJustify((prev) => !prev)}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#141210] text-xs font-medium text-[#1C1917] dark:text-[#F5F2EB] hover:border-[#9A3412] transition-colors whitespace-nowrap shrink-0"
-            >
-              {readerJustify ? (
-                <>
-                  <AlignJustify className="w-3.5 h-3.5 text-[#9A3412]" />
-                  <span>Justify: On</span>
-                </>
-              ) : (
-                <>
-                  <AlignLeft className="w-3.5 h-3.5 text-[#78716C]" />
-                  <span>Justify: Off</span>
-                </>
+              {moreMenuOpen && (
+                <div className="absolute right-0 top-full mt-1.5 z-50 w-56 rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#1C1917] shadow-2xl p-1.5 text-xs space-y-1">
+                  <div className="px-2 py-1 text-[10px] font-mono-tabular uppercase tracking-wider text-[#78716C]">
+                    Viewing Preferences
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setReaderDirection((prev) => (prev === 'RTL' ? 'LTR' : 'RTL'))
+                    }
+                    className="w-full px-2.5 py-2 rounded hover:bg-[#EBE6DF] dark:hover:bg-[#262320] flex items-center justify-between"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Languages className="w-3.5 h-3.5 text-[#9A3412]" />
+                      <span>Direction</span>
+                    </span>
+                    <span className="font-mono-tabular font-semibold text-[#9A3412] dark:text-[#FB923C]">
+                      {readerDirection}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setReaderJustify((prev) => !prev)}
+                    className="w-full px-2.5 py-2 rounded hover:bg-[#EBE6DF] dark:hover:bg-[#262320] flex items-center justify-between"
+                  >
+                    <span className="flex items-center gap-2">
+                      {readerJustify ? (
+                        <AlignJustify className="w-3.5 h-3.5 text-[#9A3412]" />
+                      ) : (
+                        <AlignLeft className="w-3.5 h-3.5 text-[#78716C]" />
+                      )}
+                      <span>Justify Paragraphs</span>
+                    </span>
+                    <span className="font-mono-tabular font-semibold">
+                      {readerJustify ? 'On' : 'Off'}
+                    </span>
+                  </button>
+                </div>
               )}
-            </button>
+            </div>
 
             {canEdit && (
               <button
@@ -587,11 +685,18 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
           dir={readerDirection === 'RTL' ? 'rtl' : 'ltr'}
           className="space-y-5 pb-8 border-b border-[#E7E2D8] dark:border-[#2E2A27]"
         >
-          {/* Unboxed Kicker Metadata */}
           <div className="flex flex-wrap items-center gap-2 text-xs text-[#78716C] dark:text-[#A8A29E] font-sans-ui">
-            <span className="text-[#9A3412] dark:text-[#FB923C] font-medium">
-              {String(post.fields.discipline || 'Monograph')}
+            <span className="px-2.5 py-0.5 rounded bg-[#9A3412]/15 text-[#9A3412] dark:text-[#FB923C] font-semibold">
+              {String(post.fields.type || post.tags[0] || 'Monograph')}
             </span>
+            {post.fields.subSubtitle && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono-tabular text-[#57534E] dark:text-[#A8A29E]">
+                  {String(post.fields.subSubtitle)}
+                </span>
+              </>
+            )}
             <span aria-hidden="true">·</span>
             <span>
               Published{' '}
@@ -605,27 +710,42 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
                 <span className="font-mono-tabular">{post.fields.readingTime} min read</span>
               </>
             )}
-            {post.tags.length > 0 && (
-              <>
-                <span aria-hidden="true">·</span>
-                <span>{post.tags.map((t) => `#${t}`).join('  ')}</span>
-              </>
-            )}
           </div>
 
-          {/* Display Serif Title */}
           <h1 className="text-3xl sm:text-5xl font-serif-display font-semibold text-[#1C1917] dark:text-[#F5F2EB] leading-[1.12] tracking-tight text-balance">
             {post.title}
           </h1>
 
-          {/* Subtitle / Default Description Field */}
-          {post.fields.description && (
-            <p className="text-lg sm:text-xl font-serif-prose text-[#57534E] dark:text-[#A8A29E] leading-relaxed">
-              {String(post.fields.description)}
+          {post.fields.subtitle && (
+            <p className="text-xl sm:text-2xl font-serif-prose italic text-[#292524] dark:text-[#E7E5E4] leading-snug">
+              {String(post.fields.subtitle)}
             </p>
           )}
 
-          {/* Dynamic Fields Accession Strip */}
+          {post.tags.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 font-sans-ui">
+              {post.tags.map((t) => (
+                <span
+                  key={t}
+                  className="px-2 py-0.5 rounded bg-[#EBE6DF] dark:bg-[#262320] text-[11px] font-mono-tabular text-[#57534E] dark:text-[#A8A29E]"
+                >
+                  #{t}
+                </span>
+              ))}
+            </div>
+          )}
+
+          {(post.fields.abstract || post.fields.description) && (
+            <div className="p-4 rounded-lg border-l-2 border-[#9A3412] bg-[#F4EFE6]/75 dark:bg-[#1C1917] space-y-1">
+              <div className="text-[10px] font-mono-tabular uppercase tracking-wider text-[#9A3412] dark:text-[#FB923C] font-sans-ui">
+                Abstract
+              </div>
+              <p className="text-base sm:text-lg font-serif-prose text-[#292524] dark:text-[#E7E5E4] leading-relaxed">
+                {String(post.fields.abstract || post.fields.description)}
+              </p>
+            </div>
+          )}
+
           <dl className="pt-4 grid grid-cols-2 sm:grid-cols-4 gap-4 border-t border-[#E7E2D8] dark:border-[#2E2A27] font-sans-ui text-xs">
             <div>
               <dt className="text-[#78716C] dark:text-[#A8A29E]">Author</dt>
@@ -634,7 +754,19 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
               </dd>
             </div>
             {fieldDefinitions
-              .filter((f) => f.name !== 'description' && post.fields[f.name] !== undefined && post.fields[f.name] !== null && post.fields[f.name] !== '')
+              .filter(
+                (f) =>
+                  ![
+                    'description',
+                    'abstract',
+                    'subtitle',
+                    'subSubtitle',
+                    'resources',
+                  ].includes(f.name) &&
+                  post.fields[f.name] !== undefined &&
+                  post.fields[f.name] !== null &&
+                  post.fields[f.name] !== ''
+              )
               .map((fieldDef) => (
                 <div key={fieldDef.id}>
                   <dt className="text-[#78716C] dark:text-[#A8A29E]">{fieldDef.label}</dt>
@@ -646,20 +778,19 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
           </dl>
         </header>
 
-        {/* Cover Plate */}
         {post.coverImage && (
           <figure className="my-10">
             <div className="overflow-hidden rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#EBE6DF] dark:bg-[#262320]">
               <ImageWithFallback
                 src={post.coverImage}
                 alt={post.title}
+                controls={true}
                 className="w-full max-h-[480px] object-cover"
               />
             </div>
           </figure>
         )}
 
-        {/* Main Long-Form Editorial Body */}
         <div className="mt-8">
           <BlockRenderer
             blocks={post.contentBlocks}
@@ -668,12 +799,55 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
             documentDirection={readerDirection}
             justifyParagraphs={readerJustify}
             enableDropCap={true}
+            vaultAssets={vaultAssets}
           />
         </div>
 
-        {/* Further Reading / Linked Monographs */}
+        {/* OPTIONAL RESOURCES & ARCHIVAL REFERENCES SECTION */}
+        {post.fields.resources && (
+          <section
+            dir={readerDirection === 'RTL' ? 'rtl' : 'ltr'}
+            className="mt-14 pt-8 border-t border-[#E7E2D8] dark:border-[#2E2A27] font-sans-ui"
+          >
+            <h2 className="text-xs font-mono-tabular uppercase tracking-wider text-[#9A3412] dark:text-[#FB923C] mb-3">
+              Resources &amp; Archival References
+            </h2>
+            <ul className="space-y-2 text-xs text-[#57534E] dark:text-[#A8A29E] bg-[#F4EFE6]/60 dark:bg-[#1C1917] p-4 rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27]">
+              {String(post.fields.resources)
+                .split(/\n|·/)
+                .map((r) => r.trim())
+                .filter(Boolean)
+                .map((item, idx) => (
+                  <li key={idx} className="flex items-start gap-2.5">
+                    <span className="font-mono-tabular text-[#9A3412] dark:text-[#FB923C] shrink-0">
+                      [{idx + 1}]
+                    </span>
+                    <span className="leading-relaxed">
+                      {renderInlineObsidianContent(
+                        item,
+                        allPosts,
+                        onNavigatePost,
+                        vaultAssets
+                      )}
+                    </span>
+                  </li>
+                ))}
+            </ul>
+          </section>
+        )}
+
+        {/* INTERACTIVE LOCAL KNOWLEDGE GRAPH VIEW (Cytoscape.js) */}
+        <section className="mt-14 pt-10 border-t border-[#E7E2D8] dark:border-[#2E2A27]">
+          <KnowledgeGraphView
+            posts={allPosts.filter((p) => p.status === 'RELEASED' || p.id === post.id || canEdit)}
+            centerPostId={post.id}
+            onNavigatePost={onNavigatePost}
+            heightClass="h-[380px]"
+          />
+        </section>
+
         {relatedPosts.length > 0 && (
-          <section className="mt-16 pt-10 border-t border-[#E7E2D8] dark:border-[#2E2A27] font-sans-ui">
+          <section className="mt-14 pt-10 border-t border-[#E7E2D8] dark:border-[#2E2A27] font-sans-ui">
             <h2 className="text-lg font-serif-display font-semibold text-[#1C1917] dark:text-[#F5F2EB] mb-6">
               Continue Reading in the Archive
             </h2>
@@ -686,7 +860,9 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
                 >
                   <div>
                     <div className="text-xs text-[#78716C] mb-1">
-                      <span>{String(rel.fields.discipline || 'Monograph')}</span>
+                      <span className="text-[#9A3412] dark:text-[#FB923C] font-medium">
+                        {String(rel.fields.type || rel.tags[0] || 'Monograph')}
+                      </span>
                       <span aria-hidden="true"> · </span>
                       <span>{formatDateShort(rel.publishedAt || rel.updatedAt)}</span>
                     </div>
@@ -694,7 +870,7 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
                       {rel.title}
                     </h3>
                     <p className="text-xs text-[#57534E] dark:text-[#A8A29E] line-clamp-2 mt-1">
-                      {String(rel.fields.description || '')}
+                      {String(rel.fields.abstract || rel.fields.description || '')}
                     </p>
                   </div>
                   <div className="mt-3 text-xs font-medium text-[#9A3412] inline-flex items-center gap-1">

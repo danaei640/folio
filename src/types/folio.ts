@@ -13,8 +13,8 @@ export type FieldValueType = 'STRING' | 'NUMBER' | 'DATE' | 'KEYWORD';
 
 export interface FieldDefinition {
   id: string;
-  name: string;        // e.g. "description", "readingTime", "issueDate", "discipline"
-  label: string;       // e.g. "Description", "Reading Time (min)", "Issue Date", "Discipline"
+  name: string;        // e.g. "subtitle", "type", "subSubtitle", "abstract", "resources"
+  label: string;       // e.g. "Subtitle", "Type (Tag-Based)", "Abstract", "Issue Date", "Discipline"
   type: FieldValueType;
   isDefault: boolean;  // true for "description"
   isRequired: boolean;
@@ -45,13 +45,25 @@ export interface MediaGroupItem {
   sha256Hash?: string;
 }
 
-export type CalloutVariant = 'note' | 'info' | 'tip' | 'warning' | 'danger' | 'quote';
+export type CalloutVariant =
+  | 'note'
+  | 'info'
+  | 'tip'
+  | 'success'
+  | 'warning'
+  | 'danger'
+  | 'quote'
+  | 'example'
+  | 'bug';
 
 export type PlateBlockType =
   | 'paragraph'
   | 'h1'
   | 'h2'
   | 'h3'
+  | 'h4'
+  | 'h5'
+  | 'h6'
   | 'blockquote'
   | 'callout'
   | 'code'

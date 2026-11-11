@@ -20,7 +20,7 @@ import type {
   UserRecord,
   UserRole,
 } from '../types/folio';
-import { formatDateShort } from '../lib/utils';
+import { apiFetch, formatDateShort, setAuthToken } from '../lib/utils';
 
 // ============================================================================
 // 1. AUTHENTICATION PAGE (/auth)
@@ -40,7 +40,7 @@ export const AuthLoginView: React.FC<AuthLoginViewProps> = ({ onLoginSuccess }) 
     setError(null);
     setLoading(true);
     try {
-      const res = await fetch('/api/auth/login', {
+      const res = await apiFetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ username, password }),
@@ -49,6 +49,9 @@ export const AuthLoginView: React.FC<AuthLoginViewProps> = ({ onLoginSuccess }) 
       if (!res.ok) {
         setError(data.error || 'Authentication failed');
         return;
+      }
+      if (data.token) {
+        setAuthToken(data.token);
       }
       onLoginSuccess(data.user);
     } catch {
@@ -196,7 +199,7 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
   const [newTagName, setNewTagName] = useState('');
 
   const fetchUsersAndAudit = async () => {
-    const res = await fetch('/api/admin/users');
+    const res = await apiFetch('/api/admin/users');
     if (res.ok) {
       const data = await res.json();
       setUsers(data.users || []);
@@ -213,7 +216,7 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
     setUserError(null);
     setUserFeedback(null);
 
-    const res = await fetch('/api/admin/users', {
+    const res = await apiFetch('/api/admin/users', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -237,7 +240,7 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
 
   const handleToggleUserRole = async (u: UserRecord) => {
     const nextRole: UserRole = u.role === 'ADMIN' ? 'EDITOR' : 'ADMIN';
-    await fetch(`/api/admin/users/${u.id}`, {
+    await apiFetch(`/api/admin/users/${u.id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ role: nextRole }),
@@ -246,7 +249,7 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
   };
 
   const handleToggleUserActive = async (u: UserRecord) => {
-    await fetch(`/api/admin/users/${u.id}`, {
+    await apiFetch(`/api/admin/users/${u.id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ isActive: !u.isActive }),
@@ -273,7 +276,7 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
             .filter(Boolean)
         : undefined;
 
-    const res = await fetch('/api/admin/fields', {
+    const res = await apiFetch('/api/admin/fields', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -296,14 +299,14 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
   };
 
   const handleDeleteField = async (id: string) => {
-    await fetch(`/api/admin/fields/${id}`, { method: 'DELETE' });
+    await apiFetch(`/api/admin/fields/${id}`, { method: 'DELETE' });
     onRefreshSchema();
   };
 
   const handleCreateTag = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTagName.trim()) return;
-    await fetch('/api/admin/tags', {
+    await apiFetch('/api/admin/tags', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name: newTagName.trim() }),
@@ -313,7 +316,7 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
   };
 
   const handleDeleteTag = async (id: string) => {
-    await fetch(`/api/admin/tags/${id}`, { method: 'DELETE' });
+    await apiFetch(`/api/admin/tags/${id}`, { method: 'DELETE' });
     onRefreshSchema();
   };
 

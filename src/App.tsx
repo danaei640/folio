@@ -24,6 +24,7 @@ import {
   AuthLoginView,
   AdminDashboardView,
 } from './components/AdminAndAuthViews';
+import { apiFetch, clearAuthToken } from './lib/utils';
 
 interface RouteState {
   pathname: string;
@@ -69,9 +70,9 @@ export default function App() {
   const fetchAllData = useCallback(async () => {
     try {
       const [meRes, fieldsRes, postsRes] = await Promise.all([
-        fetch('/api/auth/me'),
-        fetch('/api/fields'),
-        fetch('/api/posts'),
+        apiFetch('/api/auth/me'),
+        apiFetch('/api/fields'),
+        apiFetch('/api/posts'),
       ]);
 
       if (meRes.ok) {
@@ -98,7 +99,7 @@ export default function App() {
 
   // Refresh posts when switching between routes so lock badges stay fresh
   useEffect(() => {
-    fetch('/api/posts')
+    apiFetch('/api/posts')
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (d?.posts) setPosts(d.posts);
@@ -107,14 +108,15 @@ export default function App() {
   }, [route.pathname, route.searchParams.toString()]);
 
   const handleLogout = async () => {
-    await fetch('/api/auth/logout', { method: 'POST' });
+    await apiFetch('/api/auth/logout', { method: 'POST' });
+    clearAuthToken();
     setCurrentUser(null);
     await fetchAllData();
     navigate('/posts');
   };
 
   const handleCreateNewPost = async () => {
-    const res = await fetch('/api/posts', {
+    const res = await apiFetch('/api/posts', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -135,8 +137,12 @@ export default function App() {
         ],
         rawMarkdown: '# Untitled Monograph Study\n\nBegin writing your monograph here.',
         fields: {
-          description: 'Working editorial draft exploring material permanence and spatial light.',
-          discipline: 'Architecture',
+          subtitle: 'Notes on material permanence and spatial light',
+          type: 'Monograph',
+          subSubtitle: 'Folio Working Paper · Draft',
+          abstract: 'Working editorial abstract exploring material permanence, acoustic shadow, and archival craft.',
+          description: 'Working editorial abstract exploring material permanence, acoustic shadow, and archival craft.',
+          resources: 'Vitruvius — De Architectura · ISO 11799 Archival Storage Standard',
           readingTime: 4,
           issueDate: new Date().toISOString().slice(0, 10),
         },
@@ -152,7 +158,7 @@ export default function App() {
   };
 
   const handleDeletePost = async (postId: string) => {
-    const res = await fetch(`/api/posts/${postId}`, { method: 'DELETE' });
+    const res = await apiFetch(`/api/posts/${postId}`, { method: 'DELETE' });
     if (res.ok) {
       setPosts((prev) => prev.filter((p) => p.id !== postId));
     }
@@ -212,6 +218,7 @@ export default function App() {
         if (targetPost) {
           return (
             <PlateEditorView
+              key={targetPost.id}
               post={targetPost}
               allPosts={posts}
               fieldDefinitions={fieldDefinitions}
@@ -294,6 +301,7 @@ export default function App() {
       if (foundPost) {
         return (
           <GuestPostDetailView
+            key={foundPost.id}
             post={foundPost}
             allPosts={posts}
             fieldDefinitions={fieldDefinitions}

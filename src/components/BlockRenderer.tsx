@@ -8,8 +8,11 @@ import {
   ArrowUpRight,
   CheckSquare,
   Square,
+  CheckCircle2,
+  Bug,
+  Sparkles,
 } from 'lucide-react';
-import type { PlateBlock, PostRecord, TextDirection } from '../types/folio';
+import type { MediaAssetRecord, PlateBlock, PostRecord, TextDirection } from '../types/folio';
 import { MediaGroupGrid, ImageWithFallback } from './MediaGroupAndLightbox';
 import { formatDateShort } from '../lib/utils';
 
@@ -20,6 +23,7 @@ interface BlockRendererProps {
   documentDirection?: TextDirection;
   justifyParagraphs?: boolean;
   enableDropCap?: boolean;
+  vaultAssets?: MediaAssetRecord[];
 }
 
 /**
@@ -27,7 +31,6 @@ interface BlockRendererProps {
  * with zero external runtime dependencies so it works reliably in air-gapped environments.
  */
 const MermaidDiagramBlock: React.FC<{ code: string }> = ({ code }) => {
-  // Parse nodes and edges from standard Mermaid syntax e.g. A[Label] -->|edge| B(Label)
   const lines = code
     .split('\n')
     .map((l) => l.trim())
@@ -111,20 +114,38 @@ const MermaidDiagramBlock: React.FC<{ code: string }> = ({ code }) => {
   );
 };
 
+export function formatLatexTokens(latex: string): string {
+  return latex
+    .replace(/\\cdot/g, '·')
+    .replace(/\\times/g, '×')
+    .replace(/\\approx/g, '≈')
+    .replace(/\\neq/g, '≠')
+    .replace(/\\leq/g, '≤')
+    .replace(/\\geq/g, '≥')
+    .replace(/\\pm/g, '±')
+    .replace(/\\infty/g, '∞')
+    .replace(/\\sum_\{([^}]+)\}\^\{([^}]+)\}/g, '∑($1 → $2)')
+    .replace(/\\frac\{([^}]+)\}\{([^}]+)\}/g, '($1) / ($2)')
+    .replace(/\\sqrt\{([^}]+)\}/g, '√($1)')
+    .replace(/\\alpha_i/g, 'αᵢ')
+    .replace(/\\alpha/g, 'α')
+    .replace(/\\beta/g, 'β')
+    .replace(/\\gamma/g, 'γ')
+    .replace(/\\delta/g, 'δ')
+    .replace(/\\lambda/g, 'λ')
+    .replace(/\\pi/g, 'π')
+    .replace(/\\sigma/g, 'σ')
+    .replace(/\\omega/g, 'ω')
+    .replace(/S_i/g, 'Sᵢ')
+    .replace(/RT_\{60\}/g, 'RT₆₀')
+    .replace(/\\text\{([^}]+)\}/g, '$1');
+}
+
 /**
  * Renders a mathematical equation block with proper typographic symbols
  */
 const MathEquationBlock: React.FC<{ latex: string }> = ({ latex }) => {
-  // Format common LaTeX tokens into readable mathematical typography
-  const formatted = latex
-    .replace(/\\cdot/g, '·')
-    .replace(/\\approx/g, '≈')
-    .replace(/\\sum_\{([^}]+)\}\^\{([^}]+)\}/g, '∑($1 → $2)')
-    .replace(/\\frac\{([^}]+)\}\{([^}]+)\}/g, '($1) / ($2)')
-    .replace(/\\alpha_i/g, 'αᵢ')
-    .replace(/S_i/g, 'Sᵢ')
-    .replace(/RT_\{60\}/g, 'RT₆₀')
-    .replace(/\\text\{([^}]+)\}/g, '$1');
+  const formatted = formatLatexTokens(latex);
 
   return (
     <div className="my-6 py-4 px-6 rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6]/50 dark:bg-[#1C1917]/60 text-center">
@@ -139,6 +160,73 @@ const MathEquationBlock: React.FC<{ latex: string }> = ({ latex }) => {
 };
 
 /**
+ * Resolves a media filename or path against the MinIO vault assets or post media blocks
+ */
+function resolveMediaUrl(
+  rawTarget: string,
+  allPosts: PostRecord[],
+  vaultAssets?: MediaAssetRecord[]
+): { url: string; mimeType?: string } | null {
+  const cleaned = rawTarget.trim().replace(/\\/g, '/').replace(/^\.\//, '');
+  if (
+    cleaned.startsWith('/') ||
+    cleaned.startsWith('http://') ||
+    cleaned.startsWith('https://') ||
+    cleaned.startsWith('data:')
+  ) {
+    return { url: cleaned };
+  }
+
+  const lower = cleaned.toLowerCase();
+  const base = lower.split('/').pop() || lower;
+
+  // 1. Check vaultAssets if provided
+  if (vaultAssets && vaultAssets.length > 0) {
+    const foundAsset = vaultAssets.find(
+      (a) =>
+        a.originalName.toLowerCase() === lower ||
+        a.originalName.toLowerCase() === base ||
+        a.publicUrl.toLowerCase().endsWith(base)
+    );
+    if (foundAsset) {
+      return { url: foundAsset.publicUrl, mimeType: foundAsset.mimeType };
+    }
+  }
+
+  // 2. Check allPosts contentBlocks for any matching media item
+  for (const p of allPosts) {
+    for (const b of p.contentBlocks || []) {
+      if (b.type === 'media' && b.mediaUrl) {
+        if (
+          b.mediaAlt?.toLowerCase() === base ||
+          b.mediaUrl.toLowerCase().endsWith(base)
+        ) {
+          return { url: b.mediaUrl };
+        }
+      }
+      if (b.type === 'media-group' && b.mediaItems) {
+        for (const item of b.mediaItems) {
+          if (
+            item.originalName?.toLowerCase() === base ||
+            item.alt?.toLowerCase() === base ||
+            item.url.toLowerCase().endsWith(base)
+          ) {
+            return { url: item.url, mimeType: item.mimeType };
+          }
+        }
+      }
+    }
+  }
+
+  // 3. If it has a media extension, return fallback or direct path
+  if (/\.(png|jpe?g|webp|gif|svg|avif|bmp|ico|mp4|webm|mov|m4v|ogv|mkv|avi|mp3|wav|ogg|m4a|flac)$/i.test(base)) {
+    return { url: cleaned };
+  }
+
+  return null;
+}
+
+/**
  * WikiLink interactive token with Hover Preview Card
  */
 const WikiLinkToken: React.FC<{
@@ -149,11 +237,14 @@ const WikiLinkToken: React.FC<{
 }> = ({ targetTitle, displayLabel, allPosts, onNavigatePost }) => {
   const [hovered, setHovered] = useState(false);
 
+  // Strip optional #heading or ^blockId anchor when matching post title
+  const baseTitle = targetTitle.split('#')[0].split('^')[0].trim();
+
   const matchedPost = allPosts.find(
     (p) =>
-      p.title.toLowerCase() === targetTitle.toLowerCase() ||
-      p.slug.toLowerCase() === targetTitle.toLowerCase() ||
-      p.title.toLowerCase().includes(targetTitle.toLowerCase())
+      p.title.toLowerCase() === baseTitle.toLowerCase() ||
+      p.slug.toLowerCase() === baseTitle.toLowerCase() ||
+      (baseTitle.length > 2 && p.title.toLowerCase().includes(baseTitle.toLowerCase()))
   );
 
   return (
@@ -197,7 +288,9 @@ const WikiLinkToken: React.FC<{
                 </span>
               )}
               <span className="block text-[11px] text-[#78716C] dark:text-[#A8A29E] mb-1">
-                <span>{String(matchedPost.fields.discipline || 'Monograph')}</span>
+                <span className="text-[#9A3412] dark:text-[#FB923C] font-medium">
+                  {String(matchedPost.fields.type || matchedPost.tags[0] || 'Monograph')}
+                </span>
                 <span aria-hidden="true"> · </span>
                 <span>{formatDateShort(matchedPost.publishedAt || matchedPost.updatedAt)}</span>
               </span>
@@ -205,7 +298,11 @@ const WikiLinkToken: React.FC<{
                 {matchedPost.title}
               </span>
               <span className="block text-xs text-[#57534E] dark:text-[#A8A29E] line-clamp-2 leading-relaxed">
-                {String(matchedPost.fields.description || 'Click to open linked document.')}
+                {String(
+                  matchedPost.fields.abstract ||
+                    matchedPost.fields.description ||
+                    'Click to open linked document.'
+                )}
               </span>
             </span>
           ) : (
@@ -220,35 +317,132 @@ const WikiLinkToken: React.FC<{
 };
 
 /**
- * Parses inline Obsidian formatting:
+ * Parses full inline Markdown + Obsidian formatting:
+ * - ![[media.ext|caption|width]] Obsidian embeds (images, video, audio)
+ * - ![alt](url) standard Markdown embeds
  * - [[Document Title|Optional Alias]] WikiLinks with hover preview cards
- * - **bold**, *italic*, `inline code`
- * - [key:: value] inline Dataview properties
- * - #hashtag inline references
+ * - [label](url) external/internal Markdown links
+ * - ***bold italic***, **bold**, __bold__, *italic*, _italic_, ~~strikethrough~~, ==highlight==
+ * - `inline code` and $inline math$
+ * - [^footnote] references, [key:: value] inline Dataview properties, and #hashtags
  */
 export function renderInlineObsidianContent(
   text: string,
   allPosts: PostRecord[],
-  onNavigatePost: (postIdOrSlug: string) => void
+  onNavigatePost: (postIdOrSlug: string) => void,
+  vaultAssets?: MediaAssetRecord[]
 ): React.ReactNode[] {
   if (!text) return [];
 
-  // Tokenize by [[WikiLink]], `code`, **bold**, *italic*, [key:: value]
+  // Strip Obsidian %%comments%%
+  const withoutComments = text.replace(/%%[\s\S]*?%%/g, '');
+
   const tokenRegex =
-    /(\[\[[^\]]+\]\]|`[^`]+`|\*\*[^*]+\*\*|\*[^*]+\*|\[[A-Za-z0-9_-]+::\s*[^\]]+\])/g;
-  const parts = text.split(tokenRegex);
+    /(!\[\[[^\]]+\]\]|!\[[^\]]*\]\([^)]+\)|\[\[[^\]]+\]\]|\[[^\]]+\]\([^)]+\)|`[^`]+`|\$[^$\n]+\$|\*\*\*[^*]+\*\*\*|\*\*[^*]+\*\*|__[^_]+__|~~[^~]+~~|==[^=]+==|\*[^*\n]+\*|(?<![A-Za-z0-9])_[^_\s][^_\n]*_(?![A-Za-z0-9])|\[\^[^\]]+\]|\[[A-Za-z0-9_-]+::\s*[^\]]+\]|(?:\s|^)#[A-Za-z0-9_/-]+)/g;
+
+  const parts = withoutComments.split(tokenRegex);
 
   return parts.map((part, idx) => {
     if (!part) return null;
 
-    // WikiLink: [[Target|Label]]
+    // 1. Obsidian Media Embed: ![[target|caption|width]]
+    if (part.startsWith('![[') && part.endsWith(']]')) {
+      const inner = part.slice(3, -2);
+      const segments = inner.split('|').map((s) => s.trim());
+      const target = segments[0];
+      let caption = '';
+      let widthPx: number | undefined;
+      for (const seg of segments.slice(1)) {
+        if (/^\d+(?:x\d+)?$/.test(seg)) {
+          widthPx = parseInt(seg.split('x')[0], 10);
+        } else if (seg) {
+          caption = seg;
+        }
+      }
+      const resolved = resolveMediaUrl(target, allPosts, vaultAssets);
+      const srcUrl = resolved?.url || target;
+      return (
+        <span
+          key={idx}
+          style={widthPx ? { maxWidth: `${widthPx}px` } : undefined}
+          className="my-4 block rounded-lg overflow-hidden border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#EBE6DF] dark:bg-[#262320]"
+        >
+          <ImageWithFallback
+            src={srcUrl}
+            alt={caption || target}
+            mimeType={resolved?.mimeType}
+            controls={true}
+            className="w-full h-auto max-h-[520px] object-cover"
+          />
+          {caption && (
+            <span className="block px-3 py-1.5 text-xs font-serif-prose italic text-[#78716C] dark:text-[#A8A29E] text-center bg-[#FBF9F5] dark:bg-[#1C1917]">
+              {caption}
+            </span>
+          )}
+        </span>
+      );
+    }
+
+    // 2. Standard Markdown Image/Video Embed: ![alt](url)
+    if (part.startsWith('![') && part.includes('](') && part.endsWith(')')) {
+      const m = part.match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
+      if (m) {
+        const alt = m[1].trim();
+        const rawUrl = m[2].trim();
+        const resolved = resolveMediaUrl(rawUrl, allPosts, vaultAssets);
+        return (
+          <span
+            key={idx}
+            className="my-4 block rounded-lg overflow-hidden border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#EBE6DF] dark:bg-[#262320]"
+          >
+            <ImageWithFallback
+              src={resolved?.url || rawUrl}
+              alt={alt || rawUrl}
+              mimeType={resolved?.mimeType}
+              controls={true}
+              className="w-full h-auto max-h-[520px] object-cover"
+            />
+            {alt && (
+              <span className="block px-3 py-1.5 text-xs font-serif-prose italic text-[#78716C] dark:text-[#A8A29E] text-center bg-[#FBF9F5] dark:bg-[#1C1917]">
+                {alt}
+              </span>
+            )}
+          </span>
+        );
+      }
+    }
+
+    // 3. WikiLink: [[Target|Label]] (Also check if it's a media file linked via [[file.mp4]])
     if (part.startsWith('[[') && part.endsWith(']]')) {
       const inner = part.slice(2, -2);
       const [target, alias] = inner.split('|');
+      const cleanTarget = target.trim();
+
+      // If user wrote [[attachment.mp4]] or [[photo.jpg]] for a media file, render the media!
+      if (/\.(png|jpe?g|webp|gif|svg|avif|bmp|mp4|webm|mov|m4v|ogv|mkv|avi|mp3|wav|ogg|m4a)$/i.test(cleanTarget)) {
+        const resolved = resolveMediaUrl(cleanTarget, allPosts, vaultAssets);
+        if (resolved) {
+          return (
+            <span
+              key={idx}
+              className="my-4 block rounded-lg overflow-hidden border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#EBE6DF] dark:bg-[#262320]"
+            >
+              <ImageWithFallback
+                src={resolved.url}
+                alt={(alias || cleanTarget).trim()}
+                mimeType={resolved.mimeType}
+                controls={true}
+                className="w-full h-auto max-h-[520px] object-cover"
+              />
+            </span>
+          );
+        }
+      }
+
       return (
         <WikiLinkToken
           key={idx}
-          targetTitle={target.trim()}
+          targetTitle={cleanTarget}
           displayLabel={(alias || target).trim()}
           allPosts={allPosts}
           onNavigatePost={onNavigatePost}
@@ -256,7 +450,25 @@ export function renderInlineObsidianContent(
       );
     }
 
-    // Inline Code: `code`
+    // 4. Standard Markdown Link: [label](url)
+    if (part.startsWith('[') && part.includes('](') && part.endsWith(')')) {
+      const m = part.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
+      if (m) {
+        return (
+          <a
+            key={idx}
+            href={m[2]}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-[#9A3412] dark:text-[#FB923C] underline underline-offset-3 decoration-[#9A3412]/50 hover:decoration-[#9A3412]"
+          >
+            {m[1]}
+          </a>
+        );
+      }
+    }
+
+    // 5. Inline Code: `code`
     if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
       return (
         <code
@@ -268,8 +480,34 @@ export function renderInlineObsidianContent(
       );
     }
 
-    // Bold: **text**
-    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+    // 6. Inline KaTeX Math: $math$
+    if (part.startsWith('$') && part.endsWith('$') && part.length > 2) {
+      return (
+        <span
+          key={idx}
+          className="px-1.5 py-0.5 rounded bg-[#F4EFE6] dark:bg-[#1C1917] font-serif-display italic text-[#1C1917] dark:text-[#F5F2EB] border border-[#E7E2D8] dark:border-[#2E2A27]"
+          title={part}
+        >
+          {formatLatexTokens(part.slice(1, -1))}
+        </span>
+      );
+    }
+
+    // 7. Bold + Italic: ***text***
+    if (part.startsWith('***') && part.endsWith('***') && part.length > 6) {
+      return (
+        <strong key={idx} className="font-semibold italic text-[#1C1917] dark:text-[#F5F2EB]">
+          {part.slice(3, -3)}
+        </strong>
+      );
+    }
+
+    // 8. Bold: **text** or __text__
+    if (
+      ((part.startsWith('**') && part.endsWith('**')) ||
+        (part.startsWith('__') && part.endsWith('__'))) &&
+      part.length > 4
+    ) {
       return (
         <strong key={idx} className="font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
           {part.slice(2, -2)}
@@ -277,12 +515,49 @@ export function renderInlineObsidianContent(
       );
     }
 
-    // Italic: *text*
-    if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
+    // 9. Strikethrough: ~~text~~
+    if (part.startsWith('~~') && part.endsWith('~~') && part.length > 4) {
+      return (
+        <del key={idx} className="line-through text-[#78716C] dark:text-[#A8A29E]">
+          {part.slice(2, -2)}
+        </del>
+      );
+    }
+
+    // 10. Obsidian Highlight: ==text==
+    if (part.startsWith('==') && part.endsWith('==') && part.length > 4) {
+      return (
+        <mark
+          key={idx}
+          className="px-1 py-0.5 rounded-xs bg-[#F59E0B]/25 dark:bg-[#F59E0B]/30 text-[#1C1917] dark:text-[#F5F2EB]"
+        >
+          {part.slice(2, -2)}
+        </mark>
+      );
+    }
+
+    // 11. Italic: *text* or _text_
+    if (
+      ((part.startsWith('*') && part.endsWith('*')) ||
+        (part.startsWith('_') && part.endsWith('_'))) &&
+      part.length > 2
+    ) {
       return <em key={idx}>{part.slice(1, -1)}</em>;
     }
 
-    // Inline property: [key:: value]
+    // 12. Footnote reference: [^1]
+    if (part.startsWith('[^') && part.endsWith(']')) {
+      return (
+        <sup
+          key={idx}
+          className="font-mono-tabular text-[11px] text-[#9A3412] dark:text-[#FB923C] ml-0.5 font-semibold"
+        >
+          [{part.slice(2, -1)}]
+        </sup>
+      );
+    }
+
+    // 13. Inline Dataview property: [key:: value]
     if (part.startsWith('[') && part.endsWith(']') && part.includes('::')) {
       const [k, v] = part.slice(1, -1).split('::');
       return (
@@ -292,6 +567,20 @@ export function renderInlineObsidianContent(
         >
           {k.trim()}: {v.trim()}
         </span>
+      );
+    }
+
+    // 14. Inline #hashtag
+    if (/^(?:\s|^)#[A-Za-z0-9_/-]+$/.test(part)) {
+      const leadingSpace = part.startsWith(' ') ? ' ' : '';
+      const tagText = part.trim();
+      return (
+        <React.Fragment key={idx}>
+          {leadingSpace}
+          <span className="font-sans-ui text-[0.88em] text-[#9A3412] dark:text-[#FB923C] font-medium">
+            {tagText}
+          </span>
+        </React.Fragment>
       );
     }
 
@@ -306,6 +595,7 @@ export const BlockRenderer: React.FC<BlockRendererProps> = ({
   documentDirection = 'LTR',
   justifyParagraphs = false,
   enableDropCap = true,
+  vaultAssets,
 }) => {
   let firstParagraphRendered = false;
 
@@ -341,7 +631,7 @@ export const BlockRenderer: React.FC<BlockRendererProps> = ({
                 dir={blockDir}
                 className={`text-3xl sm:text-4xl font-serif-display font-semibold text-[#1C1917] dark:text-[#F5F2EB] tracking-tight pt-6 pb-1 text-balance ${alignClass}`}
               >
-                {renderInlineObsidianContent(block.content, allPosts, onNavigatePost)}
+                {renderInlineObsidianContent(block.content, allPosts, onNavigatePost, vaultAssets)}
               </h1>
             );
 
@@ -352,7 +642,7 @@ export const BlockRenderer: React.FC<BlockRendererProps> = ({
                 dir={blockDir}
                 className={`text-2xl sm:text-[28px] font-serif-display font-semibold text-[#1C1917] dark:text-[#F5F2EB] tracking-tight pt-5 pb-1 border-b border-[#E7E2D8] dark:border-[#2E2A27] text-balance ${alignClass}`}
               >
-                {renderInlineObsidianContent(block.content, allPosts, onNavigatePost)}
+                {renderInlineObsidianContent(block.content, allPosts, onNavigatePost, vaultAssets)}
               </h2>
             );
 
@@ -363,8 +653,41 @@ export const BlockRenderer: React.FC<BlockRendererProps> = ({
                 dir={blockDir}
                 className={`text-xl font-serif-display font-semibold text-[#1C1917] dark:text-[#F5F2EB] pt-3 ${alignClass}`}
               >
-                {renderInlineObsidianContent(block.content, allPosts, onNavigatePost)}
+                {renderInlineObsidianContent(block.content, allPosts, onNavigatePost, vaultAssets)}
               </h3>
+            );
+
+          case 'h4':
+            return (
+              <h4
+                key={block.id}
+                dir={blockDir}
+                className={`text-lg font-serif-display font-semibold text-[#1C1917] dark:text-[#F5F2EB] pt-2 ${alignClass}`}
+              >
+                {renderInlineObsidianContent(block.content, allPosts, onNavigatePost, vaultAssets)}
+              </h4>
+            );
+
+          case 'h5':
+            return (
+              <h5
+                key={block.id}
+                dir={blockDir}
+                className={`text-base font-sans-ui font-semibold uppercase tracking-wider text-[#57534E] dark:text-[#A8A29E] pt-2 ${alignClass}`}
+              >
+                {renderInlineObsidianContent(block.content, allPosts, onNavigatePost, vaultAssets)}
+              </h5>
+            );
+
+          case 'h6':
+            return (
+              <h6
+                key={block.id}
+                dir={blockDir}
+                className={`text-sm font-sans-ui font-medium uppercase tracking-widest text-[#78716C] pt-1 ${alignClass}`}
+              >
+                {renderInlineObsidianContent(block.content, allPosts, onNavigatePost, vaultAssets)}
+              </h6>
             );
 
           case 'blockquote':
@@ -374,7 +697,7 @@ export const BlockRenderer: React.FC<BlockRendererProps> = ({
                 dir={blockDir}
                 className="my-8 py-5 px-6 border-y border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6]/40 dark:bg-[#1C1917]/40 text-xl sm:text-2xl font-serif-display italic text-[#1C1917] dark:text-[#F5F2EB] text-center leading-relaxed"
               >
-                {renderInlineObsidianContent(block.content, allPosts, onNavigatePost)}
+                {renderInlineObsidianContent(block.content, allPosts, onNavigatePost, vaultAssets)}
               </blockquote>
             );
 
@@ -385,6 +708,12 @@ export const BlockRenderer: React.FC<BlockRendererProps> = ({
                 ? AlertTriangle
                 : variant === 'tip'
                 ? Lightbulb
+                : variant === 'success'
+                ? CheckCircle2
+                : variant === 'bug'
+                ? Bug
+                : variant === 'example'
+                ? Sparkles
                 : variant === 'quote'
                 ? Quote
                 : variant === 'info'
@@ -402,7 +731,7 @@ export const BlockRenderer: React.FC<BlockRendererProps> = ({
                   <span>{block.calloutTitle || 'Archival Note'}</span>
                 </div>
                 <div className="text-sm text-[#292524] dark:text-[#E7E5E4] leading-relaxed">
-                  {renderInlineObsidianContent(block.content, allPosts, onNavigatePost)}
+                  {renderInlineObsidianContent(block.content, allPosts, onNavigatePost, vaultAssets)}
                 </div>
               </div>
             );
@@ -426,6 +755,8 @@ export const BlockRenderer: React.FC<BlockRendererProps> = ({
                 ? 'ml-auto'
                 : 'mx-auto';
 
+            const resolved = resolveMediaUrl(block.mediaUrl || '', allPosts, vaultAssets);
+
             return (
               <figure
                 key={block.id}
@@ -434,8 +765,10 @@ export const BlockRenderer: React.FC<BlockRendererProps> = ({
               >
                 <div className="overflow-hidden rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#EBE6DF] dark:bg-[#262320]">
                   <ImageWithFallback
-                    src={block.mediaUrl || ''}
+                    src={resolved?.url || block.mediaUrl || ''}
                     alt={block.mediaAlt || block.mediaCaption || 'Figure'}
+                    mimeType={resolved?.mimeType}
+                    controls={true}
                     className="w-full h-auto object-cover"
                   />
                 </div>
@@ -466,7 +799,7 @@ export const BlockRenderer: React.FC<BlockRendererProps> = ({
                           key={cIdx}
                           className="py-2.5 px-4 font-semibold text-[#1C1917] dark:text-[#F5F2EB]"
                         >
-                          {cell}
+                          {renderInlineObsidianContent(cell, allPosts, onNavigatePost, vaultAssets)}
                         </th>
                       ))}
                     </tr>
@@ -482,7 +815,7 @@ export const BlockRenderer: React.FC<BlockRendererProps> = ({
                             key={cIdx}
                             className="py-2.5 px-4 font-mono-tabular text-[#292524] dark:text-[#E7E5E4]"
                           >
-                            {cell}
+                            {renderInlineObsidianContent(cell, allPosts, onNavigatePost, vaultAssets)}
                           </td>
                         ))}
                       </tr>
@@ -536,11 +869,11 @@ export const BlockRenderer: React.FC<BlockRendererProps> = ({
                           <Square className="w-4 h-4 text-[#78716C] shrink-0" />
                         )}
                         <span className={item.checked ? 'line-through opacity-75' : ''}>
-                          {renderInlineObsidianContent(item.text, allPosts, onNavigatePost)}
+                          {renderInlineObsidianContent(item.text, allPosts, onNavigatePost, vaultAssets)}
                         </span>
                       </span>
                     ) : (
-                      renderInlineObsidianContent(item.text, allPosts, onNavigatePost)
+                      renderInlineObsidianContent(item.text, allPosts, onNavigatePost, vaultAssets)
                     )}
                   </li>
                 ))}
@@ -564,7 +897,7 @@ export const BlockRenderer: React.FC<BlockRendererProps> = ({
               >
                 {items.map((item, idx) => (
                   <li key={idx} className="font-serif-prose leading-relaxed">
-                    {renderInlineObsidianContent(item.text, allPosts, onNavigatePost)}
+                    {renderInlineObsidianContent(item.text, allPosts, onNavigatePost, vaultAssets)}
                   </li>
                 ))}
               </ol>
@@ -590,7 +923,7 @@ export const BlockRenderer: React.FC<BlockRendererProps> = ({
                 dir={blockDir}
                 className={`${isFirst ? 'editorial-dropcap' : ''} ${alignClass}`}
               >
-                {renderInlineObsidianContent(block.content, allPosts, onNavigatePost)}
+                {renderInlineObsidianContent(block.content, allPosts, onNavigatePost, vaultAssets)}
               </p>
             );
           }

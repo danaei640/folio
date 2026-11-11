@@ -5,6 +5,7 @@ import type {
   PostFieldValueMap,
   TextDirection,
 } from '../types/folio';
+import { inferMimeTypeFromName } from './utils';
 
 export interface ResolvedAttachment {
   originalPath: string;
@@ -43,69 +44,179 @@ export function detectTextDirection(text: string): TextDirection {
   return 'LTR';
 }
 
+function normalizePathKey(p: string): string {
+  try {
+    return decodeURIComponent(p)
+      .trim()
+      .replace(/\\/g, '/')
+      .replace(/^(\.\/|\/)+/, '')
+      .split('#')[0]
+      .split('?')[0]
+      .toLowerCase();
+  } catch {
+    return p
+      .trim()
+      .replace(/\\/g, '/')
+      .replace(/^(\.\/|\/)+/, '')
+      .split('#')[0]
+      .split('?')[0]
+      .toLowerCase();
+  }
+}
+
+function stripExtension(name: string): string {
+  return name.replace(/\.[^/.]+$/, '');
+}
+
 /**
- * Matches a line that is purely an Obsidian media embed `![[file.jpg|Caption]]`
- * or standard Markdown image `![Caption](path/to/file.jpg)`
+ * Finds a matching uploaded attachment from an Obsidian target path or filename
  */
-function parseStandaloneMediaLine(
+export function findAttachmentMatch(
+  rawTarget: string,
+  attachments: ResolvedAttachment[]
+): ResolvedAttachment | undefined {
+  if (!rawTarget || attachments.length === 0) return undefined;
+  const normTarget = normalizePathKey(rawTarget);
+  const targetBase = normTarget.split('/').pop() || normTarget;
+  const targetStem = stripExtension(targetBase);
+
+  return attachments.find((a) => {
+    const normOrig = normalizePathKey(a.originalPath);
+    const normBase = normalizePathKey(a.basename);
+    const normStem = stripExtension(normBase);
+    return (
+      normOrig === normTarget ||
+      normOrig.endsWith(`/${normTarget}`) ||
+      normBase === targetBase ||
+      (targetStem.length > 1 && normStem === targetStem)
+    );
+  });
+}
+
+const MEDIA_EXTENSION_REGEX =
+  /\.(png|jpe?g|webp|gif|svg|avif|bmp|ico|tiff?|heic|mp4|webm|mov|m4v|ogv|ogg|mkv|avi|mp3|wav|m4a|flac|aac|pdf)$/i;
+
+/**
+ * Parses a line that contains one or more standalone Obsidian media embeds
+ * `![[file.jpg|Caption|400]]` or Markdown media embeds `![Caption](path/to/file.mp4)`
+ */
+function parseMediaItemsFromLine(
   line: string,
   attachments: ResolvedAttachment[]
-): MediaGroupItem | null {
+): MediaGroupItem[] | null {
   const trimmed = line.trim();
-  if (!trimmed) return null;
+  if (!trimmed || !trimmed.includes('![')) return null;
 
-  // 1. Obsidian WikiEmbed: ![[filename.ext]] or ![[folder/filename.ext|Caption text]]
-  const obsidianMatch = trimmed.match(/^!\[\[([^\]|]+)(?:\|([^\]]+))?\]\]$/);
-  if (obsidianMatch) {
-    const rawTarget = obsidianMatch[1].trim();
-    const rawCaption = obsidianMatch[2]?.trim() || '';
-    // Check if it looks like an image/media file (or matches an uploaded attachment)
-    const extMatch = rawTarget.match(/\.(png|jpe?g|webp|gif|svg|avif|bmp)$/i);
-    const basename = rawTarget.split('/').pop() || rawTarget;
-    const found = attachments.find(
-      (a) =>
-        a.originalPath.toLowerCase() === rawTarget.toLowerCase() ||
-        a.basename.toLowerCase() === basename.toLowerCase()
+  // Test if the entire line consists ONLY of media embeds (`![[...]]` or `![...](...)`) separated by whitespace
+  const embedTokenRegex = /(!\[\[[^\]]+\]\]|!\[[^\]]*\]\((?:<[^>]+>|[^)]+)\))/g;
+  const remainder = trimmed.replace(embedTokenRegex, '').trim();
+  if (remainder.length > 0) {
+    return null;
+  }
+
+  const matches = trimmed.match(embedTokenRegex);
+  if (!matches || matches.length === 0) return null;
+
+  const items: MediaGroupItem[] = [];
+
+  for (const token of matches) {
+    // 1. Obsidian WikiEmbed: ![[target|optional_caption_or_size|optional_size]]
+    if (token.startsWith('![[') && token.endsWith(']]')) {
+      const inner = token.slice(3, -2);
+      const parts = inner.split('|').map((s) => s.trim());
+      const rawTarget = parts[0];
+      // Filter out pure pixel dimensions like "400" or "400x300" when extracting caption
+      const captionParts = parts.slice(1).filter((p) => !/^\d+(x\d+)?$/.test(p));
+      const rawCaption = captionParts.join(' · ');
+
+      const found = findAttachmentMatch(rawTarget, attachments);
+      const isKnownMediaExt = MEDIA_EXTENSION_REGEX.test(rawTarget.split('#')[0]);
+      const basename =
+        (rawTarget.split('/').pop() || rawTarget).split('#')[0] || rawTarget;
+
+      // Accept if matched in uploaded folder attachments OR has media extension OR any attachment embeds in Obsidian
+      if (found || isKnownMediaExt || attachments.length > 0) {
+        items.push({
+          id: makeBlockId('med'),
+          mediaAssetId: found?.mediaAssetId,
+          url: found ? found.url : rawTarget,
+          caption:
+            rawCaption ||
+            stripExtension(found?.basename || basename).replace(/[-_]/g, ' '),
+          alt: rawCaption || found?.basename || basename,
+          originalName: found?.basename || basename,
+          sha256Hash: found?.sha256Hash,
+          mimeType:
+            found?.mimeType || inferMimeTypeFromName(found?.basename || basename, 'image/jpeg'),
+        });
+      }
+      continue;
+    }
+
+    // 2. Standard Markdown Image/Video: ![Alt](path/to/file.mp4 "Optional Title")
+    const mdMatch = token.match(
+      /^!\[([^\]]*)\]\((?:<([^>]+)>|([^)\s]+))(?:\s+"([^"]+)")?\)$/
     );
-    if (found || extMatch) {
-      return {
+    if (mdMatch) {
+      const alt = mdMatch[1].trim();
+      const rawTarget = (mdMatch[2] || mdMatch[3] || '').trim();
+      const title = mdMatch[4]?.trim();
+      const found = findAttachmentMatch(rawTarget, attachments);
+      const basename = rawTarget.split('/').pop() || rawTarget;
+
+      items.push({
         id: makeBlockId('med'),
         mediaAssetId: found?.mediaAssetId,
         url: found ? found.url : rawTarget,
-        caption: rawCaption || basename.replace(/\.[^.]+$/, '').replace(/[-_]/g, ' '),
-        alt: rawCaption || basename,
-        originalName: basename,
+        caption:
+          title ||
+          alt ||
+          stripExtension(found?.basename || basename).replace(/[-_]/g, ' '),
+        alt: alt || found?.basename || basename,
+        originalName: found?.basename || basename,
         sha256Hash: found?.sha256Hash,
-        mimeType: found?.mimeType || 'image/jpeg',
-      };
+        mimeType:
+          found?.mimeType || inferMimeTypeFromName(found?.basename || basename, 'image/jpeg'),
+      });
     }
   }
 
-  // 2. Standard Markdown Image: ![Alt or Caption](url_or_path "Optional Title")
-  const mdMatch = trimmed.match(/^!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]+)")?\)$/);
-  if (mdMatch) {
-    const alt = mdMatch[1].trim();
-    const rawTarget = decodeURIComponent(mdMatch[2].trim());
-    const title = mdMatch[3]?.trim();
-    const basename = rawTarget.split('/').pop() || rawTarget;
-    const found = attachments.find(
-      (a) =>
-        a.originalPath.toLowerCase() === rawTarget.toLowerCase() ||
-        a.basename.toLowerCase() === basename.toLowerCase()
-    );
-    return {
-      id: makeBlockId('med'),
-      mediaAssetId: found?.mediaAssetId,
-      url: found ? found.url : rawTarget,
-      caption: title || alt || basename.replace(/\.[^.]+$/, '').replace(/[-_]/g, ' '),
-      alt: alt || basename,
-      originalName: basename,
-      sha256Hash: found?.sha256Hash,
-      mimeType: found?.mimeType || 'image/jpeg',
-    };
-  }
+  return items.length > 0 ? items : null;
+}
 
-  return null;
+/**
+ * Rewrites any inline `![[attachment]]` or `![alt](relative_path)` inside a text line
+ * so that if an embed shares a line with text, its URL is resolved to the uploaded MinIO URL!
+ */
+function rewriteInlineMediaPaths(text: string, attachments: ResolvedAttachment[]): string {
+  if (!text || attachments.length === 0) return text;
+
+  // Rewrite ![[target|caption]] -> ![caption](resolved_url)
+  let updated = text.replace(/!\[\[([^\]]+)\]\]/g, (full, inner: string) => {
+    const parts = inner.split('|').map((s) => s.trim());
+    const rawTarget = parts[0];
+    const caption = parts.slice(1).filter((p) => !/^\d+(x\d+)?$/.test(p)).join(' ') || rawTarget;
+    const found = findAttachmentMatch(rawTarget, attachments);
+    if (found) {
+      return `![${caption}](${found.url})`;
+    }
+    return full;
+  });
+
+  // Rewrite ![alt](relative_path) -> ![alt](resolved_url)
+  updated = updated.replace(
+    /!\[([^\]]*)\]\(([^)]+)\)/g,
+    (full, alt: string, rawUrl: string) => {
+      const cleanUrl = rawUrl.trim().replace(/^<|>$/g, '');
+      const found = findAttachmentMatch(cleanUrl, attachments);
+      if (found) {
+        return `![${alt || found.basename}](${found.url})`;
+      }
+      return full;
+    }
+  );
+
+  return updated;
 }
 
 /**
@@ -204,29 +315,27 @@ export function parseObsidianMarkdown(
       continue;
     }
 
-    // Check for standalone media line (will be auto-grouped if consecutive!)
-    const mediaItem = parseStandaloneMediaLine(trimmed, attachments);
-    if (mediaItem) {
-      // Look ahead for consecutive standalone media lines (skipping single blank lines between them)
-      const consecutiveMedia: MediaGroupItem[] = [mediaItem];
+    // Check for standalone media line(s) — auto-grouped into a 4-cell Media Group if 2+ items!
+    const mediaItemsOnLine = parseMediaItemsFromLine(trimmed, attachments);
+    if (mediaItemsOnLine) {
+      const consecutiveMedia: MediaGroupItem[] = [...mediaItemsOnLine];
       let j = i + 1;
       while (j < lines.length) {
         const nextTrimmed = lines[j].trim();
         if (!nextTrimmed) {
-          // Peek one line further
           if (j + 1 < lines.length) {
-            const afterBlank = parseStandaloneMediaLine(lines[j + 1].trim(), attachments);
+            const afterBlank = parseMediaItemsFromLine(lines[j + 1].trim(), attachments);
             if (afterBlank) {
-              consecutiveMedia.push(afterBlank);
+              consecutiveMedia.push(...afterBlank);
               j += 2;
               continue;
             }
           }
           break;
         }
-        const nextMedia = parseStandaloneMediaLine(nextTrimmed, attachments);
+        const nextMedia = parseMediaItemsFromLine(nextTrimmed, attachments);
         if (nextMedia) {
-          consecutiveMedia.push(nextMedia);
+          consecutiveMedia.push(...nextMedia);
           j++;
         } else {
           break;
@@ -258,16 +367,17 @@ export function parseObsidianMarkdown(
       continue;
     }
 
-    // Fenced code or Mermaid block ```lang
-    if (trimmed.startsWith('```')) {
+    // Fenced code or Mermaid block ```lang or ~~~lang
+    if (trimmed.startsWith('```') || trimmed.startsWith('~~~')) {
+      const fence = trimmed.slice(0, 3);
       const lang = trimmed.slice(3).trim().toLowerCase();
       const codeLines: string[] = [];
       i++;
-      while (i < lines.length && !lines[i].trim().startsWith('```')) {
+      while (i < lines.length && !lines[i].trim().startsWith(fence)) {
         codeLines.push(lines[i]);
         i++;
       }
-      i++; // skip closing ```
+      i++; // skip closing fence
       if (lang === 'mermaid') {
         rawBlocks.push({
           id: makeBlockId('mmd'),
@@ -327,11 +437,11 @@ export function parseObsidianMarkdown(
       continue;
     }
 
-    // Headings
-    const headingMatch = trimmed.match(/^(#{1,3})\s+(.+)$/);
+    // Headings H1..H6
+    const headingMatch = trimmed.match(/^(#{1,6})\s+(.+)$/);
     if (headingMatch) {
-      const level = headingMatch[1].length;
-      const text = headingMatch[2].trim();
+      const level = headingMatch[1].length as 1 | 2 | 3 | 4 | 5 | 6;
+      const text = rewriteInlineMediaPaths(headingMatch[2].trim(), attachments);
       if (level === 1 && !extractedTitle && rawBlocks.length === 0) {
         extractedTitle = text;
         i++;
@@ -339,7 +449,7 @@ export function parseObsidianMarkdown(
       }
       rawBlocks.push({
         id: makeBlockId(`h${level}`),
-        type: level === 1 ? 'h1' : level === 2 ? 'h2' : 'h3',
+        type: `h${level}`,
         content: text,
         direction: detectTextDirection(text),
       });
@@ -360,24 +470,40 @@ export function parseObsidianMarkdown(
         const rawType = calloutMatch[1].toLowerCase();
         const variantMap: Record<string, CalloutVariant> = {
           note: 'note',
+          abstract: 'info',
+          summary: 'info',
+          tldr: 'info',
           info: 'info',
           todo: 'info',
           tip: 'tip',
           hint: 'tip',
-          success: 'tip',
+          important: 'tip',
+          success: 'success',
+          check: 'success',
+          done: 'success',
+          question: 'info',
+          help: 'info',
+          faq: 'info',
           warning: 'warning',
           caution: 'warning',
           attention: 'warning',
+          failure: 'danger',
+          fail: 'danger',
+          missing: 'danger',
           danger: 'danger',
           error: 'danger',
-          bug: 'danger',
+          bug: 'bug',
+          example: 'example',
           quote: 'quote',
           cite: 'quote',
         };
         const variant: CalloutVariant = variantMap[rawType] || 'note';
         const calloutTitle =
           calloutMatch[2].trim() || rawType.charAt(0).toUpperCase() + rawType.slice(1);
-        const calloutBody = quoteLines.slice(1).join('\n').trim() || calloutTitle;
+        const calloutBody = rewriteInlineMediaPaths(
+          quoteLines.slice(1).join('\n').trim() || calloutTitle,
+          attachments
+        );
         rawBlocks.push({
           id: makeBlockId('cal'),
           type: 'callout',
@@ -387,7 +513,7 @@ export function parseObsidianMarkdown(
           direction: detectTextDirection(calloutBody),
         });
       } else {
-        const quoteText = quoteLines.join('\n').trim();
+        const quoteText = rewriteInlineMediaPaths(quoteLines.join('\n').trim(), attachments);
         rawBlocks.push({
           id: makeBlockId('bq'),
           type: 'blockquote',
@@ -403,7 +529,6 @@ export function parseObsidianMarkdown(
       const tableRows: string[][] = [];
       while (i < lines.length && lines[i].trim().startsWith('|')) {
         const rowStr = lines[i].trim();
-        // Skip separator row like |---|---|
         if (/^\|[\s:-]+\|$/.test(rowStr.replace(/\|/g, '|'))) {
           const cells = rowStr
             .slice(1, -1)
@@ -436,7 +561,10 @@ export function parseObsidianMarkdown(
     if (/^[-*+]\s+/.test(trimmed)) {
       const listItems: { text: string; checked?: boolean }[] = [];
       while (i < lines.length && /^[-*+]\s+/.test(lines[i].trim())) {
-        const itemRaw = lines[i].trim().replace(/^[-*+]\s+/, '');
+        const itemRaw = rewriteInlineMediaPaths(
+          lines[i].trim().replace(/^[-*+]\s+/, ''),
+          attachments
+        );
         const taskMatch = itemRaw.match(/^\[([ xX])\]\s+(.+)$/);
         if (taskMatch) {
           listItems.push({
@@ -461,7 +589,12 @@ export function parseObsidianMarkdown(
     if (/^\d+\.\s+/.test(trimmed)) {
       const listItems: { text: string }[] = [];
       while (i < lines.length && /^\d+\.\s+/.test(lines[i].trim())) {
-        listItems.push({ text: lines[i].trim().replace(/^\d+\.\s+/, '') });
+        listItems.push({
+          text: rewriteInlineMediaPaths(
+            lines[i].trim().replace(/^\d+\.\s+/, ''),
+            attachments
+          ),
+        });
         i++;
       }
       rawBlocks.push({
@@ -474,7 +607,7 @@ export function parseObsidianMarkdown(
     }
 
     // Standard Paragraph (collect consecutive non-special lines)
-    const paraLines: string[] = [trimmed];
+    const paraLines: string[] = [rewriteInlineMediaPaths(trimmed, attachments)];
     i++;
     while (i < lines.length) {
       const next = lines[i].trim();
@@ -483,16 +616,17 @@ export function parseObsidianMarkdown(
         next.startsWith('#') ||
         next.startsWith('>') ||
         next.startsWith('```') ||
+        next.startsWith('~~~') ||
         next.startsWith('$$') ||
         next.startsWith('|') ||
         /^[-*+]\s+/.test(next) ||
         /^\d+\.\s+/.test(next) ||
         /^(---|\*\*\*|___)$/.test(next) ||
-        parseStandaloneMediaLine(next, attachments) !== null
+        parseMediaItemsFromLine(next, attachments) !== null
       ) {
         break;
       }
-      paraLines.push(next);
+      paraLines.push(rewriteInlineMediaPaths(next, attachments));
       i++;
     }
     const paraContent = paraLines.join(' ');
@@ -508,15 +642,10 @@ export function parseObsidianMarkdown(
     extractedTitle ||
     fallbackTitle.replace(/\.md$/i, '').replace(/[-_]/g, ' ');
 
-  // Determine cover image from frontmatter or first media item
+  // Determine cover image from frontmatter or first image attachment
   let coverImage: string | null = null;
   if (typeof frontmatter.cover === 'string') {
-    const coverBase = frontmatter.cover.split('/').pop() || frontmatter.cover;
-    const matchedCover = attachments.find(
-      (a) =>
-        a.basename.toLowerCase() === coverBase.toLowerCase() ||
-        a.originalPath.toLowerCase() === String(frontmatter.cover).toLowerCase()
-    );
+    const matchedCover = findAttachmentMatch(String(frontmatter.cover), attachments);
     coverImage = matchedCover ? matchedCover.url : String(frontmatter.cover);
   }
   if (!coverImage) {
@@ -565,7 +694,35 @@ export function blocksToObsidianMarkdown(
   tags: string[] = []
 ): string {
   const yamlLines: string[] = ['---', `title: "${title.replace(/"/g, '\\"')}"`];
+  const orderedCanonicalKeys = [
+    'subtitle',
+    'type',
+    'subSubtitle',
+    'abstract',
+    'resources',
+    'readingTime',
+    'issueDate',
+    'issueNumber',
+  ];
+  const emittedKeys = new Set<string>(['description']);
+
+  for (const key of orderedCanonicalKeys) {
+    const val =
+      key === 'abstract'
+        ? fields.abstract || fields.description
+        : fields[key];
+    if (val !== null && val !== undefined && val !== '') {
+      emittedKeys.add(key);
+      if (typeof val === 'number') {
+        yamlLines.push(`${key}: ${val}`);
+      } else {
+        yamlLines.push(`${key}: "${String(val).replace(/"/g, '\\"')}"`);
+      }
+    }
+  }
+
   for (const [k, v] of Object.entries(fields)) {
+    if (emittedKeys.has(k)) continue;
     if (v !== null && v !== undefined && v !== '') {
       if (typeof v === 'number') {
         yamlLines.push(`${k}: ${v}`);
@@ -591,6 +748,15 @@ export function blocksToObsidianMarkdown(
         break;
       case 'h3':
         bodyParts.push(`### ${block.content}`);
+        break;
+      case 'h4':
+        bodyParts.push(`#### ${block.content}`);
+        break;
+      case 'h5':
+        bodyParts.push(`##### ${block.content}`);
+        break;
+      case 'h6':
+        bodyParts.push(`###### ${block.content}`);
         break;
       case 'blockquote':
         bodyParts.push(
@@ -620,13 +786,13 @@ export function blocksToObsidianMarkdown(
         bodyParts.push(`$$\n${block.content}\n$$`);
         break;
       case 'media':
-        bodyParts.push(`![${block.mediaCaption || block.content || 'Image'}](${block.mediaUrl || ''})`);
+        bodyParts.push(`![${block.mediaCaption || block.content || 'Media'}](${block.mediaUrl || ''})`);
         break;
       case 'media-group':
         if (block.mediaItems && block.mediaItems.length > 0) {
           bodyParts.push(
             block.mediaItems
-              .map((item) => `![[${item.originalName || item.url}|${item.caption || item.alt}]]`)
+              .map((item) => `![${item.caption || item.alt || 'Media'}](${item.url})`)
               .join('\n')
           );
         }

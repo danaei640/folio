@@ -6,8 +6,11 @@ import {
   Maximize2,
   Grid,
   Image as ImageIcon,
+  Play,
+  Volume2,
 } from 'lucide-react';
 import type { MediaGroupItem } from '../types/folio';
+import { isAudioMedia, isVideoMedia } from '../lib/utils';
 
 interface MediaGroupGridProps {
   items: MediaGroupItem[];
@@ -20,9 +23,15 @@ interface MediaGroupGridProps {
 export const ImageWithFallback: React.FC<{
   src: string;
   alt: string;
+  mimeType?: string;
+  controls?: boolean;
   className?: string;
-}> = ({ src, alt, className = '' }) => {
+}> = ({ src, alt, mimeType, controls = true, className = '' }) => {
   const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
 
   if (!src || failed) {
     return (
@@ -30,7 +39,43 @@ export const ImageWithFallback: React.FC<{
         className={`flex flex-col items-center justify-center bg-[#EBE6DF] dark:bg-[#262320] text-[#78716C] p-6 text-center ${className}`}
       >
         <ImageIcon className="w-6 h-6 mb-2 opacity-60" />
-        <span className="text-xs font-sans-ui line-clamp-2 max-w-[200px]">{alt || 'Archival Plate'}</span>
+        <span className="text-xs font-sans-ui line-clamp-2 max-w-[200px]">{alt || 'Archival Media'}</span>
+      </div>
+    );
+  }
+
+  if (isVideoMedia(src, mimeType)) {
+    return (
+      <div className={`relative bg-black flex items-center justify-center ${className}`}>
+        <video
+          src={src}
+          controls={controls}
+          playsInline
+          preload="metadata"
+          onError={() => setFailed(true)}
+          className="w-full h-full object-contain"
+        />
+        {!controls && (
+          <div className="absolute inset-0 flex items-center justify-center bg-black/25 pointer-events-none">
+            <div className="w-10 h-10 rounded-full bg-black/70 text-white flex items-center justify-center border border-white/25">
+              <Play className="w-4 h-4 fill-white ml-0.5" />
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  if (isAudioMedia(src, mimeType)) {
+    return (
+      <div
+        className={`flex flex-col items-center justify-center gap-3 bg-[#F4EFE6] dark:bg-[#1C1917] p-6 ${className}`}
+      >
+        <Volume2 className="w-6 h-6 text-[#9A3412]" />
+        <span className="text-xs font-sans-ui text-[#57534E] dark:text-[#A8A29E] truncate max-w-xs">
+          {alt}
+        </span>
+        <audio src={src} controls className="w-full max-w-md" />
       </div>
     );
   }
@@ -93,7 +138,7 @@ export const MediaGroupGrid: React.FC<MediaGroupGridProps> = ({
           <Grid className="w-3.5 h-3.5 text-[#9A3412]" />
           <span>Media Group</span>
           <span aria-hidden="true">·</span>
-          <span className="font-mono-tabular">{items.length} plates</span>
+          <span className="font-mono-tabular">{items.length} items</span>
           {extraCount > 0 && (
             <>
               <span aria-hidden="true">·</span>
@@ -137,13 +182,15 @@ export const MediaGroupGrid: React.FC<MediaGroupGridProps> = ({
               <ImageWithFallback
                 src={item.url}
                 alt={item.alt || item.caption}
+                mimeType={item.mimeType}
+                controls={false}
                 className="w-full h-full object-cover transition-transform duration-200 ease-out group-hover:scale-[1.02]"
               />
 
               {/* Subtle bottom scrim with caption preview */}
               <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/35 to-transparent p-3 opacity-0 group-hover:opacity-100 transition-opacity duration-150">
                 <p className="text-xs text-white/95 font-serif-prose italic line-clamp-1">
-                  {item.caption || item.originalName || `Plate ${idx + 1}`}
+                  {item.caption || item.originalName || `Media ${idx + 1}`}
                 </p>
               </div>
 
@@ -154,7 +201,7 @@ export const MediaGroupGrid: React.FC<MediaGroupGridProps> = ({
                     +{extraCount}
                   </span>
                   <span className="text-xs uppercase tracking-widest text-white/80 mt-1 font-sans-ui">
-                    More Plates
+                    More Items
                   </span>
                 </div>
               )}
@@ -182,11 +229,11 @@ export const MediaGroupGrid: React.FC<MediaGroupGridProps> = ({
       {editable && onUpdateCaption && (
         <div className="mt-2 space-y-1.5 bg-[#F4EFE6]/50 dark:bg-[#1C1917]/50 p-2.5 rounded border border-[#E7E2D8] dark:border-[#2E2A27]">
           <div className="text-[11px] text-[#78716C] font-sans-ui mb-1">
-            Media Group Items ({items.length} total — click any plate above to test Lightbox & bottom rail):
+            Media Group Items ({items.length} total — click any cell above to open Lightbox):
           </div>
           {items.map((it, i) => (
             <div key={it.id || i} className="flex items-center gap-2 text-xs">
-              <span className="font-mono-tabular text-[#78716C] w-14 shrink-0">Plate #{i + 1}</span>
+              <span className="font-mono-tabular text-[#78716C] w-14 shrink-0">Item #{i + 1}</span>
               <input
                 type="text"
                 value={it.caption}
@@ -225,7 +272,7 @@ export const MediaGroupGrid: React.FC<MediaGroupGridProps> = ({
               </span>
               <span aria-hidden="true" className="text-white/30">·</span>
               <span className="text-white/70 truncate max-w-md">
-                {items[lightboxIndex].originalName || 'Archival Plate'}
+                {items[lightboxIndex].originalName || 'Archival Media'}
               </span>
             </div>
             <button
@@ -238,7 +285,7 @@ export const MediaGroupGrid: React.FC<MediaGroupGridProps> = ({
             </button>
           </div>
 
-          {/* Center Image Stage + Prev/Next Controls */}
+          {/* Center Media Stage + Prev/Next Controls */}
           <div
             className="relative flex-1 flex flex-col items-center justify-center my-4 max-w-5xl w-full mx-auto overflow-hidden"
             onClick={(e) => e.stopPropagation()}
@@ -250,7 +297,7 @@ export const MediaGroupGrid: React.FC<MediaGroupGridProps> = ({
                   onClick={() =>
                     setLightboxIndex((lightboxIndex - 1 + items.length) % items.length)
                   }
-                  aria-label="Previous image"
+                  aria-label="Previous media"
                   className="absolute left-2 sm:left-4 z-10 w-10 h-10 rounded-full bg-black/60 hover:bg-black/85 border border-white/15 text-white flex items-center justify-center transition-transform active:scale-95"
                 >
                   <ChevronLeft className="w-5 h-5" />
@@ -260,6 +307,8 @@ export const MediaGroupGrid: React.FC<MediaGroupGridProps> = ({
               <ImageWithFallback
                 src={items[lightboxIndex].url}
                 alt={items[lightboxIndex].alt || items[lightboxIndex].caption}
+                mimeType={items[lightboxIndex].mimeType}
+                controls={true}
                 className="max-h-[60vh] max-w-full w-auto object-contain rounded shadow-2xl border border-white/10"
               />
 
@@ -267,7 +316,7 @@ export const MediaGroupGrid: React.FC<MediaGroupGridProps> = ({
                 <button
                   type="button"
                   onClick={() => setLightboxIndex((lightboxIndex + 1) % items.length)}
-                  aria-label="Next image"
+                  aria-label="Next media"
                   className="absolute right-2 sm:right-4 z-10 w-10 h-10 rounded-full bg-black/60 hover:bg-black/85 border border-white/15 text-white flex items-center justify-center transition-transform active:scale-95"
                 >
                   <ChevronRight className="w-5 h-5" />
@@ -275,12 +324,12 @@ export const MediaGroupGrid: React.FC<MediaGroupGridProps> = ({
               )}
             </div>
 
-            {/* Caption Text Below Active Plate */}
+            {/* Caption Text Below Active Media */}
             <div className="mt-4 max-w-2xl text-center px-4">
               <p className="text-sm sm:text-base font-serif-prose italic text-[#F5F2EB] leading-relaxed">
                 {items[lightboxIndex].caption ||
                   items[lightboxIndex].alt ||
-                  `Plate ${lightboxIndex + 1}`}
+                  `Media ${lightboxIndex + 1}`}
               </p>
             </div>
           </div>
@@ -307,6 +356,8 @@ export const MediaGroupGrid: React.FC<MediaGroupGridProps> = ({
                     <ImageWithFallback
                       src={railItem.url}
                       alt={railItem.caption || `Thumbnail ${idx + 1}`}
+                      mimeType={railItem.mimeType}
+                      controls={false}
                       className="w-full h-full object-cover"
                     />
                     <span className="absolute bottom-0.5 right-1 text-[10px] font-mono-tabular text-white bg-black/60 px-1 rounded">

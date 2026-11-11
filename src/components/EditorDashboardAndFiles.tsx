@@ -11,9 +11,10 @@ import {
   Upload,
   CheckCircle2,
   FileText,
-  ExternalLink,
   Copy,
   Check,
+  Film,
+  Share2,
 } from 'lucide-react';
 import type {
   FieldDefinition,
@@ -22,7 +23,14 @@ import type {
   UserRecord,
 } from '../types/folio';
 import { ImageWithFallback } from './MediaGroupAndLightbox';
-import { formatBytes, formatDateShort } from '../lib/utils';
+import { KnowledgeGraphView } from './KnowledgeGraphView';
+import {
+  apiFetch,
+  formatBytes,
+  formatDateShort,
+  isVideoMedia,
+  uploadMediaFileToMinio,
+} from '../lib/utils';
 
 interface EditorDashboardProps {
   posts: PostRecord[];
@@ -50,6 +58,7 @@ export const EditorDashboardView: React.FC<EditorDashboardProps> = ({
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'RELEASED' | 'DRAFT' | 'LOCKED'>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [fieldFilters, setFieldFilters] = useState<Record<string, string>>({});
+  const [showVaultGraph, setShowVaultGraph] = useState<boolean>(false);
 
   const filteredPosts = posts.filter((post) => {
     if (statusFilter === 'RELEASED' && post.status !== 'RELEASED') return false;
@@ -59,8 +68,13 @@ export const EditorDashboardView: React.FC<EditorDashboardProps> = ({
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
       const matchTitle = post.title.toLowerCase().includes(q);
-      const matchDesc = String(post.fields.description || '').toLowerCase().includes(q);
-      if (!matchTitle && !matchDesc) return false;
+      const matchSubtitle = String(post.fields.subtitle || '').toLowerCase().includes(q);
+      const matchAbstract = String(
+        post.fields.abstract || post.fields.description || ''
+      )
+        .toLowerCase()
+        .includes(q);
+      if (!matchTitle && !matchSubtitle && !matchAbstract) return false;
     }
 
     for (const [fName, fVal] of Object.entries(fieldFilters)) {
@@ -93,6 +107,19 @@ export const EditorDashboardView: React.FC<EditorDashboardProps> = ({
         <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
+            onClick={() => setShowVaultGraph((v) => !v)}
+            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-md border text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+              showVaultGraph
+                ? 'border-[#9A3412] bg-[#9A3412] text-white'
+                : 'border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6] dark:bg-[#1C1917] hover:border-[#9A3412]'
+            }`}
+          >
+            <Share2 className="w-3.5 h-3.5 text-current" />
+            <span>{showVaultGraph ? 'Hide Graph View' : 'Vault Graph View'}</span>
+          </button>
+
+          <button
+            type="button"
             onClick={onNavigateFiles}
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6] dark:bg-[#1C1917] text-xs font-medium hover:border-[#9A3412] transition-colors whitespace-nowrap shrink-0"
           >
@@ -120,10 +147,19 @@ export const EditorDashboardView: React.FC<EditorDashboardProps> = ({
         </div>
       </div>
 
+      {showVaultGraph && (
+        <KnowledgeGraphView
+          posts={filteredPosts}
+          onNavigatePost={onOpenEditor}
+          title="Studio Vault Knowledge Graph (Released & Drafts)"
+          subtitle="Click any node to open the document directly in the Plate Editor"
+          heightClass="h-[440px]"
+        />
+      )}
+
       {/* Editor Filter Bar (Status Tabs + Dynamic Field Filters) */}
       <div className="p-4 rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6]/70 dark:bg-[#1C1917] space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          {/* Segmented Status Filter */}
           <div className="flex items-center gap-1 p-1 rounded-md bg-[#EBE6DF] dark:bg-[#262320]">
             {(
               [
@@ -148,23 +184,26 @@ export const EditorDashboardView: React.FC<EditorDashboardProps> = ({
             ))}
           </div>
 
-          {/* Search Input */}
           <div className="relative w-full sm:w-72">
             <Search className="w-3.5 h-3.5 text-[#78716C] absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search title or description field..."
+              placeholder="Search title, subtitle, or abstract..."
               className="w-full pl-8 pr-3 py-1.5 rounded border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#141210] text-xs"
             />
           </div>
         </div>
 
-        {/* Dynamic Field Filter Inputs */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2 border-t border-[#E7E2D8] dark:border-[#2E2A27]">
           {fieldDefinitions
-            .filter((f) => f.name !== 'description')
+            .filter(
+              (f) =>
+                !['description', 'abstract', 'subtitle', 'subSubtitle', 'resources'].includes(
+                  f.name
+                )
+            )
             .map((fieldDef) => (
               <div key={fieldDef.id} className="flex items-center gap-2">
                 <label className="text-[11px] font-medium text-[#78716C] shrink-0 w-24 truncate">
@@ -201,7 +240,7 @@ export const EditorDashboardView: React.FC<EditorDashboardProps> = ({
         </div>
       </div>
 
-      {/* Editor Post Cards Grid (Cover, Title, Description, Dynamic Fields & Editor Lock Badge) */}
+      {/* Editor Post Cards Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {filteredPosts.map((post) => {
           const isLocked = Boolean(post.lock);
@@ -213,7 +252,6 @@ export const EditorDashboardView: React.FC<EditorDashboardProps> = ({
               className="group rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6]/60 dark:bg-[#1C1917] overflow-hidden flex flex-col justify-between transition-colors hover:border-[#9A3412]/60"
             >
               <div>
-                {/* Cover Image + Concurrency Lock Overlay Header */}
                 <div
                   onClick={() => onOpenEditor(post.id)}
                   className="relative aspect-[16/9] bg-[#EBE6DF] dark:bg-[#262320] cursor-pointer overflow-hidden border-b border-[#E7E2D8] dark:border-[#2E2A27]"
@@ -224,7 +262,6 @@ export const EditorDashboardView: React.FC<EditorDashboardProps> = ({
                     className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
                   />
 
-                  {/* Editor-Only Concurrency Status Badge */}
                   {isLocked && post.lock && (
                     <div
                       className={`absolute top-2.5 left-2.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-[11px] font-medium shadow-md ${
@@ -239,11 +276,9 @@ export const EditorDashboardView: React.FC<EditorDashboardProps> = ({
                   )}
                 </div>
 
-                {/* Card Content: Status + Title + Default Description + Dynamic Fields */}
-                <div className="p-5 space-y-3">
-                  {/* Unboxed Metadata Row */}
+                <div className="p-5 space-y-2.5">
                   <div className="flex items-center justify-between text-xs text-[#78716C] font-mono-tabular">
-                    <span>
+                    <span className="flex items-center gap-1.5">
                       {post.status === 'RELEASED' ? (
                         <strong className="text-[#14532D] dark:text-[#4ADE80] font-sans-ui">
                           Released
@@ -251,15 +286,19 @@ export const EditorDashboardView: React.FC<EditorDashboardProps> = ({
                       ) : (
                         <strong className="text-[#D97706] font-sans-ui">Draft</strong>
                       )}
-                      {post.obsidianFolder && (
-                        <>
-                          <span aria-hidden="true"> · </span>
-                          <span>Vault: {post.obsidianFolder}</span>
-                        </>
-                      )}
+                      <span aria-hidden="true">·</span>
+                      <span className="px-1.5 py-0.5 rounded bg-[#9A3412]/10 text-[#9A3412] dark:text-[#FB923C] font-sans-ui font-medium text-[11px]">
+                        {String(post.fields.type || post.tags[0] || 'Monograph')}
+                      </span>
                     </span>
                     <span>{formatDateShort(post.updatedAt)}</span>
                   </div>
+
+                  {post.fields.subSubtitle && (
+                    <div className="text-[11px] font-mono-tabular text-[#78716C] truncate">
+                      {String(post.fields.subSubtitle)}
+                    </div>
+                  )}
 
                   <h2
                     onClick={() => onOpenEditor(post.id)}
@@ -268,17 +307,45 @@ export const EditorDashboardView: React.FC<EditorDashboardProps> = ({
                     {post.title}
                   </h2>
 
-                  {/* Default Description Field */}
-                  <p className="text-xs text-[#57534E] dark:text-[#A8A29E] line-clamp-3 leading-relaxed">
-                    {String(post.fields.description || 'No description provided.')}
+                  {post.fields.subtitle && (
+                    <p className="text-xs font-serif-prose italic text-[#292524] dark:text-[#E7E5E4] line-clamp-1">
+                      {String(post.fields.subtitle)}
+                    </p>
+                  )}
+
+                  <p className="text-xs text-[#57534E] dark:text-[#A8A29E] line-clamp-2 leading-relaxed">
+                    {String(
+                      post.fields.abstract ||
+                        post.fields.description ||
+                        'No abstract provided.'
+                    )}
                   </p>
 
-                  {/* Dynamic Fields Summary Table */}
+                  {post.tags.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                      {post.tags.map((t) => (
+                        <span
+                          key={t}
+                          className="px-1.5 py-0.5 rounded bg-[#EBE6DF] dark:bg-[#262320] text-[10px] font-mono-tabular text-[#57534E] dark:text-[#A8A29E]"
+                        >
+                          #{t}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
                   <div className="pt-2 border-t border-[#E7E2D8] dark:border-[#2E2A27] flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#78716C]">
                     {fieldDefinitions
                       .filter(
                         (f) =>
-                          f.name !== 'description' &&
+                          ![
+                            'description',
+                            'abstract',
+                            'subtitle',
+                            'subSubtitle',
+                            'type',
+                            'resources',
+                          ].includes(f.name) &&
                           post.fields[f.name] !== undefined &&
                           post.fields[f.name] !== null &&
                           post.fields[f.name] !== ''
@@ -291,11 +358,25 @@ export const EditorDashboardView: React.FC<EditorDashboardProps> = ({
                           <span className="font-mono-tabular">{String(post.fields[f.name])}</span>
                         </span>
                       ))}
+                    {post.fields.resources && (
+                      <span>
+                        <strong className="text-[#9A3412] dark:text-[#FB923C]">
+                          Resources:
+                        </strong>{' '}
+                        <span className="font-mono-tabular">
+                          {
+                            String(post.fields.resources)
+                              .split(/\n|·/)
+                              .map((s) => s.trim())
+                              .filter(Boolean).length
+                          }
+                        </span>
+                      </span>
+                    )}
                   </div>
                 </div>
               </div>
 
-              {/* Card Action Footer */}
               <div className="px-5 py-3 border-t border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5]/70 dark:bg-[#141210]/60 flex items-center justify-between">
                 <button
                   type="button"
@@ -348,6 +429,7 @@ export const EditorFilesView: React.FC<EditorFilesViewProps> = ({
 }) => {
   const [files, setFiles] = useState<MediaAssetRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [uploading, setUploading] = useState(false);
   const [uploadNotice, setUploadNotice] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -355,7 +437,7 @@ export const EditorFilesView: React.FC<EditorFilesViewProps> = ({
   const fetchFiles = async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/files');
+      const res = await apiFetch('/api/files');
       if (res.ok) {
         const data = await res.json();
         setFiles(data.files || []);
@@ -373,34 +455,27 @@ export const EditorFilesView: React.FC<EditorFilesViewProps> = ({
     const fileList = e.target.files;
     if (!fileList || fileList.length === 0) return;
     setUploadNotice(null);
+    setUploading(true);
 
-    for (let i = 0; i < fileList.length; i++) {
-      const file = fileList[i];
-      const base64Data = await new Promise<string>((resolve) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result || ''));
-        reader.readAsDataURL(file);
-      });
-
-      const res = await fetch('/api/files/upload', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          originalName: file.name,
-          mimeType: file.type || 'image/jpeg',
-          base64Data,
-        }),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setUploadNotice(
-          data.deduplicated
-            ? `Smart Deduplication Triggered: "${file.name}" matches existing SHA-256 digest (${data.asset.sha256Hash.slice(0, 12)}…). Reused existing MinIO object without duplicating storage!`
-            : `Uploaded new object "${file.name}" to MinIO bucket (${data.asset.storageKey}).`
-        );
+    try {
+      for (let i = 0; i < fileList.length; i++) {
+        const file = fileList[i];
+        const data = await uploadMediaFileToMinio(file, {
+          usageContext: 'vault-upload',
+        });
+        if (data && data.asset) {
+          setUploadNotice(
+            data.deduplicated
+              ? `Smart Deduplication Triggered: "${file.name}" matches existing SHA-256 digest (${data.asset.sha256Hash.slice(0, 12)}…). Reused existing MinIO object without duplicating storage!`
+              : `Uploaded new media "${file.name}" (${formatBytes(data.asset.sizeBytes)}) to MinIO bucket (${data.asset.storageKey}).`
+          );
+        }
       }
+      await fetchFiles();
+    } finally {
+      setUploading(false);
+      if (e.target) e.target.value = '';
     }
-    await fetchFiles();
   };
 
   const totalBytes = files.reduce((acc, f) => acc + f.sizeBytes, 0);
@@ -431,18 +506,23 @@ export const EditorFilesView: React.FC<EditorFilesViewProps> = ({
           <input
             ref={fileInputRef}
             type="file"
-            accept="image/*"
+            accept="image/*,video/*,audio/*,.mp4,.webm,.mov,.m4v,.ogv,.mkv,.avi,.mp3,.wav,.ogg,.m4a,.pdf"
             multiple
             onChange={handleUploadFile}
             className="hidden"
           />
           <button
             type="button"
+            disabled={uploading}
             onClick={() => fileInputRef.current?.click()}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-[#9A3412] text-white text-xs font-medium hover:bg-[#7C2D12]"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-[#9A3412] text-white text-xs font-medium hover:bg-[#7C2D12] disabled:opacity-50"
           >
             <Upload className="w-3.5 h-3.5" />
-            <span>Upload Attachment (Test SHA-256 Dedupe)</span>
+            <span>
+              {uploading
+                ? 'Streaming to MinIO…'
+                : 'Upload Image / Video (Test SHA-256 Dedupe)'}
+            </span>
           </button>
         </div>
       </div>
@@ -476,94 +556,99 @@ export const EditorFilesView: React.FC<EditorFilesViewProps> = ({
                   </td>
                 </tr>
               ) : (
-                files.map((asset) => (
-                  <tr
-                    key={asset.id}
-                    className="hover:bg-[#F4EFE6]/50 dark:hover:bg-[#262320]/40 transition-colors"
-                  >
-                    <td className="py-3 px-4 w-20">
-                      <div className="w-16 h-12 rounded overflow-hidden border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#EBE6DF]">
-                        <ImageWithFallback
-                          src={asset.publicUrl}
-                          alt={asset.originalName}
-                          className="w-full h-full object-cover"
-                        />
-                      </div>
-                    </td>
-
-                    <td className="py-3 px-4">
-                      <div className="font-medium text-[#1C1917] dark:text-[#F5F2EB]">
-                        {asset.originalName}
-                      </div>
-                      <div className="text-[11px] font-mono-tabular text-[#78716C] mt-0.5">
-                        {asset.storageKey}
-                      </div>
-                    </td>
-
-                    <td className="py-3 px-4 font-mono-tabular text-[11px] text-[#57534E] dark:text-[#A8A29E]">
-                      <span title={asset.sha256Hash}>{asset.sha256Hash.slice(0, 18)}…</span>
-                      {asset.linkedPosts.length > 1 && (
-                        <div className="text-[10px] text-[#14532D] dark:text-[#4ADE80] mt-0.5">
-                          Deduplicated ({asset.linkedPosts.length}× reuse)
+                files.map((asset) => {
+                  const isVid = isVideoMedia(asset.originalName, asset.mimeType);
+                  return (
+                    <tr
+                      key={asset.id}
+                      className="hover:bg-[#F4EFE6]/50 dark:hover:bg-[#262320]/40 transition-colors"
+                    >
+                      <td className="py-3 px-4 w-20">
+                        <div className="w-16 h-12 rounded overflow-hidden border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#EBE6DF]">
+                          <ImageWithFallback
+                            src={asset.publicUrl}
+                            alt={asset.originalName}
+                            mimeType={asset.mimeType}
+                            className="w-full h-full object-cover"
+                          />
                         </div>
-                      )}
-                    </td>
+                      </td>
 
-                    <td className="py-3 px-4 text-right font-mono-tabular text-[#57534E] dark:text-[#A8A29E]">
-                      {formatBytes(asset.sizeBytes)}
-                    </td>
-
-                    <td className="py-3 px-4">
-                      {asset.linkedPosts.length === 0 ? (
-                        <span className="text-[#78716C]">Unlinked vault file</span>
-                      ) : (
-                        <div className="space-y-1">
-                          {asset.linkedPosts.map((lp, idx) => (
-                            <button
-                              key={`${lp.postId}-${idx}`}
-                              type="button"
-                              onClick={() => onOpenPost(lp.postId)}
-                              className="flex items-center gap-1.5 text-left text-xs text-[#9A3412] dark:text-[#FB923C] hover:underline"
-                            >
-                              <FileText className="w-3 h-3 shrink-0" />
-                              <span className="truncate max-w-[220px]">{lp.postTitle}</span>
-                              <span className="text-[10px] font-mono-tabular text-[#78716C]">
-                                ({lp.usageContext})
-                              </span>
-                            </button>
-                          ))}
+                      <td className="py-3 px-4">
+                        <div className="font-medium text-[#1C1917] dark:text-[#F5F2EB] flex items-center gap-1.5">
+                          {isVid && <Film className="w-3.5 h-3.5 text-[#9A3412] shrink-0" />}
+                          <span>{asset.originalName}</span>
                         </div>
-                      )}
-                    </td>
+                        <div className="text-[11px] font-mono-tabular text-[#78716C] mt-0.5">
+                          {asset.storageKey}
+                        </div>
+                      </td>
 
-                    <td className="py-3 px-4 text-right">
-                      <div className="inline-flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            navigator.clipboard?.writeText(`![[${asset.originalName}]]`);
-                            setCopiedId(asset.id);
-                            setTimeout(() => setCopiedId(null), 1500);
-                          }}
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[#E7E2D8] dark:border-[#2E2A27] text-[11px] hover:border-[#9A3412]"
-                          title="Copy Obsidian ![[embed]] syntax"
-                        >
-                          {copiedId === asset.id ? (
-                            <>
-                              <Check className="w-3 h-3 text-[#14532D]" />
-                              <span>Copied</span>
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="w-3 h-3" />
-                              <span>![[Embed]]</span>
-                            </>
-                          )}
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))
+                      <td className="py-3 px-4 font-mono-tabular text-[11px] text-[#57534E] dark:text-[#A8A29E]">
+                        <span title={asset.sha256Hash}>{asset.sha256Hash.slice(0, 18)}…</span>
+                        {asset.linkedPosts.length > 1 && (
+                          <div className="text-[10px] text-[#14532D] dark:text-[#4ADE80] mt-0.5">
+                            Deduplicated ({asset.linkedPosts.length}× reuse)
+                          </div>
+                        )}
+                      </td>
+
+                      <td className="py-3 px-4 text-right font-mono-tabular text-[#57534E] dark:text-[#A8A29E]">
+                        {formatBytes(asset.sizeBytes)}
+                      </td>
+
+                      <td className="py-3 px-4">
+                        {asset.linkedPosts.length === 0 ? (
+                          <span className="text-[#78716C]">Unlinked vault file</span>
+                        ) : (
+                          <div className="space-y-1">
+                            {asset.linkedPosts.map((lp, idx) => (
+                              <button
+                                key={`${lp.postId}-${idx}`}
+                                type="button"
+                                onClick={() => onOpenPost(lp.postId)}
+                                className="flex items-center gap-1.5 text-left text-xs text-[#9A3412] dark:text-[#FB923C] hover:underline"
+                              >
+                                <FileText className="w-3 h-3 shrink-0" />
+                                <span className="truncate max-w-[220px]">{lp.postTitle}</span>
+                                <span className="text-[10px] font-mono-tabular text-[#78716C]">
+                                  ({lp.usageContext})
+                                </span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </td>
+
+                      <td className="py-3 px-4 text-right">
+                        <div className="inline-flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard?.writeText(`![[${asset.originalName}]]`);
+                              setCopiedId(asset.id);
+                              setTimeout(() => setCopiedId(null), 1500);
+                            }}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[#E7E2D8] dark:border-[#2E2A27] text-[11px] hover:border-[#9A3412]"
+                            title="Copy Obsidian ![[embed]] syntax"
+                          >
+                            {copiedId === asset.id ? (
+                              <>
+                                <Check className="w-3 h-3 text-[#14532D]" />
+                                <span>Copied</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="w-3 h-3" />
+                                <span>![[Embed]]</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
