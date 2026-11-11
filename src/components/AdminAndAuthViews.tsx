@@ -11,6 +11,7 @@ import {
   CheckCircle2,
   Lock,
   ArrowRight,
+  ArrowLeft,
 } from 'lucide-react';
 import type {
   AuditLogRecord,
@@ -63,24 +64,24 @@ export const AuthLoginView: React.FC<AuthLoginViewProps> = ({ onLoginSuccess }) 
 
   return (
     <div className="min-h-[82vh] flex items-center justify-center px-6 py-12 font-sans-ui">
-      <div className="w-full max-w-md rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6]/80 dark:bg-[#1C1917] p-8 shadow-sm space-y-6">
+      <div className="w-full max-w-md rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6]/80 dark:bg-[#1C1917] p-8 shadow-sm space-y-6" dir="rtl">
         <div className="space-y-1.5 border-b border-[#E7E2D8] dark:border-[#2E2A27] pb-4">
           <div className="flex items-center gap-2 text-xs font-medium text-[#9A3412] dark:text-[#FB923C]">
             <Lock className="w-3.5 h-3.5" />
-            <span>AAA Role-Based Access Control</span>
+            <span>سامانه کنترل دسترسی مبتنی بر نقش (RBAC)</span>
           </div>
-          <h1 className="text-2xl font-serif-display font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
-            Sign in to Folio Studio
+          <h1 className="text-2xl sm:text-3xl font-serif-display font-extrabold text-[#0C0A09] dark:text-[#FAF8F5]">
+            ورود به استودیو تحریریه فولیو
           </h1>
           <p className="text-xs text-[#78716C] dark:text-[#A8A29E]">
-            Authenticate with your username and password to access <code className="font-mono-tabular">/editor</code> and <code className="font-mono-tabular">/admin/users</code>.
+            جهت دسترسی به استودیو نگارش (<code className="font-mono-tabular" dir="ltr">/editor</code>) و مدیریت سامانه (<code className="font-mono-tabular" dir="ltr">/admin/users</code>) وارد شوید.
           </p>
         </div>
 
         {/* One-Click Seeded Credential Presets for Testing */}
         <div className="p-3 rounded-md border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#141210] space-y-2">
           <div className="text-[11px] font-medium text-[#78716C]">
-            Quick-Fill Seeded Accounts (Click to populate):
+            حساب‌های آزمایشی پیش‌فرض (جهت پر کردن خودکار کلیک کنید):
           </div>
           <div className="grid grid-cols-2 gap-2">
             <button
@@ -89,12 +90,12 @@ export const AuthLoginView: React.FC<AuthLoginViewProps> = ({ onLoginSuccess }) 
                 setUsername('admin');
                 setPassword('admin123');
               }}
-              className="px-2.5 py-1.5 rounded border border-[#E7E2D8] dark:border-[#2E2A27] hover:border-[#9A3412] text-left transition-colors"
+              className="px-2.5 py-1.5 rounded border border-[#E7E2D8] dark:border-[#2E2A27] hover:border-[#9A3412] text-right transition-colors"
             >
               <div className="text-xs font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
-                @admin (Admin)
+                مدیر ارشد (@admin)
               </div>
-              <div className="text-[10px] font-mono-tabular text-[#78716C]">Pass: admin123</div>
+              <div className="text-[10px] font-mono-tabular text-[#78716C]" dir="ltr">Pass: admin123</div>
             </button>
 
             <button
@@ -103,12 +104,12 @@ export const AuthLoginView: React.FC<AuthLoginViewProps> = ({ onLoginSuccess }) 
                 setUsername('elena');
                 setPassword('editor123');
               }}
-              className="px-2.5 py-1.5 rounded border border-[#E7E2D8] dark:border-[#2E2A27] hover:border-[#9A3412] text-left transition-colors"
+              className="px-2.5 py-1.5 rounded border border-[#E7E2D8] dark:border-[#2E2A27] hover:border-[#9A3412] text-right transition-colors"
             >
               <div className="text-xs font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
-                @elena (Editor)
+                دبیر تحریریه (@elena)
               </div>
-              <div className="text-[10px] font-mono-tabular text-[#78716C]">Pass: editor123</div>
+              <div className="text-[10px] font-mono-tabular text-[#78716C]" dir="ltr">Pass: editor123</div>
             </button>
           </div>
         </div>
@@ -116,7 +117,7 @@ export const AuthLoginView: React.FC<AuthLoginViewProps> = ({ onLoginSuccess }) 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-1.5">
             <label className="block text-xs font-medium text-[#1C1917] dark:text-[#F5F2EB]">
-              Username
+              نام کاربری
             </label>
             <input
               type="text"
@@ -124,12 +125,13 @@ export const AuthLoginView: React.FC<AuthLoginViewProps> = ({ onLoginSuccess }) 
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               className="w-full px-3 py-2 rounded-md border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#141210] text-sm font-mono-tabular focus:outline-none focus:border-[#9A3412]"
+              dir="ltr"
             />
           </div>
 
           <div className="space-y-1.5">
             <label className="block text-xs font-medium text-[#1C1917] dark:text-[#F5F2EB]">
-              Password
+              رمز عبور
             </label>
             <input
               type="password"
@@ -137,6 +139,7 @@ export const AuthLoginView: React.FC<AuthLoginViewProps> = ({ onLoginSuccess }) 
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               className="w-full px-3 py-2 rounded-md border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#141210] text-sm font-mono-tabular focus:outline-none focus:border-[#9A3412]"
+              dir="ltr"
             />
           </div>
 
@@ -149,10 +152,10 @@ export const AuthLoginView: React.FC<AuthLoginViewProps> = ({ onLoginSuccess }) 
           <button
             type="submit"
             disabled={loading}
-            className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-md bg-[#9A3412] text-white text-xs font-semibold hover:bg-[#7C2D12] disabled:opacity-50 transition-colors"
+            className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-md bg-[#9A3412] text-white text-xs font-semibold hover:bg-[#7C2D12] disabled:opacity-50 transition-colors shadow-sm"
           >
-            <span>{loading ? 'Verifying Credentials…' : 'Sign In & Redirect to /editor'}</span>
-            <ArrowRight className="w-3.5 h-3.5" />
+            <span>{loading ? 'در حال بررسی اطلاعات کاربری…' : 'ورود به استودیو تحریریه'}</span>
+            <ArrowLeft className="w-3.5 h-3.5" />
           </button>
         </form>
       </div>
@@ -321,15 +324,15 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-6 py-8 font-sans-ui space-y-8">
+    <div className="max-w-7xl mx-auto px-6 py-8 font-sans-ui space-y-8" dir="rtl">
       {/* Header & Section Switcher */}
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E7E2D8] dark:border-[#2E2A27] pb-5">
         <div>
-          <h1 className="text-2xl font-serif-display font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
-            Administration Console — Users, Dynamic Fields &amp; Tags
+          <h1 className="text-2xl sm:text-3xl font-serif-display font-extrabold text-[#0C0A09] dark:text-[#FAF8F5]">
+            پیشخوان مدیریت — کاربران، فیلدهای پویا و برچسب‌ها
           </h1>
           <p className="text-xs text-[#78716C] mt-0.5">
-            Route: <code className="font-mono-tabular">/admin/users</code> · Authenticated as <strong>@{currentUser.username}</strong> (ADMIN)
+            مسیر: <code className="font-mono-tabular" dir="ltr">/admin/users</code> · وارد شده با حساب مدیر ارشد: <strong>@{currentUser.username}</strong>
           </p>
         </div>
 
@@ -339,12 +342,12 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
             onClick={() => setActiveSection('users')}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
               activeSection === 'users'
-                ? 'bg-[#FBF9F5] dark:bg-[#141210] text-[#1C1917] dark:text-[#F5F2EB] shadow-2xs'
+                ? 'bg-[#FBF9F5] dark:bg-[#141210] text-[#1C1917] dark:text-[#F5F2EB] shadow-2xs font-semibold'
                 : 'text-[#78716C] hover:text-[#1C1917]'
             }`}
           >
             <Shield className="w-3.5 h-3.5 text-[#9A3412]" />
-            <span>Users &amp; AAA Audit ({users.length})</span>
+            <span>کاربران و ثبت رویدادها ({users.length})</span>
           </button>
 
           <button
@@ -352,12 +355,12 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
             onClick={() => setActiveSection('fields')}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
               activeSection === 'fields'
-                ? 'bg-[#FBF9F5] dark:bg-[#141210] text-[#1C1917] dark:text-[#F5F2EB] shadow-2xs'
+                ? 'bg-[#FBF9F5] dark:bg-[#141210] text-[#1C1917] dark:text-[#F5F2EB] shadow-2xs font-semibold'
                 : 'text-[#78716C] hover:text-[#1C1917]'
             }`}
           >
             <Sliders className="w-3.5 h-3.5 text-[#9A3412]" />
-            <span>Dynamic Fields &amp; Tags ({fieldDefinitions.length})</span>
+            <span>فیلدهای پویا و برچسب‌ها ({fieldDefinitions.length})</span>
           </button>
 
           <button
@@ -365,12 +368,12 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
             onClick={() => setActiveSection('airgap')}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
               activeSection === 'airgap'
-                ? 'bg-[#FBF9F5] dark:bg-[#141210] text-[#1C1917] dark:text-[#F5F2EB] shadow-2xs'
+                ? 'bg-[#FBF9F5] dark:bg-[#141210] text-[#1C1917] dark:text-[#F5F2EB] shadow-2xs font-semibold'
                 : 'text-[#78716C] hover:text-[#1C1917]'
             }`}
           >
             <Server className="w-3.5 h-3.5 text-[#9A3412]" />
-            <span>Air-Gapped Stack &amp; Docker</span>
+            <span>معماری محلی و داکر (Docker)</span>
           </button>
         </div>
       </div>
@@ -386,55 +389,57 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
             >
               <div className="flex items-center gap-2 border-b border-[#E7E2D8] dark:border-[#2E2A27] pb-3">
                 <UserPlus className="w-4 h-4 text-[#9A3412]" />
-                <h2 className="text-sm font-semibold">Create User Account</h2>
+                <h2 className="text-sm font-semibold">ایجاد حساب کاربری جدید</h2>
               </div>
 
               <div className="space-y-1">
-                <label className="block text-xs font-medium">Username</label>
+                <label className="block text-xs font-medium">نام کاربری (لاتین)</label>
                 <input
                   type="text"
                   required
                   value={newUsername}
                   onChange={(e) => setNewUsername(e.target.value)}
-                  placeholder="e.g. marco_rossi"
+                  placeholder="مثال: s_kiani"
                   className="w-full px-3 py-1.5 rounded border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#141210] text-xs font-mono-tabular"
+                  dir="ltr"
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="block text-xs font-medium">Display Name</label>
+                <label className="block text-xs font-medium">نام و نام خانوادگی (نمایشی)</label>
                 <input
                   type="text"
                   required
                   value={newDisplayName}
                   onChange={(e) => setNewDisplayName(e.target.value)}
-                  placeholder="e.g. Marco Rossi (Editor)"
+                  placeholder="مثال: دکتر سهراب کیانی (پژوهشگر تاریخ)"
                   className="w-full px-3 py-1.5 rounded border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#141210] text-xs"
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="block text-xs font-medium">Initial Password</label>
+                <label className="block text-xs font-medium">رمز عبور اولیه</label>
                 <input
                   type="password"
                   required
                   minLength={6}
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="Minimum 6 characters..."
+                  placeholder="حداقل ۶ نویسه..."
                   className="w-full px-3 py-1.5 rounded border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#141210] text-xs font-mono-tabular"
+                  dir="ltr"
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="block text-xs font-medium">Role-Based Access Level</label>
+                <label className="block text-xs font-medium">نقش و سطح دسترسی</label>
                 <select
                   value={newRole}
                   onChange={(e) => setNewRole(e.target.value as UserRole)}
                   className="w-full px-3 py-1.5 rounded border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#141210] text-xs"
                 >
-                  <option value="EDITOR">EDITOR (Can author &amp; import posts)</option>
-                  <option value="ADMIN">ADMIN (Full user &amp; schema governance)</option>
+                  <option value="EDITOR">دبیر تحریریه (نگارش و ورود اسناد)</option>
+                  <option value="ADMIN">مدیر ارشد (مدیریت کامل کاربران و ساختارها)</option>
                 </select>
               </div>
 
@@ -452,9 +457,9 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
 
               <button
                 type="submit"
-                className="w-full py-2 px-4 rounded bg-[#9A3412] text-white text-xs font-medium hover:bg-[#7C2D12] transition-colors"
+                className="w-full py-2 px-4 rounded bg-[#9A3412] text-white text-xs font-medium hover:bg-[#7C2D12] transition-colors shadow-sm"
               >
-                Provision User Account
+                ثبت و فعال‌سازی حساب کاربری
               </button>
             </form>
           </div>
@@ -463,25 +468,25 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
           <div className="lg:col-span-8 space-y-6">
             <div className="rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#1C1917] overflow-hidden">
               <div className="px-4 py-3 border-b border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6] dark:bg-[#141210] flex items-center justify-between">
-                <span className="text-xs font-semibold">Provisioned Users &amp; Roles</span>
-                <span className="text-[11px] font-mono-tabular text-[#78716C]">
-                  PBKDF2-SHA512 + Signed Session Tokens
+                <span className="text-xs font-semibold">فهرست کاربران و نقش‌های تحریریه</span>
+                <span className="text-[11px] font-mono-tabular text-[#78716C]" dir="ltr">
+                  PBKDF2-SHA512 + Signed Tokens
                 </span>
               </div>
-              <table className="w-full text-left border-collapse text-xs">
+              <table className="w-full text-right border-collapse text-xs">
                 <thead>
                   <tr className="border-b border-[#E7E2D8] dark:border-[#2E2A27] text-[#78716C]">
-                    <th className="py-2.5 px-4">Username</th>
-                    <th className="py-2.5 px-4">Display Name</th>
-                    <th className="py-2.5 px-4">Role</th>
-                    <th className="py-2.5 px-4">Status</th>
-                    <th className="py-2.5 px-4 text-right">Actions</th>
+                    <th className="py-2.5 px-4">نام کاربری</th>
+                    <th className="py-2.5 px-4">عنوان نمایشی</th>
+                    <th className="py-2.5 px-4">نقش</th>
+                    <th className="py-2.5 px-4">وضعیت</th>
+                    <th className="py-2.5 px-4 text-left">عملیات</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E7E2D8] dark:divide-[#2E2A27]">
                   {users.map((u) => (
                     <tr key={u.id} className="hover:bg-[#F4EFE6]/40 dark:hover:bg-[#262320]/40">
-                      <td className="py-2.5 px-4 font-mono-tabular font-medium">@{u.username}</td>
+                      <td className="py-2.5 px-4 font-mono-tabular font-medium" dir="ltr">@{u.username}</td>
                       <td className="py-2.5 px-4">{u.displayName}</td>
                       <td className="py-2.5 px-4 font-mono-tabular">
                         <span
@@ -491,25 +496,25 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
                               : 'text-[#1C1917] dark:text-[#F5F2EB]'
                           }
                         >
-                          {u.role}
+                          {u.role === 'ADMIN' ? 'مدیر ارشد' : 'دبیر تحریریه'}
                         </span>
                       </td>
                       <td className="py-2.5 px-4">
                         {u.isActive ? (
                           <span className="text-[#14532D] dark:text-[#4ADE80] font-medium">
-                            Active
+                            فعال
                           </span>
                         ) : (
-                          <span className="text-red-600">Suspended</span>
+                          <span className="text-red-600">معلق</span>
                         )}
                       </td>
-                      <td className="py-2.5 px-4 text-right space-x-2">
+                      <td className="py-2.5 px-4 text-left space-x-2 space-x-reverse">
                         <button
                           type="button"
                           onClick={() => handleToggleUserRole(u)}
                           className="px-2 py-1 rounded border border-[#E7E2D8] dark:border-[#2E2A27] text-[11px] hover:border-[#9A3412]"
                         >
-                          Switch to {u.role === 'ADMIN' ? 'EDITOR' : 'ADMIN'}
+                          تغییر به {u.role === 'ADMIN' ? 'دبیر' : 'مدیر'}
                         </button>
                         {u.username !== 'admin' && (
                           <button
@@ -517,7 +522,7 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
                             onClick={() => handleToggleUserActive(u)}
                             className="px-2 py-1 rounded border border-[#E7E2D8] dark:border-[#2E2A27] text-[11px] hover:border-red-600"
                           >
-                            {u.isActive ? 'Suspend' : 'Activate'}
+                            {u.isActive ? 'تعلیق' : 'فعال‌سازی'}
                           </button>
                         )}
                       </td>
@@ -531,7 +536,7 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
             <div className="rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#1C1917] overflow-hidden">
               <div className="px-4 py-3 border-b border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6] dark:bg-[#141210] flex items-center justify-between">
                 <span className="text-xs font-semibold">
-                  AAA Security Accounting &amp; Event Audit Trail
+                  دفتر ثبت رویدادهای امنیتی و تغییرات تحریریه (Audit Log)
                 </span>
                 <KeyRound className="w-3.5 h-3.5 text-[#78716C]" />
               </div>
@@ -542,7 +547,7 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
                       <span className="font-mono-tabular font-semibold text-[#9A3412]">
                         {log.action}
                       </span>
-                      <span className="text-[#78716C]">@{log.username}</span>
+                      <span className="text-[#78716C]" dir="ltr">@{log.username}</span>
                       <span className="text-[#292524] dark:text-[#E7E5E4] truncate">
                         — {log.details}
                       </span>
@@ -568,61 +573,62 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
               className="p-5 rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6]/70 dark:bg-[#1C1917] space-y-4"
             >
               <div className="border-b border-[#E7E2D8] dark:border-[#2E2A27] pb-3">
-                <h2 className="text-sm font-semibold">Define Dynamic Post Field</h2>
-                <p className="text-xs text-[#78716C]">
-                  Fields appear in the Plate Editor sidebar and automatically generate filter controls on <code className="font-mono-tabular">/posts</code> and <code className="font-mono-tabular">/editor</code>.
+                <h2 className="text-sm font-semibold">تعریف فیلد فراداده‌ای جدید برای اسناد</h2>
+                <p className="text-xs text-[#78716C] mt-1">
+                  فیلدهای جدید به نوار کناری استودیو افزوده شده و فیلترهای جستجوی آن به طور خودکار در صفحه اصلی فعال می‌گردد.
                 </p>
               </div>
 
               <div className="space-y-1">
-                <label className="block text-xs font-medium">Field Label Name</label>
+                <label className="block text-xs font-medium">عنوان فیلد (نمایش به کاربر)</label>
                 <input
                   type="text"
                   required
                   value={fieldLabel}
                   onChange={(e) => setFieldLabel(e.target.value)}
-                  placeholder="e.g. Archival Location or Page Count"
+                  placeholder="مثال: سده تاریخی، محل کاوش یا موزه نگهدارنده"
                   className="w-full px-3 py-1.5 rounded border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#141210] text-xs"
                 />
               </div>
 
               <div className="space-y-1">
                 <label className="block text-xs font-medium">
-                  Field Key (Optional — auto-generated from label)
+                  شناسه فیلد (اختیاری — در صورت خالی بودن خودکار ایجاد می‌شود)
                 </label>
                 <input
                   type="text"
                   value={fieldName}
                   onChange={(e) => setFieldName(e.target.value)}
-                  placeholder="e.g. archivalLocation"
+                  placeholder="e.g. historicalCentury"
                   className="w-full px-3 py-1.5 rounded border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#141210] text-xs font-mono-tabular"
+                  dir="ltr"
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="block text-xs font-medium">Value Type</label>
+                <label className="block text-xs font-medium">نوع داده</label>
                 <select
                   value={fieldType}
                   onChange={(e) => setFieldType(e.target.value as FieldValueType)}
                   className="w-full px-3 py-1.5 rounded border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#141210] text-xs"
                 >
-                  <option value="STRING">STRING (Free text)</option>
-                  <option value="NUMBER">NUMBER (Numeric metric / range filter)</option>
-                  <option value="DATE">DATE (ISO calendar date)</option>
-                  <option value="KEYWORD">KEYWORD (Segmented category filter)</option>
+                  <option value="STRING">متن ساده (STRING)</option>
+                  <option value="NUMBER">عدد و معیار مقداری (NUMBER)</option>
+                  <option value="DATE">تاریخ و سال (DATE)</option>
+                  <option value="KEYWORD">کلیدواژه و دسته‌بندی موضوعی (KEYWORD)</option>
                 </select>
               </div>
 
               {fieldType === 'KEYWORD' && (
                 <div className="space-y-1">
                   <label className="block text-xs font-medium">
-                    Suggested Keyword Values (comma-separated)
+                    گزینه‌های پیشنهادی کلیدواژه (با ویرگول جدا کنید)
                   </label>
                   <input
                     type="text"
                     value={fieldOptions}
                     onChange={(e) => setFieldOptions(e.target.value)}
-                    placeholder="e.g. Architecture, Ceramics, Botany, Typography"
+                    placeholder="مثال: سلجوقی، ایلخانی، صفوی، تیموری"
                     className="w-full px-3 py-1.5 rounded border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#141210] text-xs"
                   />
                 </div>
@@ -636,10 +642,10 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
 
               <button
                 type="submit"
-                className="w-full inline-flex items-center justify-center gap-1.5 py-2 px-4 rounded bg-[#9A3412] text-white text-xs font-medium hover:bg-[#7C2D12]"
+                className="w-full inline-flex items-center justify-center gap-1.5 py-2 px-4 rounded bg-[#9A3412] text-white text-xs font-medium hover:bg-[#7C2D12] shadow-sm"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>Add Dynamic Field Definition</span>
+                <span>افزودن فیلد به ساختار اسناد</span>
               </button>
             </form>
 
@@ -650,21 +656,21 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
             >
               <div className="flex items-center gap-2">
                 <TagIcon className="w-4 h-4 text-[#9A3412]" />
-                <h2 className="text-sm font-semibold">Create Curatorial Tag</h2>
+                <h2 className="text-sm font-semibold">ایجاد برچسب موضوعی جدید</h2>
               </div>
               <div className="flex items-center gap-2">
                 <input
                   type="text"
                   value={newTagName}
                   onChange={(e) => setNewTagName(e.target.value)}
-                  placeholder="New tag name..."
+                  placeholder="نام برچسب جدید (مانند: گچ‌بری)..."
                   className="flex-1 px-3 py-1.5 rounded border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#141210] text-xs"
                 />
                 <button
                   type="submit"
-                  className="px-3.5 py-1.5 rounded bg-[#9A3412] text-white text-xs font-medium hover:bg-[#7C2D12]"
+                  className="px-3.5 py-1.5 rounded bg-[#9A3412] text-white text-xs font-medium hover:bg-[#7C2D12] whitespace-nowrap shadow-sm"
                 >
-                  Add Tag
+                  افزودن برچسب
                 </button>
               </div>
             </form>
@@ -675,19 +681,19 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
             <div className="rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#1C1917] overflow-hidden">
               <div className="px-4 py-3 border-b border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6] dark:bg-[#141210] flex items-center justify-between">
                 <span className="text-xs font-semibold">
-                  Active Post Field Schema (Default: description)
+                  فیلدهای فعال فراداده اسناد
                 </span>
                 <span className="text-[11px] font-mono-tabular text-[#78716C]">
-                  4 Supported Types: STRING · NUMBER · DATE · KEYWORD
+                  پشتیبانی از انواع: متنی · عددی · تاریخی · کلیدواژه
                 </span>
               </div>
-              <table className="w-full text-left border-collapse text-xs">
+              <table className="w-full text-right border-collapse text-xs">
                 <thead>
                   <tr className="border-b border-[#E7E2D8] dark:border-[#2E2A27] text-[#78716C]">
-                    <th className="py-2.5 px-4">Label</th>
-                    <th className="py-2.5 px-4">Key</th>
-                    <th className="py-2.5 px-4">Value Type</th>
-                    <th className="py-2.5 px-4 text-right">Action</th>
+                    <th className="py-2.5 px-4">عنوان فیلد</th>
+                    <th className="py-2.5 px-4">کلید سامانه</th>
+                    <th className="py-2.5 px-4">نوع مقدار</th>
+                    <th className="py-2.5 px-4 text-left">عملیات</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E7E2D8] dark:divide-[#2E2A27]">
@@ -696,20 +702,20 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
                       <td className="py-2.5 px-4 font-medium">
                         {f.label}
                         {f.isDefault && (
-                          <span className="ml-2 text-[10px] font-mono-tabular text-[#9A3412]">
-                            [Default Initiated]
+                          <span className="mr-2 text-[10px] font-mono-tabular text-[#9A3412]">
+                            [پیش‌فرض سامانه]
                           </span>
                         )}
                       </td>
-                      <td className="py-2.5 px-4 font-mono-tabular text-[#78716C]">{f.name}</td>
+                      <td className="py-2.5 px-4 font-mono-tabular text-[#78716C]" dir="ltr">{f.name}</td>
                       <td className="py-2.5 px-4 font-mono-tabular">{f.type}</td>
-                      <td className="py-2.5 px-4 text-right">
+                      <td className="py-2.5 px-4 text-left">
                         {!f.isDefault && (
                           <button
                             type="button"
                             onClick={() => handleDeleteField(f.id)}
                             className="p-1 text-[#78716C] hover:text-red-600"
-                            title="Delete Field"
+                            title="حذف فیلد"
                           >
                             <Trash2 className="w-3.5 h-3.5 inline" />
                           </button>
@@ -723,7 +729,7 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
 
             {/* Tags List */}
             <div className="p-5 rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#1C1917] space-y-3">
-              <div className="text-xs font-semibold">Defined Tags ({tags.length})</div>
+              <div className="text-xs font-semibold">برچسب‌های موضوعی ثبت‌شده ({tags.length})</div>
               <div className="flex flex-wrap gap-2">
                 {tags.map((t) => (
                   <div
@@ -755,30 +761,30 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
           <div className="p-5 rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6]/60 dark:bg-[#1C1917] space-y-2">
             <div className="flex items-center gap-2 text-xs font-semibold text-[#14532D] dark:text-[#4ADE80]">
               <CheckCircle2 className="w-4 h-4" />
-              <span>pnpm Workspace &amp; Base-Mira</span>
+              <span>معماری خودمیزبان و مستقل</span>
             </div>
             <p className="text-xs text-[#57534E] dark:text-[#A8A29E] leading-relaxed">
-              Configured via <code className="font-mono-tabular">pnpm-workspace.yaml</code> and <code className="font-mono-tabular">components.json</code> (<code className="font-mono-tabular">"style": "base-mira"</code>) with zero external runtime telemetry.
+              اجرای کاملاً مستقل بدون نیاز به اینترنت و بدون ارسال داده‌ها به خارج از سرور با سازگاری کامل با استانداردهای وب مدرن.
             </p>
           </div>
 
           <div className="p-5 rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6]/60 dark:bg-[#1C1917] space-y-2">
             <div className="flex items-center gap-2 text-xs font-semibold text-[#14532D] dark:text-[#4ADE80]">
               <CheckCircle2 className="w-4 h-4" />
-              <span>MinIO S3 Content-Addressed Vault</span>
+              <span>مخزن محتوایی ضد تکرار (SHA-256)</span>
             </div>
             <p className="text-xs text-[#57534E] dark:text-[#A8A29E] leading-relaxed">
-              Every uploaded or Obsidian-imported attachment is hashed via SHA-256 prior to storage in <code className="font-mono-tabular">folio-media-vault</code>, preventing duplicate binary objects.
+              هر تصویر یا پرونده چندرسانه‌ای بارگذاری‌شده یا واردشده از ابسیدین با هش SHA-256 بررسی شده و از ذخیره داده‌های تکراری جلوگیری می‌شود.
             </p>
           </div>
 
           <div className="p-5 rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6]/60 dark:bg-[#1C1917] space-y-2">
             <div className="flex items-center gap-2 text-xs font-semibold text-[#14532D] dark:text-[#4ADE80]">
               <CheckCircle2 className="w-4 h-4" />
-              <span>Docker Compose &amp; Prisma Schema</span>
+              <span>کانتینرهای توسعه و استقرار داکر (Docker)</span>
             </div>
             <p className="text-xs text-[#57534E] dark:text-[#A8A29E] leading-relaxed">
-              Includes <code className="font-mono-tabular">docker-compose.yml</code> (Web + Postgres 16 + MinIO + <code className="font-mono-tabular">mc</code> bucket initializer), <code className="font-mono-tabular">Dockerfile</code>, and <code className="font-mono-tabular">prisma/schema.prisma</code>.
+              پشتیبانی دوگانه هم برای حالت توسعه زنده با بارگذاری مجدد سریع (<code className="font-mono-tabular">docker-compose.dev.yml</code>) و هم برای نسخه نهایی کامپایل‌شده (<code className="font-mono-tabular">docker-compose.yml</code>).
             </p>
           </div>
         </div>

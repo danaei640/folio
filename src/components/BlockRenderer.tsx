@@ -81,8 +81,8 @@ const MermaidDiagramBlock: React.FC<{ code: string }> = ({ code }) => {
   return (
     <div className="my-6 p-5 rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6]/70 dark:bg-[#1C1917]">
       <div className="flex items-center justify-between mb-3 text-xs text-[#78716C] font-sans-ui">
-        <span>Mermaid Architecture Diagram</span>
-        <span className="font-mono-tabular">Air-Gapped Vector Render</span>
+        <span>نمودار ساختاری Mermaid</span>
+        <span className="font-mono-tabular">رندر برداری مستقل</span>
       </div>
       {uniqueNodes.length > 0 ? (
         <div className="flex flex-wrap items-center justify-center gap-3 py-3">
@@ -289,7 +289,7 @@ const WikiLinkToken: React.FC<{
               )}
               <span className="block text-[11px] text-[#78716C] dark:text-[#A8A29E] mb-1">
                 <span className="text-[#9A3412] dark:text-[#FB923C] font-medium">
-                  {String(matchedPost.fields.type || matchedPost.tags[0] || 'Monograph')}
+                  {String(matchedPost.fields.type || matchedPost.tags[0] || 'رساله پژوهشی')}
                 </span>
                 <span aria-hidden="true"> · </span>
                 <span>{formatDateShort(matchedPost.publishedAt || matchedPost.updatedAt)}</span>
@@ -301,13 +301,13 @@ const WikiLinkToken: React.FC<{
                 {String(
                   matchedPost.fields.abstract ||
                     matchedPost.fields.description ||
-                    'Click to open linked document.'
+                    'برای باز کردن رساله پیوندشده کلیک کنید.'
                 )}
               </span>
             </span>
           ) : (
             <span className="block text-xs text-[#78716C]">
-              Unresolved WikiLink: <strong className="text-[#1C1917] dark:text-[#F5F2EB]">[[{targetTitle}]]</strong>
+              پیوند نامشخص: <strong className="text-[#1C1917] dark:text-[#F5F2EB]">[[{targetTitle}]]</strong>
             </span>
           )}
         </span>
@@ -629,7 +629,7 @@ export const BlockRenderer: React.FC<BlockRendererProps> = ({
               <h1
                 key={block.id}
                 dir={blockDir}
-                className={`text-3xl sm:text-4xl font-serif-display font-semibold text-[#1C1917] dark:text-[#F5F2EB] tracking-tight pt-6 pb-1 text-balance ${alignClass}`}
+                className={`text-3xl sm:text-4xl lg:text-[40px] font-serif-display font-black text-[#0C0A09] dark:text-[#FAF8F5] tracking-tight pt-7 pb-2 leading-tight ${alignClass}`}
               >
                 {renderInlineObsidianContent(block.content, allPosts, onNavigatePost, vaultAssets)}
               </h1>
@@ -640,7 +640,7 @@ export const BlockRenderer: React.FC<BlockRendererProps> = ({
               <h2
                 key={block.id}
                 dir={blockDir}
-                className={`text-2xl sm:text-[28px] font-serif-display font-semibold text-[#1C1917] dark:text-[#F5F2EB] tracking-tight pt-5 pb-1 border-b border-[#E7E2D8] dark:border-[#2E2A27] text-balance ${alignClass}`}
+                className={`text-2xl sm:text-[30px] font-serif-display font-extrabold text-[#0C0A09] dark:text-[#FAF8F5] tracking-tight pt-6 pb-2 border-b border-[#E7E2D8] dark:border-[#2E2A27] leading-snug ${alignClass}`}
               >
                 {renderInlineObsidianContent(block.content, allPosts, onNavigatePost, vaultAssets)}
               </h2>
@@ -651,7 +651,7 @@ export const BlockRenderer: React.FC<BlockRendererProps> = ({
               <h3
                 key={block.id}
                 dir={blockDir}
-                className={`text-xl font-serif-display font-semibold text-[#1C1917] dark:text-[#F5F2EB] pt-3 ${alignClass}`}
+                className={`text-xl sm:text-2xl font-serif-display font-bold text-[#1C1917] dark:text-[#F5F2EB] pt-4 pb-1 leading-snug ${alignClass}`}
               >
                 {renderInlineObsidianContent(block.content, allPosts, onNavigatePost, vaultAssets)}
               </h3>
@@ -662,7 +662,7 @@ export const BlockRenderer: React.FC<BlockRendererProps> = ({
               <h4
                 key={block.id}
                 dir={blockDir}
-                className={`text-lg font-serif-display font-semibold text-[#1C1917] dark:text-[#F5F2EB] pt-2 ${alignClass}`}
+                className={`text-lg sm:text-xl font-serif-display font-bold text-[#292524] dark:text-[#E7E5E4] pt-3 pb-1 leading-snug ${alignClass}`}
               >
                 {renderInlineObsidianContent(block.content, allPosts, onNavigatePost, vaultAssets)}
               </h4>
@@ -673,7 +673,7 @@ export const BlockRenderer: React.FC<BlockRendererProps> = ({
               <h5
                 key={block.id}
                 dir={blockDir}
-                className={`text-base font-sans-ui font-semibold uppercase tracking-wider text-[#57534E] dark:text-[#A8A29E] pt-2 ${alignClass}`}
+                className={`text-base font-serif-display font-semibold text-[#44403C] dark:text-[#D6D3D1] pt-2 leading-snug ${alignClass}`}
               >
                 {renderInlineObsidianContent(block.content, allPosts, onNavigatePost, vaultAssets)}
               </h5>
@@ -684,7 +684,7 @@ export const BlockRenderer: React.FC<BlockRendererProps> = ({
               <h6
                 key={block.id}
                 dir={blockDir}
-                className={`text-sm font-sans-ui font-medium uppercase tracking-widest text-[#78716C] pt-1 ${alignClass}`}
+                className={`text-sm font-serif-display font-semibold uppercase tracking-wider text-[#78716C] dark:text-[#A8A29E] pt-1.5 leading-snug ${alignClass}`}
               >
                 {renderInlineObsidianContent(block.content, allPosts, onNavigatePost, vaultAssets)}
               </h6>

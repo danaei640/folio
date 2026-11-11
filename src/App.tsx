@@ -120,33 +120,33 @@ export default function App() {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        title: 'Untitled Monograph Study',
+        title: 'رساله و تک‌نگاری پژوهشی جدید',
         coverImage: '/src/assets/images/editorial_library_monograph_1794299350507.jpg',
         status: 'DRAFT',
-        direction: 'LTR',
+        direction: 'RTL',
         justifyParagraphs: true,
         contentBlocks: [
           {
             id: `blk-${Date.now()}`,
             type: 'paragraph',
             content:
-              'Begin writing your monograph here. Type [[ to link internal documents with rich hover preview cards, or use the toolbar above to insert a 4-cell Media Group, Callout, Table, KaTeX equation, or Mermaid diagram.',
-            direction: 'LTR',
+              'نگارش رساله پژوهشی خود را از این نقطه آغاز فرمایید. برای پیوند به سایر اسناد تاریخی از نشانه [[ استفاده نمایید تا کارت پیش‌نمایش هوشمند فعال گردد، یا از نوار ابزار بالا برای درج شبکه ۴تایی رسانه‌ها، کادر یادداشت سندی، جدول داده‌های تاریخی، معادلات هندسه و نمودار مرسومات استفاده کنید.',
+            direction: 'RTL',
             justify: true,
           },
         ],
-        rawMarkdown: '# Untitled Monograph Study\n\nBegin writing your monograph here.',
+        rawMarkdown: '# رساله و تک‌نگاری پژوهشی جدید\n\nنگارش رساله پژوهشی خود را از این نقطه آغاز فرمایید.',
         fields: {
-          subtitle: 'Notes on material permanence and spatial light',
-          type: 'Monograph',
-          subSubtitle: 'Folio Working Paper · Draft',
-          abstract: 'Working editorial abstract exploring material permanence, acoustic shadow, and archival craft.',
-          description: 'Working editorial abstract exploring material permanence, acoustic shadow, and archival craft.',
-          resources: 'Vitruvius — De Architectura · ISO 11799 Archival Storage Standard',
+          subtitle: 'یادداشت‌هایی در باب اصالت ماده، هندسه نور و اسناد تاریخی',
+          type: 'تک‌نگاری',
+          subSubtitle: 'دفتر پژوهش‌های تحریریه · پیش‌نویس',
+          abstract: 'چکیده پژوهش تحریریه پیرامون مانایی مواد، هندسه آکوستیک، معماری بناها و اسناد کهن تاریخی.',
+          description: 'چکیده پژوهش تحریریه پیرامون مانایی مواد، هندسه آکوستیک، معماری بناها و اسناد کهن تاریخی.',
+          resources: 'عرایس الجواهر و نفایس الاطایب · استاندارد حفاظت اسناد ISO 11799 · رساله بوزجانی در هندسه کاربردی',
           readingTime: 4,
           issueDate: new Date().toISOString().slice(0, 10),
         },
-        tags: ['Monograph'],
+        tags: ['تک‌نگاری', 'هنر و معماری'],
       }),
     });
 
@@ -169,7 +169,7 @@ export default function App() {
     if (!authChecked) {
       return (
         <div className="max-w-6xl mx-auto px-6 py-16 text-center text-xs text-[#78716C] font-sans-ui">
-          Loading Folio Editorial Archive…
+          در حال بارگذاری بایگانی تحریریه و اسناد تاریخی فولیو…
         </div>
       );
     }
@@ -266,17 +266,17 @@ export default function App() {
         return (
           <div className="max-w-xl mx-auto px-6 py-20 text-center space-y-4 font-sans-ui">
             <h1 className="text-2xl font-serif-display font-semibold">
-              Administrator Privileges Required
+              سطح دسترسی مدیر ارشد الزامی است
             </h1>
             <p className="text-xs text-[#78716C]">
-              Your account (@{currentUser.username}) has the EDITOR role. Sign in as @admin to access user and schema governance at /admin/users.
+              حساب کاربری شما (@{currentUser.username}) دارای نقش «دبیر تحریریه» است. لطفاً با حساب کاربری @admin وارد شوید تا به بخش مدیریت کاربران و پیکربندی فیلدها در مسیر /admin/users دسترسی پیدا کنید.
             </p>
             <button
               type="button"
               onClick={() => navigate('/editor')}
               className="px-4 py-2 rounded bg-[#9A3412] text-white text-xs font-medium"
             >
-              Return to /editor
+              بازگشت به استودیو تحریریه
             </button>
           </div>
         );
@@ -326,20 +326,25 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FBF9F5] dark:bg-[#141210] text-[#1C1917] dark:text-[#F5F2EB] transition-colors">
+    <div className="min-h-screen flex flex-col bg-[#FBF9F5] dark:bg-[#141210] text-[#1C1917] dark:text-[#F5F2EB] transition-colors" dir="rtl">
       {/* STRICT 3-ZONE TOP BAR CONTRACT */}
       <header className="flex items-center justify-between gap-8 px-6 py-4 border-b border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#141210]">
         {/* Zone 1: Single Text Element Wordmark */}
-        <a
-          href="/posts"
-          onClick={(e) => {
-            e.preventDefault();
-            navigate('/posts');
-          }}
-          className="text-2xl font-serif-display font-semibold tracking-tight text-[#1C1917] dark:text-[#F5F2EB] whitespace-nowrap shrink-0"
-        >
-          Folio
-        </a>
+        <div className="flex items-baseline gap-2.5 shrink-0">
+          <a
+            href="/posts"
+            onClick={(e) => {
+              e.preventDefault();
+              navigate('/posts');
+            }}
+            className="text-2xl font-serif-display font-black tracking-tight text-[#0C0A09] dark:text-[#FAF8F5] whitespace-nowrap"
+          >
+            فولیو
+          </a>
+          <span className="hidden sm:inline-block text-xs font-serif-display text-[#9A3412] dark:text-[#FB923C] font-bold">
+            هنر و تاریخ
+          </span>
+        </div>
 
         {/* Zone 2: 4–5 Clean Single-Line Text Navigation Links */}
         <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-[#57534E] dark:text-[#A8A29E] font-sans-ui">
@@ -351,11 +356,11 @@ export default function App() {
             }}
             className={`hover:text-[#1C1917] dark:hover:text-white hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0 ${
               route.pathname.startsWith('/posts')
-                ? 'text-[#1C1917] dark:text-[#F5F2EB] underline'
+                ? 'text-[#1C1917] dark:text-[#F5F2EB] underline font-semibold'
                 : ''
             }`}
           >
-            Monographs
+            رساله‌ها و تک‌نگاری‌ها
           </a>
 
           <a
@@ -366,11 +371,11 @@ export default function App() {
             }}
             className={`hover:text-[#1C1917] dark:hover:text-white hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0 ${
               route.pathname === '/editor'
-                ? 'text-[#1C1917] dark:text-[#F5F2EB] underline'
+                ? 'text-[#1C1917] dark:text-[#F5F2EB] underline font-semibold'
                 : ''
             }`}
           >
-            Editor
+            استودیو نگارش
           </a>
 
           <a
@@ -381,11 +386,11 @@ export default function App() {
             }}
             className={`hover:text-[#1C1917] dark:hover:text-white hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0 ${
               route.pathname === '/editor/files'
-                ? 'text-[#1C1917] dark:text-[#F5F2EB] underline'
+                ? 'text-[#1C1917] dark:text-[#F5F2EB] underline font-semibold'
                 : ''
             }`}
           >
-            Vault Files
+            مخزن اسناد
           </a>
 
           <a
@@ -396,11 +401,11 @@ export default function App() {
             }}
             className={`hover:text-[#1C1917] dark:hover:text-white hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0 ${
               route.pathname.startsWith('/admin')
-                ? 'text-[#1C1917] dark:text-[#F5F2EB] underline'
+                ? 'text-[#1C1917] dark:text-[#F5F2EB] underline font-semibold'
                 : ''
             }`}
           >
-            Admin
+            مدیریت سامانه
           </a>
 
           <a
@@ -411,7 +416,7 @@ export default function App() {
             }}
             className="hover:text-[#1C1917] dark:hover:text-white hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
           >
-            {darkMode ? 'Light Paper' : 'Dark Ink'}
+            {darkMode ? 'حالت روشن (کاغذ)' : 'حالت تیره (مرکب)'}
           </a>
         </nav>
 
@@ -423,15 +428,15 @@ export default function App() {
               onClick={handleLogout}
               className="px-4 py-2 text-xs font-medium text-[#FBF9F5] bg-[#1C1917] dark:bg-[#F5F2EB] dark:text-[#1C1917] rounded-lg hover:bg-[#9A3412] dark:hover:bg-[#FB923C] dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
             >
-              Sign Out (@{currentUser.username})
+              خروج ({currentUser.displayName || currentUser.username})
             </button>
           ) : (
             <button
               type="button"
               onClick={() => navigate('/auth')}
-              className="px-4 py-2 text-xs font-medium text-[#FBF9F5] bg-[#9A3412] rounded-lg hover:bg-[#7C2D12] transition-colors whitespace-nowrap shrink-0"
+              className="px-4 py-2 text-xs font-medium text-[#FBF9F5] bg-[#9A3412] rounded-lg hover:bg-[#7C2D12] transition-colors whitespace-nowrap shrink-0 shadow-sm"
             >
-              Editor Sign In
+              ورود دبیران تحریریه
             </button>
           )}
         </div>
@@ -444,7 +449,7 @@ export default function App() {
       <footer className="border-t border-[#E7E2D8] dark:border-[#2E2A27] py-8 px-6 font-sans-ui text-xs text-[#78716C] dark:text-[#A8A29E]">
         <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-4">
           <div>
-            Folio — Self-Hosted Editorial Publishing &amp; Obsidian Knowledge Studio
+            فولیو — نشریه مستقل هنر، تاریخ، معماری و استودیو مدیریت دانش تحریریه
           </div>
           <div className="flex items-center gap-6">
             <a
@@ -455,7 +460,7 @@ export default function App() {
               }}
               className="hover:text-[#1C1917] dark:hover:text-white"
             >
-              /posts
+              فهرست رساله‌ها
             </a>
             <a
               href="/editor"
@@ -465,7 +470,7 @@ export default function App() {
               }}
               className="hover:text-[#1C1917] dark:hover:text-white"
             >
-              /editor
+              استودیو تحریریه
             </a>
             <a
               href="/editor/files"
@@ -475,7 +480,7 @@ export default function App() {
               }}
               className="hover:text-[#1C1917] dark:hover:text-white"
             >
-              /editor/files
+              بایگانی اسناد MinIO
             </a>
             <a
               href="/admin/users"
@@ -485,7 +490,7 @@ export default function App() {
               }}
               className="hover:text-[#1C1917] dark:hover:text-white"
             >
-              /admin/users
+              مدیریت کاربران
             </a>
             <a
               href="/auth"
@@ -495,7 +500,7 @@ export default function App() {
               }}
               className="hover:text-[#1C1917] dark:hover:text-white"
             >
-              /auth
+              ورود اعضا
             </a>
           </div>
         </div>

@@ -85,7 +85,7 @@ interface SlashCommandItem {
   label: string;
   description: string;
   shortcut: string;
-  category: 'Basic Blocks' | 'Media & Grids' | 'Obsidian & Academic';
+  category: 'بلوک‌های متنی' | 'رسانه و شبکه‌ها' | 'ابزارهای ابسیدین و پژوهشی';
   icon: React.ComponentType<{ className?: string }>;
   action: (blockIndex: number) => void;
 }
@@ -95,15 +95,15 @@ const CALLOUT_VARIANTS: {
   label: string;
   description: string;
 }[] = [
-  { variant: 'note', label: '[!NOTE]', description: 'Archival observation or note' },
-  { variant: 'tip', label: '[!TIP]', description: 'Helpful technique or recommendation' },
-  { variant: 'info', label: '[!INFO]', description: 'Contextual reference information' },
-  { variant: 'success', label: '[!SUCCESS]', description: 'Verified conclusion or milestone' },
-  { variant: 'warning', label: '[!WARNING]', description: 'Important caveat or caution' },
-  { variant: 'danger', label: '[!DANGER]', description: 'Critical hazard or restriction' },
-  { variant: 'quote', label: '[!QUOTE]', description: 'Attributed citation block' },
-  { variant: 'example', label: '[!EXAMPLE]', description: 'Case study or specimen' },
-  { variant: 'bug', label: '[!BUG]', description: 'Known anomaly or erratum' },
+  { variant: 'note', label: '[!NOTE]', description: 'مشاهده آرشیوی یا یادداشت پژوهشی' },
+  { variant: 'tip', label: '[!TIP]', description: 'توصیه کاربردی یا راهکار تحریریه' },
+  { variant: 'info', label: '[!INFO]', description: 'اطلاعات و ارجاع زمینه‌ای سند' },
+  { variant: 'success', label: '[!SUCCESS]', description: 'نتیجه تأییدشده یا دستاورد کارگاهی' },
+  { variant: 'warning', label: '[!WARNING]', description: 'هشدار یا نکته مهم احتیاطی' },
+  { variant: 'danger', label: '[!DANGER]', description: 'خطای اساسی یا محدودیت تاریخی' },
+  { variant: 'quote', label: '[!QUOTE]', description: 'نقل‌قول مستند با ذکر منبع' },
+  { variant: 'example', label: '[!EXAMPLE]', description: 'مطالعه موردی یا نمونه عینی' },
+  { variant: 'bug', label: '[!BUG]', description: 'نقص فنی یا مورد نیازمند بازنگری' },
 ];
 
 /**
@@ -656,64 +656,64 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
   const slashCommands: SlashCommandItem[] = [
     {
       id: 'paragraph',
-      label: 'Text Paragraph',
-      description: 'Plain editorial body prose',
+      label: 'پاراگراف متن',
+      description: 'متن نگارش بدنه و روایت تاریخی',
       shortcut: 'p',
-      category: 'Basic Blocks',
+      category: 'بلوک‌های متنی',
       icon: Type,
       action: (idx) => transformOrInsertBlock(idx, 'paragraph'),
     },
     {
       id: 'h1',
-      label: 'Heading 1',
-      description: 'Large section display heading',
+      label: 'تیتر بزرگ (H1)',
+      description: 'عنوان اصلی فصل یا بخش',
       shortcut: '# ',
-      category: 'Basic Blocks',
+      category: 'بلوک‌های متنی',
       icon: Heading1,
       action: (idx) => transformOrInsertBlock(idx, 'h1'),
     },
     {
       id: 'h2',
-      label: 'Heading 2',
-      description: 'Medium chapter heading with hairline rule',
+      label: 'تیتر بخش (H2)',
+      description: 'عنوان متوسط همراه با خط زیرین ظریف',
       shortcut: '## ',
-      category: 'Basic Blocks',
+      category: 'بلوک‌های متنی',
       icon: Heading2,
       action: (idx) => transformOrInsertBlock(idx, 'h2'),
     },
     {
       id: 'h3',
-      label: 'Heading 3',
-      description: 'Sub-section serif heading',
+      label: 'زیرتیتر (H3)',
+      description: 'عنوان فرعی بندها و موضوعات',
       shortcut: '### ',
-      category: 'Basic Blocks',
+      category: 'بلوک‌های متنی',
       icon: Heading3,
       action: (idx) => transformOrInsertBlock(idx, 'h3'),
     },
     {
       id: 'h4',
-      label: 'Heading 4',
-      description: 'Minor sub-heading',
+      label: 'عنوان کوچک (H4)',
+      description: 'زیرعنوان کوچک و فرعی',
       shortcut: '#### ',
-      category: 'Basic Blocks',
+      category: 'بلوک‌های متنی',
       icon: Heading3,
       action: (idx) => transformOrInsertBlock(idx, 'h4'),
     },
     {
       id: 'ul',
-      label: 'Bullet List',
-      description: 'Unordered list items',
+      label: 'فهرست نشانه‌دار',
+      description: 'موارد و نکات بدون ترتیب مشخص',
       shortcut: '- ',
-      category: 'Basic Blocks',
+      category: 'بلوک‌های متنی',
       icon: List,
       action: (idx) => transformOrInsertBlock(idx, 'ul'),
     },
     {
       id: 'todo',
-      label: 'Task Checklist',
-      description: 'Trackable to-do list with checkboxes',
+      label: 'فهرست وظایف و چک‌لیست',
+      description: 'چک‌لیست پژوهشی با امکان ثبت انجام کار',
       shortcut: '- [ ] ',
-      category: 'Basic Blocks',
+      category: 'بلوک‌های متنی',
       icon: CheckSquare,
       action: (idx) =>
         transformOrInsertBlock(idx, 'ul', {
@@ -722,37 +722,37 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
     },
     {
       id: 'ol',
-      label: 'Numbered List',
-      description: 'Ordered sequence with tabular numerals',
+      label: 'فهرست شماره‌دار',
+      description: 'فهرست ترتیبی با ارقام منظم',
       shortcut: '1. ',
-      category: 'Basic Blocks',
+      category: 'بلوک‌های متنی',
       icon: ListOrdered,
       action: (idx) => transformOrInsertBlock(idx, 'ol'),
     },
     {
       id: 'blockquote',
-      label: 'Pull Quote',
-      description: 'Editorial italic serif pull quote',
+      label: 'نقل‌قول برجسته',
+      description: 'نقل‌قول تحریریه با قلم درشت و خط کناری',
       shortcut: '> ',
-      category: 'Basic Blocks',
+      category: 'بلوک‌های متنی',
       icon: Quote,
       action: (idx) => transformOrInsertBlock(idx, 'blockquote'),
     },
     {
       id: 'divider',
-      label: 'Section Divider',
-      description: 'Delicate 1px stone hairline rule',
+      label: 'جداکننده افقی بخش‌ها',
+      description: 'خط افقی ظریف میان بندها و گفتارها',
       shortcut: '---',
-      category: 'Basic Blocks',
+      category: 'بلوک‌های متنی',
       icon: Minus,
       action: (idx) => transformOrInsertBlock(idx, 'divider'),
     },
     {
       id: 'media-group',
-      label: 'Media Group (4-Cell Grid)',
-      description: 'Auto-grouped 4-cell grid with +N collapse & Lightbox rail',
+      label: 'نگارخانه چندرسانه‌ای (شبکه ۴بخشی)',
+      description: 'ترکیب خودکار تصاویر با نمایش +N و لایت‌باکس',
       shortcut: '/grid',
-      category: 'Media & Grids',
+      category: 'رسانه و شبکه‌ها',
       icon: Grid,
       action: (idx) => {
         closeAllAutocompleteMenus();
@@ -761,28 +761,28 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
     },
     {
       id: 'media',
-      label: 'Single Image or Video Figure',
-      description: 'Upload or pick image/video from MinIO Vault',
+      label: 'تصویر یا ویدیوی تکی',
+      description: 'بارگذاری یا انتخاب از مخزن اسناد MinIO',
       shortcut: '![[',
-      category: 'Media & Grids',
+      category: 'رسانه و شبکه‌ها',
       icon: Film,
       action: (idx) => transformOrInsertBlock(idx, 'media'),
     },
     {
       id: 'callout',
-      label: 'Obsidian Callout',
-      description: 'Admonition box ([!NOTE], [!TIP], [!WARNING], [!EXAMPLE])',
+      label: 'کادر یادداشت ابسیدین (Callout)',
+      description: 'کادر تأکیدی ([!NOTE]، [!TIP]، [!WARNING]، [!EXAMPLE])',
       shortcut: '> [!note]',
-      category: 'Obsidian & Academic',
+      category: 'ابزارهای ابسیدین و پژوهشی',
       icon: BookOpen,
       action: (idx) => transformOrInsertBlock(idx, 'callout'),
     },
     {
       id: 'wikilink',
-      label: 'WikiLink Document Reference',
-      description: 'Link another post with Hover Preview Card',
+      label: 'پیوند ویکی‌لینک به رساله دیگر',
+      description: 'ارجاع به اثر دیگر با کارت پیش‌نمایش شناور',
       shortcut: '[[',
-      category: 'Obsidian & Academic',
+      category: 'ابزارهای ابسیدین و پژوهشی',
       icon: Link2,
       action: (idx) => {
         const blk = blocks[idx];
@@ -793,37 +793,37 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
     },
     {
       id: 'table',
-      label: 'Archival Data Table',
-      description: 'Structured rows & columns with tabular numerals',
+      label: 'جدول داده‌های آرشیوی',
+      description: 'سطرها و ستون‌های منظم داده‌های تطبیقی',
       shortcut: '| col |',
-      category: 'Obsidian & Academic',
+      category: 'ابزارهای ابسیدین و پژوهشی',
       icon: TableIcon,
       action: (idx) => transformOrInsertBlock(idx, 'table'),
     },
     {
       id: 'math',
-      label: 'KaTeX Math Equation',
-      description: 'Display mathematical formula block',
+      label: 'فرمول ریاضی KaTeX',
+      description: 'نمایش معادلات ریاضی و روابط هندسی',
       shortcut: '$$',
-      category: 'Obsidian & Academic',
+      category: 'ابزارهای ابسیدین و پژوهشی',
       icon: Sigma,
       action: (idx) => transformOrInsertBlock(idx, 'math'),
     },
     {
       id: 'mermaid',
-      label: 'Mermaid Architecture Diagram',
-      description: 'Vector flowchart rendered from Mermaid syntax',
+      label: 'نمودار ساختاری Mermaid',
+      description: 'رسم فلوچارت، روابط و دیاگرام برداری',
       shortcut: '```mermaid',
-      category: 'Obsidian & Academic',
+      category: 'ابزارهای ابسیدین و پژوهشی',
       icon: GitBranch,
       action: (idx) => transformOrInsertBlock(idx, 'mermaid'),
     },
     {
       id: 'code',
-      label: 'Code Snippet',
-      description: 'Monospace syntax block',
+      label: 'قطعه کد و اسکریپت',
+      description: 'کادر تک‌فاصله برای ساختارها و اسناد فنی',
       shortcut: '```',
-      category: 'Obsidian & Academic',
+      category: 'ابزارهای ابسیدین و پژوهشی',
       icon: Code,
       action: (idx) => transformOrInsertBlock(idx, 'code'),
     },
@@ -1752,8 +1752,8 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
           <div className="flex items-center gap-2.5 text-xs text-[#9A3412] dark:text-[#FBBF24]">
             <Lock className="w-4 h-4 shrink-0" />
             <span>
-              <strong>{lockHolder.displayName} (@{lockHolder.username})</strong> is actively editing this document.
-              Document is in safe <strong>Read-Only Mode</strong> to prevent overwrite race conditions.
+              <strong>{lockHolder.displayName} (@{lockHolder.username})</strong> در حال ویرایش همزمان این سند است.
+              جهت حفظ یکپارچگی، سند در حالت <strong>فقط خواندنی</strong> قرار دارد.
             </span>
           </div>
           <button
@@ -1762,7 +1762,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
             className="inline-flex items-center gap-1.5 px-3 py-1 rounded bg-[#9A3412] text-white text-xs font-medium hover:bg-[#7C2D12] transition-colors whitespace-nowrap shrink-0"
           >
             <Unlock className="w-3.5 h-3.5" />
-            <span>Force Takeover Editing Lock</span>
+            <span>تصاحب و باز کردن قفل ویرایش</span>
           </button>
         </div>
       )}
@@ -1778,7 +1778,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
               className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium text-[#57534E] dark:text-[#A8A29E] hover:text-[#1C1917] dark:hover:text-white hover:bg-[#EBE6DF]/60 dark:hover:bg-[#262320] transition-colors whitespace-nowrap shrink-0"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Documents</span>
+              <span>فهرست اسناد</span>
             </button>
 
             <span className="text-[#E7E2D8] dark:text-[#2E2A27]">/</span>
@@ -1794,19 +1794,19 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
               <Lock className="w-2.5 h-2.5" />
               <span>
                 {isLockedByOther
-                  ? `${lockHolder?.displayName || 'Peer'} is editing`
-                  : `${currentUser.displayName} is editing`}
+                  ? `${lockHolder?.displayName || 'همکار'} در حال ویرایش است`
+                  : `${currentUser.displayName} در حال ویرایش است`}
               </span>
             </div>
 
             <span className="text-[11px] text-[#78716C] font-mono-tabular hidden md:inline">
               {saveState === 'saving'
-                ? 'Saving…'
+                ? 'در حال ذخیره‌سازی…'
                 : saveState === 'unsaved'
-                ? 'Editing…'
+                ? 'تغییرات ذخیره‌نشده…'
                 : saveState === 'locked'
-                ? 'Read-only'
-                : `Saved · ${lastSavedTime}`}
+                ? 'فقط خواندنی'
+                : `ذخیره شد · ${lastSavedTime}`}
             </span>
           </div>
 
@@ -1823,7 +1823,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                 }`}
               >
                 <Edit3 className="w-3 h-3" />
-                <span>Document</span>
+                <span>سند نگارش</span>
               </button>
               <button
                 type="button"
@@ -1835,7 +1835,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                 }`}
               >
                 <Eye className="w-3 h-3" />
-                <span>Reader View</span>
+                <span>نمای مطالعه</span>
               </button>
               <button
                 type="button"
@@ -1850,7 +1850,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                 }`}
               >
                 <FileCode className="w-3 h-3" />
-                <span>Obsidian .md</span>
+                <span>مارک‌داون ابسیدین</span>
               </button>
             </div>
 
@@ -1859,7 +1859,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
               <button
                 type="button"
                 onClick={() => setMoreMenuOpen((prev) => !prev)}
-                title="Viewing & Typography Options (Direction, Justify, Markdown Shortcuts)"
+                title="گزینه‌های نمایش و تایپوگرافی (جهت نوشتار، تراز پاراگراف‌ها، مشخصات)"
                 className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-md border text-xs font-medium transition-colors ${
                   moreMenuOpen
                     ? 'border-[#9A3412] bg-[#9A3412]/10 text-[#9A3412] dark:text-[#FB923C]'
@@ -1872,7 +1872,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
               {moreMenuOpen && (
                 <div className="absolute right-0 sm:left-0 top-full mt-1.5 z-50 w-64 rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#1C1917] shadow-2xl p-1.5 font-sans-ui text-xs space-y-1">
                   <div className="px-2.5 py-1 text-[10px] font-mono-tabular uppercase tracking-wider text-[#78716C]">
-                    Viewing &amp; Typography Options
+                    گزینه‌های نمایش و تایپوگرافی
                   </div>
 
                   {/* Direction LTR / RTL */}
@@ -1883,10 +1883,10 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                   >
                     <span className="flex items-center gap-2 text-[#1C1917] dark:text-[#F5F2EB]">
                       <Languages className="w-3.5 h-3.5 text-[#9A3412]" />
-                      <span>Text Direction</span>
+                      <span>جهت نوشتار</span>
                     </span>
                     <span className="font-mono-tabular px-1.5 py-0.5 rounded bg-[#EBE6DF] dark:bg-[#262320] text-[#9A3412] dark:text-[#FB923C] font-semibold">
-                      {direction}
+                      {direction === 'RTL' ? 'راست‌به‌چپ' : 'چپ‌به‌راست'}
                     </span>
                   </button>
 
@@ -1902,7 +1902,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                       ) : (
                         <AlignLeft className="w-3.5 h-3.5 text-[#78716C]" />
                       )}
-                      <span>Justify Paragraphs</span>
+                      <span>تراز دوطرفه پاراگراف‌ها</span>
                     </span>
                     <span
                       className={`font-mono-tabular px-1.5 py-0.5 rounded ${
@@ -1911,7 +1911,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                           : 'bg-[#EBE6DF] dark:bg-[#262320] text-[#78716C]'
                       }`}
                     >
-                      {justifyParagraphs ? 'On' : 'Off'}
+                      {justifyParagraphs ? 'فعال' : 'غیرفعال'}
                     </span>
                   </button>
 
@@ -1925,10 +1925,10 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                     className="w-full px-2.5 py-2 rounded-md hover:bg-[#EBE6DF] dark:hover:bg-[#262320] flex items-center justify-between transition-colors"
                   >
                     <span className="text-[#1C1917] dark:text-[#F5F2EB]">
-                      Document Properties
+                      مشخصات و فراداده‌های سند
                     </span>
                     <span className="font-mono-tabular text-[#78716C]">
-                      {propertiesExpanded ? 'Expanded' : 'Collapsed'}
+                      {propertiesExpanded ? 'باز' : 'بسته'}
                     </span>
                   </button>
 
@@ -1943,9 +1943,9 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                     >
                       <span className="flex items-center gap-2">
                         <Keyboard className="w-3.5 h-3.5" />
-                        <span>Markdown &amp; Obsidian Triggers</span>
+                        <span>راهنمای میانبرهای مارک‌داون و ابسیدین</span>
                       </span>
-                      <span className="font-mono-tabular text-[10px]">Guide</span>
+                      <span className="font-mono-tabular text-[10px]">راهنما</span>
                     </button>
                   </div>
                 </div>
@@ -1959,11 +1959,11 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
               <button
                 type="button"
                 onClick={handleSimulatePeerLock}
-                title="Simulate another editor locking this document to test race-condition protection"
+                title="شبیه‌سازی قفل شدن سند توسط ویراستار دیگر جهت آزمودن مدیریت همزمانی"
                 className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[#E7E2D8] dark:border-[#2E2A27] text-[11px] text-[#78716C] hover:text-[#1C1917] dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
               >
                 <Users className="w-3 h-3 text-[#D97706]" />
-                <span className="hidden lg:inline">Simulate Peer Lock</span>
+                <span className="hidden lg:inline">شبیه‌سازی قفل همکار</span>
               </button>
             )}
 
@@ -1973,8 +1973,8 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
               onChange={(e) => setStatus(e.target.value as 'DRAFT' | 'RELEASED')}
               className="px-2.5 py-1 rounded border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6] dark:bg-[#1C1917] text-xs font-medium"
             >
-              <option value="DRAFT">Draft</option>
-              <option value="RELEASED">Released</option>
+              <option value="DRAFT">پیش‌نویس</option>
+              <option value="RELEASED">منتشر شده</option>
             </select>
 
             <button
@@ -1984,7 +1984,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
               className="inline-flex items-center gap-1.5 px-3 py-1 rounded bg-[#9A3412] text-white text-xs font-medium hover:bg-[#7C2D12] disabled:opacity-40 transition-colors whitespace-nowrap shrink-0"
             >
               <Save className="w-3 h-3" />
-              <span>Save</span>
+              <span>ذخیره سند</span>
             </button>
           </div>
         </div>
@@ -2195,14 +2195,14 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                       onClick={() => openMediaVaultModal({ mode: 'cover' })}
                       className="px-2.5 py-1 rounded bg-black/75 text-white text-xs font-medium hover:bg-black"
                     >
-                      Change Cover
+                      تغییر تصویر جلد
                     </button>
                     <button
                       type="button"
                       onClick={() => setCoverImage('')}
                       className="px-2.5 py-1 rounded bg-black/75 text-white text-xs hover:bg-red-700"
                     >
-                      Remove
+                      حذف جلد
                     </button>
                   </div>
                 )}
@@ -2216,7 +2216,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                     className="inline-flex items-center gap-1.5 hover:text-[#1C1917] dark:hover:text-white"
                   >
                     <ImageIcon className="w-3.5 h-3.5" />
-                    <span>Add Cover Plate</span>
+                    <span>افزودن لوح جلد اثر</span>
                   </button>
                 </div>
               )
@@ -2230,11 +2230,11 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
               <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[#9A3412]/30 bg-[#9A3412]/10 text-[#9A3412] dark:text-[#FB923C]">
                 <Hash className="w-3 h-3 shrink-0" />
                 <span className="text-[10px] font-mono-tabular uppercase tracking-wider opacity-75">
-                  Type:
+                  قالب اثر:
                 </span>
                 <select
                   disabled={isLockedByOther}
-                  value={String(fields.type || 'Monograph')}
+                  value={String(fields.type || 'رساله پژوهشی')}
                   onChange={(e) => {
                     const nextType = e.target.value;
                     setFields((prev) => ({ ...prev, type: nextType }));
@@ -2245,17 +2245,23 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                   className="bg-transparent border-0 focus:outline-none font-semibold text-xs text-[#9A3412] dark:text-[#FB923C] cursor-pointer"
                 >
                   {[
-                    'Monograph',
-                    'Essay',
-                    'Field Note',
-                    'Case Study',
-                    'Archival Study',
-                    'Translation',
+                    'رساله پژوهشی',
+                    'جستار تحلیلی',
+                    'یادداشت میدانی',
+                    'مطالعه آرشیوی',
+                    'سندپژوهی',
+                    'ترجمه و تصحیح',
                     ...availableTags
                       .map((t) => t.name)
                       .filter(
                         (n) =>
                           ![
+                            'رساله پژوهشی',
+                            'جستار تحلیلی',
+                            'یادداشت میدانی',
+                            'مطالعه آرشیوی',
+                            'سندپژوهی',
+                            'ترجمه و تصحیح',
                             'Monograph',
                             'Essay',
                             'Field Note',
@@ -2285,7 +2291,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                 onChange={(e) =>
                   setFields((prev) => ({ ...prev, subSubtitle: e.target.value }))
                 }
-                placeholder="Add optional sub-subtitle (e.g. Issue No. 14 · Acoustic Monograph)…"
+                placeholder="افزودن زیرعنوان فرعی اختیاری (مثال: سالنامه شماره ۱۴ · رساله آکوستیک کویر)…"
                 className="flex-1 min-w-[220px] bg-transparent border-0 focus:outline-none text-xs font-mono-tabular text-[#78716C] dark:text-[#A8A29E] placeholder:text-[#78716C]/45"
               />
             </div>
@@ -2307,8 +2313,8 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                   }
                 }
               }}
-              placeholder="Untitled Monograph…"
-              className="text-3xl sm:text-5xl font-serif-display font-semibold text-[#1C1917] dark:text-[#F5F2EB] leading-[1.12] tracking-tight placeholder:text-[#78716C]/40 mb-2"
+              placeholder="عنوان رساله یا جستار…"
+              className="text-3xl sm:text-5xl font-serif-display font-black text-[#0C0A09] dark:text-[#FAF8F5] leading-[1.15] tracking-tight placeholder:text-[#78716C]/40 mb-2"
             />
 
             {/* 4. SEAMLESS SUBTITLE */}
@@ -2328,8 +2334,8 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                   if (blocks[0]) focusBlock(blocks[0].id, 'start');
                 }
               }}
-              placeholder="Add a subtitle…"
-              className="text-lg sm:text-2xl font-serif-prose italic text-[#57534E] dark:text-[#A8A29E] leading-snug placeholder:text-[#78716C]/40 mb-4"
+              placeholder="افزودن زیرعنوان اثر…"
+              className="text-lg sm:text-2xl font-serif-display font-bold text-[#292524] dark:text-[#E7E5E4] leading-relaxed placeholder:text-[#78716C]/40 mb-4"
             />
 
             {/* 5. INLINE TAGS BAR */}
@@ -2338,7 +2344,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
               className="flex flex-wrap items-center gap-1.5 mb-4 font-sans-ui"
             >
               <span className="text-[11px] font-mono-tabular text-[#78716C] mr-1">
-                Tags:
+                برچسب‌ها:
               </span>
               {availableTags.map((tag) => {
                 const active = selectedTags.includes(tag.name);
@@ -2372,8 +2378,8 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
               className="mb-4 rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6]/60 dark:bg-[#1C1917]/60 p-3.5"
             >
               <div className="flex items-center justify-between text-[10px] font-mono-tabular uppercase tracking-wider text-[#78716C] mb-1">
-                <span>Abstract</span>
-                <span>Summary &amp; Card Lead</span>
+                <span>چکیده پژوهش</span>
+                <span>خلاصه و نمای کارت نشریه</span>
               </div>
               <AutoResizeTextarea
                 dir={direction === 'RTL' ? 'rtl' : 'ltr'}
@@ -2392,7 +2398,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                     if (blocks[0]) focusBlock(blocks[0].id, 'start');
                   }
                 }}
-                placeholder="Write the post abstract (synthesizes the thesis and appears on monograph cards)…"
+                placeholder="چکیده رساله را بنویسید (ایده اصلی را خلاصه کرده و روی کارت‌های نشریه نمایش داده می‌شود)…"
                 className="text-sm font-serif-prose text-[#292524] dark:text-[#E7E5E4] leading-relaxed placeholder:text-[#78716C]/50"
               />
             </div>
@@ -2410,16 +2416,16 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                   ) : (
                     <ChevronRight className="w-3.5 h-3.5 text-[#9A3412]" />
                   )}
-                  <span>All Post Metadata &amp; Custom Fields</span>
+                  <span>تمامی مشخصات و فیلدهای اختصاصی</span>
                   <span aria-hidden="true">·</span>
                   <span className="font-mono-tabular">
-                    {populatedFieldCount}/{fieldDefinitions.length} fields
+                    {populatedFieldCount} از {fieldDefinitions.length} فیلد تکمیل شده
                   </span>
                   {fields.resources && (
                     <>
                       <span aria-hidden="true">·</span>
                       <span className="text-[#9A3412] dark:text-[#FB923C]">
-                        Resources attached
+                        منابع پیوست شده‌اند
                       </span>
                     </>
                   )}
@@ -2430,7 +2436,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                   onClick={() => setShortcutsGuideOpen((v) => !v)}
                   className="text-[11px] font-mono-tabular text-[#78716C] hover:text-[#9A3412] dark:hover:text-[#FB923C] transition-colors"
                 >
-                  / commands · [[ links · ![[ media · #tags
+                  / دستورات · [[ پیوندها · ![[ رسانه‌ها · #برچسب‌ها
                 </button>
               </div>
 
@@ -2468,7 +2474,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                                     description: e.target.value,
                                   }))
                                 }
-                                placeholder="Abstract summary..."
+                                placeholder="خلاصه و چکیده پژوهش..."
                                 className="w-full bg-transparent border-0 focus:outline-none focus:ring-0 text-[#1C1917] dark:text-[#F5F2EB] placeholder:text-[#78716C]/50"
                               />
                             ) : fieldDef.type === 'KEYWORD' &&
@@ -2778,17 +2784,17 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                             dir={blockDir}
                             className={`cursor-text ${
                               block.type === 'h1'
-                                ? 'text-3xl sm:text-4xl font-serif-display font-semibold text-[#1C1917] dark:text-[#F5F2EB] tracking-tight'
+                                ? 'text-3xl sm:text-4xl lg:text-[40px] font-serif-display font-black text-[#0C0A09] dark:text-[#FAF8F5] tracking-tight leading-tight'
                                 : block.type === 'h2'
-                                ? 'text-2xl sm:text-[28px] font-serif-display font-semibold text-[#1C1917] dark:text-[#F5F2EB] tracking-tight'
+                                ? 'text-2xl sm:text-[30px] font-serif-display font-extrabold text-[#0C0A09] dark:text-[#FAF8F5] tracking-tight leading-snug'
                                 : block.type === 'h3'
-                                ? 'text-xl font-serif-display font-semibold text-[#1C1917] dark:text-[#F5F2EB]'
+                                ? 'text-xl sm:text-2xl font-serif-display font-bold text-[#1C1917] dark:text-[#F5F2EB] leading-snug'
                                 : block.type === 'h4'
-                                ? 'text-lg font-serif-display font-semibold text-[#1C1917] dark:text-[#F5F2EB]'
+                                ? 'text-lg sm:text-xl font-serif-display font-bold text-[#292524] dark:text-[#E7E5E4] leading-snug'
                                 : block.type === 'h5'
-                                ? 'text-base font-sans-ui font-semibold uppercase tracking-wider text-[#57534E] dark:text-[#A8A29E]'
+                                ? 'text-base font-serif-display font-semibold text-[#44403C] dark:text-[#D6D3D1] leading-snug'
                                 : block.type === 'h6'
-                                ? 'text-sm font-sans-ui font-medium uppercase tracking-widest text-[#78716C]'
+                                ? 'text-sm font-serif-display font-semibold uppercase tracking-wider text-[#78716C] dark:text-[#A8A29E] leading-snug'
                                 : block.type === 'blockquote'
                                 ? 'text-xl sm:text-2xl font-serif-display italic text-[#1C1917] dark:text-[#F5F2EB]'
                                 : shouldJustify
@@ -2850,17 +2856,17 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                             }
                             className={`${
                               block.type === 'h1'
-                                ? 'text-3xl sm:text-4xl font-serif-display font-semibold text-[#1C1917] dark:text-[#F5F2EB] tracking-tight'
+                                ? 'text-3xl sm:text-4xl lg:text-[40px] font-serif-display font-black text-[#0C0A09] dark:text-[#FAF8F5] tracking-tight leading-tight'
                                 : block.type === 'h2'
-                                ? 'text-2xl sm:text-[28px] font-serif-display font-semibold text-[#1C1917] dark:text-[#F5F2EB] tracking-tight'
+                                ? 'text-2xl sm:text-[30px] font-serif-display font-extrabold text-[#0C0A09] dark:text-[#FAF8F5] tracking-tight leading-snug'
                                 : block.type === 'h3'
-                                ? 'text-xl font-serif-display font-semibold text-[#1C1917] dark:text-[#F5F2EB]'
+                                ? 'text-xl sm:text-2xl font-serif-display font-bold text-[#1C1917] dark:text-[#F5F2EB] leading-snug'
                                 : block.type === 'h4'
-                                ? 'text-lg font-serif-display font-semibold text-[#1C1917] dark:text-[#F5F2EB]'
+                                ? 'text-lg sm:text-xl font-serif-display font-bold text-[#292524] dark:text-[#E7E5E4] leading-snug'
                                 : block.type === 'h5'
-                                ? 'text-base font-sans-ui font-semibold uppercase tracking-wider text-[#57534E] dark:text-[#A8A29E]'
+                                ? 'text-base font-serif-display font-semibold text-[#44403C] dark:text-[#D6D3D1] leading-snug'
                                 : block.type === 'h6'
-                                ? 'text-sm font-sans-ui font-medium uppercase tracking-widest text-[#78716C]'
+                                ? 'text-sm font-serif-display font-semibold uppercase tracking-wider text-[#78716C] dark:text-[#A8A29E] leading-snug'
                                 : block.type === 'blockquote'
                                 ? 'text-xl sm:text-2xl font-serif-display italic text-[#1C1917] dark:text-[#F5F2EB] text-center'
                                 : `font-serif-prose text-[17px] leading-[1.82] ${
@@ -3342,7 +3348,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                       >
                         <div className="px-3 py-2 border-b border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6] dark:bg-[#141210] flex items-center justify-between text-[11px] text-[#78716C]">
                           <span className="font-semibold">
-                            Slash Commands {slashMenuState.query && `· "/${slashMenuState.query}"`}
+                            دستورات اسلش {slashMenuState.query && `· "/${slashMenuState.query}"`}
                           </span>
                           <span className="font-mono-tabular">↑↓ · ↵</span>
                         </div>
@@ -3360,7 +3366,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                                   )
                                 }
                                 onClick={() => cmd.action(index)}
-                                className={`w-full text-left px-2.5 py-2 rounded-md flex items-center justify-between gap-3 transition-colors ${
+                                className={`w-full text-right px-2.5 py-2 rounded-md flex items-center justify-between gap-3 transition-colors ${
                                   isSelected
                                     ? 'bg-[#9A3412] text-white'
                                     : 'hover:bg-[#EBE6DF] dark:hover:bg-[#262320] text-[#1C1917] dark:text-[#F5F2EB]'
@@ -3372,7 +3378,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                                       isSelected ? 'text-white' : 'text-[#9A3412]'
                                     }`}
                                   />
-                                  <div className="truncate">
+                                  <div className="truncate text-right">
                                     <div className="text-xs font-medium truncate">
                                       {cmd.label}
                                     </div>
@@ -3399,7 +3405,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                           })}
                           {filteredSlashCommands.length === 0 && (
                             <div className="py-4 text-center text-xs text-[#78716C]">
-                              No matching block command for "/{slashMenuState.query}"
+                              موردی برای دستور "/{slashMenuState.query}" یافت نشد
                             </div>
                           )}
                         </div>
@@ -3411,14 +3417,14 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                     {/* ==================================================================== */}
                     {embedMenuState && embedMenuState.blockId === block.id && (
                       <div
-                        dir="ltr"
+                        dir="rtl"
                         className="absolute left-0 top-full mt-1.5 z-50 w-80 rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#1C1917] shadow-2xl overflow-hidden font-sans-ui"
                       >
                         <div className="px-3 py-2 border-b border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6] dark:bg-[#141210] flex items-center justify-between text-[11px] text-[#78716C]">
                           <span className="font-semibold">
-                            Embed Vault Image / Video (![[{embedMenuState.query}]])
+                            جای‌گذاری تصویر یا ویدیو از مخزن (![[{embedMenuState.query}]])
                           </span>
-                          <span className="font-mono-tabular">↵ to embed</span>
+                          <span className="font-mono-tabular">↵ درج</span>
                         </div>
                         <div className="max-h-60 overflow-y-auto p-1.5 space-y-0.5">
                           <button
@@ -3436,16 +3442,16 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                                 blockIndex: index,
                               });
                             }}
-                            className={`w-full text-left px-2.5 py-2 rounded-md flex items-center gap-2.5 transition-colors ${
+                            className={`w-full text-right px-2.5 py-2 rounded-md flex items-center gap-2.5 transition-colors ${
                               embedMenuState.selectedIndex === 0
                                 ? 'bg-[#9A3412] text-white'
                                 : 'hover:bg-[#EBE6DF] dark:hover:bg-[#262320] text-[#9A3412] dark:text-[#FB923C]'
                             }`}
                           >
                             <Upload className="w-4 h-4 shrink-0" />
-                            <div className="truncate">
+                            <div className="truncate text-right">
                               <div className="text-xs font-semibold">
-                                Upload Image or Video File…
+                                بارگذاری فایل تصویر یا ویدیو…
                               </div>
                               <div
                                 className={`text-[10px] ${
@@ -3454,7 +3460,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                                     : 'text-[#78716C]'
                                 }`}
                               >
-                                Stream to MinIO with SHA-256 deduplication
+                                ذخیره‌سازی در مخزن MinIO با اعتبارسنجی SHA-256
                               </div>
                             </div>
                           </button>
@@ -3473,7 +3479,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                                   )
                                 }
                                 onClick={() => insertMediaEmbedIntoBlock(block.id, index, asset)}
-                                className={`w-full text-left px-2.5 py-1.5 rounded-md flex items-center justify-between gap-2 transition-colors ${
+                                className={`w-full text-right px-2.5 py-1.5 rounded-md flex items-center justify-between gap-2 transition-colors ${
                                   isSelected
                                     ? 'bg-[#9A3412] text-white'
                                     : 'hover:bg-[#EBE6DF] dark:hover:bg-[#262320]'
@@ -3508,14 +3514,14 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                     {/* ==================================================================== */}
                     {wikiMenuState && wikiMenuState.blockId === block.id && (
                       <div
-                        dir="ltr"
+                        dir="rtl"
                         className="absolute left-0 top-full mt-1.5 z-50 w-80 rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#1C1917] shadow-2xl overflow-hidden font-sans-ui"
                       >
                         <div className="px-3 py-2 border-b border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6] dark:bg-[#141210] flex items-center justify-between text-[11px] text-[#78716C]">
                           <span className="font-semibold">
-                            Link Internal Monograph ([[{wikiMenuState.query}]])
+                            پیوند به رساله داخلی ([[{wikiMenuState.query}]])
                           </span>
-                          <span className="font-mono-tabular">↵ to link</span>
+                          <span className="font-mono-tabular">↵ پیوند</span>
                         </div>
                         <div className="max-h-56 overflow-y-auto p-1.5 space-y-0.5">
                           {filteredWikiPosts.map((target, wIdx) => {
@@ -3530,7 +3536,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                                   )
                                 }
                                 onClick={() => insertWikiLinkIntoBlock(block.id, target)}
-                                className={`w-full text-left px-2.5 py-2 rounded-md transition-colors ${
+                                className={`w-full text-right px-2.5 py-2 rounded-md transition-colors ${
                                   isSelected
                                     ? 'bg-[#9A3412] text-white'
                                     : 'hover:bg-[#EBE6DF] dark:hover:bg-[#262320]'
@@ -3544,15 +3550,15 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                                     isSelected ? 'text-white/80' : 'text-[#78716C]'
                                   }`}
                                 >
-                                  {String(target.fields.type || target.tags[0] || 'Monograph')} ·{' '}
-                                  {target.status}
+                                  {String(target.fields.type || target.tags[0] || 'رساله پژوهشی')} ·{' '}
+                                  {target.status === 'RELEASED' ? 'منتشر شده' : 'پیش‌نویس'}
                                 </div>
                               </button>
                             );
                           })}
                           {filteredWikiPosts.length === 0 && (
                             <div className="py-4 text-center text-xs text-[#78716C]">
-                              No matching monographs found. Tip: use ![[ to embed media files.
+                              رساله‌ای منطبق یافت نشد. راهنمایی: برای الصاق فایل‌های رسانه از ![[ استفاده کنید.
                             </div>
                           )}
                         </div>
@@ -3564,11 +3570,11 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                     {/* ==================================================================== */}
                     {tagMenuState && tagMenuState.blockId === block.id && (
                       <div
-                        dir="ltr"
+                        dir="rtl"
                         className="absolute left-0 top-full mt-1.5 z-50 w-64 rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#1C1917] shadow-2xl overflow-hidden font-sans-ui"
                       >
                         <div className="px-3 py-1.5 border-b border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6] dark:bg-[#141210] flex items-center justify-between text-[11px] text-[#78716C]">
-                          <span className="font-semibold">Tag (#{tagMenuState.query})</span>
+                          <span className="font-semibold">برچسب (#{tagMenuState.query})</span>
                           <span className="font-mono-tabular">↵</span>
                         </div>
                         <div className="max-h-48 overflow-y-auto p-1 space-y-0.5">
@@ -3584,7 +3590,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                                   )
                                 }
                                 onClick={() => insertHashtagIntoBlock(block.id, t.name)}
-                                className={`w-full text-left px-2.5 py-1.5 rounded flex items-center gap-2 text-xs ${
+                                className={`w-full text-right px-2.5 py-1.5 rounded flex items-center gap-2 text-xs ${
                                   isSelected
                                     ? 'bg-[#9A3412] text-white'
                                     : 'hover:bg-[#EBE6DF] dark:hover:bg-[#262320]'
@@ -3599,10 +3605,10 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                             <button
                               type="button"
                               onClick={() => insertHashtagIntoBlock(block.id, tagMenuState.query)}
-                              className="w-full text-left px-2.5 py-1.5 rounded bg-[#9A3412] text-white text-xs flex items-center gap-2"
+                              className="w-full text-right px-2.5 py-1.5 rounded bg-[#9A3412] text-white text-xs flex items-center gap-2"
                             >
                               <Plus className="w-3 h-3" />
-                              <span>Add tag #{tagMenuState.query}</span>
+                              <span>افزودن برچسب #{tagMenuState.query}</span>
                             </button>
                           )}
                         </div>
@@ -3614,11 +3620,11 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                     {/* ==================================================================== */}
                     {calloutMenuState && calloutMenuState.blockId === block.id && (
                       <div
-                        dir="ltr"
+                        dir="rtl"
                         className="absolute left-0 top-full mt-1.5 z-50 w-72 rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#1C1917] shadow-2xl overflow-hidden font-sans-ui"
                       >
                         <div className="px-3 py-1.5 border-b border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6] dark:bg-[#141210] flex items-center justify-between text-[11px] text-[#78716C]">
-                          <span className="font-semibold">Obsidian Callout Type</span>
+                          <span className="font-semibold">نوع کادر یادداشت ابسیدین</span>
                           <span className="font-mono-tabular">↵</span>
                         </div>
                         <div className="max-h-56 overflow-y-auto p-1 space-y-0.5">
@@ -3643,7 +3649,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                                   });
                                   setCalloutMenuState(null);
                                 }}
-                                className={`w-full text-left px-2.5 py-1.5 rounded flex items-center justify-between text-xs ${
+                                className={`w-full text-right px-2.5 py-1.5 rounded flex items-center justify-between text-xs ${
                                   isSelected
                                     ? 'bg-[#9A3412] text-white'
                                     : 'hover:bg-[#EBE6DF] dark:hover:bg-[#262320]'
@@ -3767,7 +3773,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                   <span aria-hidden="true" className="text-[#78716C]">
                     ·
                   </span>
-                  <span className="font-mono-tabular text-[#78716C] dark:text-[#A8A29E]">
+                  <span className="font-serif-display font-semibold text-[#57534E] dark:text-[#A8A29E]">
                     {String(fields.subSubtitle)}
                   </span>
                 </>
@@ -3784,12 +3790,12 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
               )}
             </div>
 
-            <h1 className="text-3xl sm:text-5xl font-serif-display font-semibold text-[#1C1917] dark:text-[#F5F2EB] mb-3 text-balance">
+            <h1 className="text-3xl sm:text-5xl font-serif-display font-black text-[#0C0A09] dark:text-[#FAF8F5] mb-3 leading-tight">
               {title}
             </h1>
 
             {fields.subtitle && (
-              <p className="text-xl sm:text-2xl font-serif-prose italic text-[#57534E] dark:text-[#A8A29E] mb-6 leading-snug">
+              <p className="text-xl sm:text-2xl font-serif-display font-bold text-[#292524] dark:text-[#E7E5E4] mb-6 leading-relaxed">
                 {String(fields.subtitle)}
               </p>
             )}
@@ -3930,11 +3936,11 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
               <div>
                 <h3 className="text-base font-serif-display font-semibold">
                   {mediaModalTarget?.mode === 'new-media-group'
-                    ? 'Insert 4-Cell Media Group (Select 2–6 Images or Videos)'
-                    : 'MinIO Media Vault (Images, Videos & Audio · SHA-256 Deduplicated)'}
+                    ? 'درج نگارخانه ۴بخشی (انتخاب ۲ تا ۶ تصویر یا ویدیو)'
+                    : 'مخزن رسانه‌ای MinIO (تصاویر و ویدیوها · حذف تکرار با SHA-256)'}
                 </h3>
                 <p className="text-xs text-[#78716C]">
-                  Select existing vault media or upload new image, video (.mp4, .webm, .mov), or audio files.
+                  انتخاب فایل از مخزن یا بارگذاری مستقیم تصاویر و ویدیوهای مستندات تاریخی.
                 </p>
               </div>
               <div className="flex items-center gap-2">
@@ -3953,7 +3959,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-[#9A3412] text-white text-xs font-medium hover:bg-[#7C2D12] disabled:opacity-50"
                 >
                   <Upload className="w-3.5 h-3.5" />
-                  <span>{isUploadingMedia ? 'Uploading…' : 'Upload Image / Video'}</span>
+                  <span>{isUploadingMedia ? 'در حال بارگذاری…' : 'بارگذاری تصویر / ویدیو'}</span>
                 </button>
               </div>
             </div>
@@ -4006,8 +4012,8 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
             <div className="flex items-center justify-between px-6 py-3.5 border-t border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6] dark:bg-[#141210]">
               <span className="text-xs text-[#78716C]">
                 {mediaModalTarget?.mode === 'new-media-group'
-                  ? `${selectedForGroup.length} items selected (select >4 to see +N collapse badge!)`
-                  : 'Click any image or video to insert immediately'}
+                  ? `${selectedForGroup.length} قلم انتخاب شد (برای مشاهده برچسب +N بیش از ۴ مورد انتخاب نمایید)`
+                  : 'برای درج فوری در سند، روی هر قلم کلیک کنید'}
               </span>
               <div className="flex items-center gap-2">
                 <button
@@ -4015,7 +4021,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                   onClick={() => setMediaModalOpen(false)}
                   className="px-3 py-1.5 rounded text-xs text-[#78716C] hover:text-[#1C1917]"
                 >
-                  Close
+                  بستن
                 </button>
                 {mediaModalTarget?.mode === 'new-media-group' && (
                   <button
@@ -4024,7 +4030,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                     onClick={createMediaGroupFromSelection}
                     className="px-4 py-1.5 rounded bg-[#9A3412] text-white text-xs font-medium hover:bg-[#7C2D12] disabled:opacity-40"
                   >
-                    Insert {selectedForGroup.length}-Item Media Group
+                    درج نگارخانه {selectedForGroup.length} موردی
                   </button>
                 )}
               </div>

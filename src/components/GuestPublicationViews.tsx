@@ -143,12 +143,12 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
               <div className="space-y-3.5">
                 <div className="flex flex-wrap items-center gap-2 text-xs text-[#78716C] dark:text-[#A8A29E] font-sans-ui">
                   <span className="px-2 py-0.5 rounded bg-[#9A3412]/15 text-[#9A3412] dark:text-[#FB923C] font-semibold">
-                    {String(leadPost.fields.type || leadPost.tags[0] || 'Monograph')}
+                    {String(leadPost.fields.type || leadPost.tags[0] || 'تک‌نگاری')}
                   </span>
                   {leadPost.fields.subSubtitle && (
                     <>
                       <span aria-hidden="true">·</span>
-                      <span className="font-mono-tabular">
+                      <span className="font-serif-display font-semibold text-[#57534E] dark:text-[#A8A29E]">
                         {String(leadPost.fields.subSubtitle)}
                       </span>
                     </>
@@ -157,7 +157,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                     <>
                       <span aria-hidden="true">·</span>
                       <span className="font-mono-tabular">
-                        {leadPost.fields.readingTime} min read
+                        {leadPost.fields.readingTime} دقیقه مطالعه
                       </span>
                     </>
                   )}
@@ -165,13 +165,13 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
 
                 <h1
                   onClick={() => onOpenPost(leadPost.id)}
-                  className="text-3xl sm:text-4xl lg:text-[42px] font-serif-display font-semibold text-[#1C1917] dark:text-[#F5F2EB] leading-[1.12] tracking-tight cursor-pointer hover:text-[#9A3412] dark:hover:text-[#FB923C] transition-colors text-balance"
+                  className="text-3xl sm:text-4xl lg:text-[44px] font-serif-display font-black text-[#0C0A09] dark:text-[#FAF8F5] leading-[1.15] tracking-tight cursor-pointer hover:text-[#9A3412] dark:hover:text-[#FB923C] transition-colors"
                 >
                   {leadPost.title}
                 </h1>
 
                 {leadPost.fields.subtitle && (
-                  <p className="text-lg font-serif-prose italic text-[#292524] dark:text-[#E7E5E4] leading-snug">
+                  <p className="text-xl font-serif-display font-bold text-[#292524] dark:text-[#E7E5E4] leading-relaxed">
                     {String(leadPost.fields.subtitle)}
                   </p>
                 )}
@@ -196,7 +196,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
 
               <div className="pt-8 mt-8 border-t border-[#E7E2D8] dark:border-[#2E2A27] flex items-center justify-between">
                 <div className="text-xs text-[#78716C] dark:text-[#A8A29E] font-sans-ui">
-                  <span>By {leadPost.authorName}</span>
+                  <span>به قلم {leadPost.authorName}</span>
                   <span aria-hidden="true"> · </span>
                   <span>
                     {formatDateShort(
@@ -210,8 +210,8 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                   onClick={() => onOpenPost(leadPost.id)}
                   className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-[#1C1917] dark:bg-[#F5F2EB] text-[#FBF9F5] dark:text-[#1C1917] text-xs font-medium hover:bg-[#9A3412] dark:hover:bg-[#FB923C] dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
                 >
-                  <span>Read Monograph</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
+                  <span>مطالعه رساله</span>
+                  <ArrowLeft className="w-3.5 h-3.5" />
                 </button>
               </div>
             </div>
@@ -225,10 +225,10 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
           <div className="flex items-center gap-2.5">
             <SlidersHorizontal className="w-4 h-4 text-[#9A3412]" />
             <h2 className="text-sm font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
-              Archive &amp; Dynamic Field Explorer
+              کاوشگر اسناد و فیلدهای پژوهشی
             </h2>
             <span className="text-xs text-[#78716C] font-mono-tabular">
-              ({filteredPosts.length} of {releasedPosts.length} monographs)
+              ({filteredPosts.length} از {releasedPosts.length} تک‌نگاری)
             </span>
           </div>
 
@@ -240,7 +240,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                 className="inline-flex items-center gap-1.5 text-xs font-medium text-[#9A3412] hover:underline whitespace-nowrap shrink-0"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                <span>Reset All Filters</span>
+                <span>پاکسازی همه فیلترها</span>
               </button>
             )}
             <button
@@ -253,7 +253,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
               }`}
             >
               <Share2 className="w-3.5 h-3.5" />
-              <span>{showGlobalGraph ? 'Hide Knowledge Graph' : 'Global Graph View'}</span>
+              <span>{showGlobalGraph ? 'بستن گراف دانش' : 'نمای شبکه و گراف دانش'}</span>
             </button>
           </div>
         </div>
@@ -263,8 +263,8 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
             <KnowledgeGraphView
               posts={releasedPosts}
               onNavigatePost={onOpenPost}
-              title="Global Archive Knowledge Graph"
-              subtitle="Interactive Cytoscape network of all published monographs linked via [[WikiLinks]] and #tags"
+              title="گراف دانش اسناد و پژوهش‌های تاریخی"
+              subtitle="شبکه تعاملی ارتباط میان تمامی تک‌نگاری‌های منتشر شده بر اساس [[پیوندهای درونی]] و #برچسب‌ها"
               heightClass="h-[440px]"
             />
           </div>
@@ -298,7 +298,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                       : 'text-[#78716C] hover:text-[#1C1917] dark:hover:text-white'
                   }`}
                 >
-                  All {kwField.label}s
+                  همه {kwField.label}ها
                 </button>
                 {distinctValues.map((val) => (
                   <button
@@ -324,7 +324,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-1">
           <div className="space-y-1">
             <label className="block text-[11px] font-medium text-[#78716C]">
-              Search Title &amp; Description Field
+              جستجو در عنوان، چکیده و توصیف
             </label>
             <div className="relative">
               <Search className="w-3.5 h-3.5 text-[#78716C] absolute left-3 top-1/2 -translate-y-1/2" />
@@ -332,7 +332,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Filter by keyword or prose..."
+                placeholder="جستجو بر اساس کلیدواژه یا متن..."
                 className="w-full pl-8 pr-3 py-1.5 rounded-md border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#141210] text-xs"
               />
             </div>
@@ -341,7 +341,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
           {numberFields.map((numField) => (
             <div key={numField.id} className="space-y-1">
               <label className="block text-[11px] font-medium text-[#78716C]">
-                Max {numField.label}
+                حداکثر {numField.label}
               </label>
               <input
                 type="number"
@@ -352,7 +352,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                     [numField.name]: e.target.value === '' ? '' : Number(e.target.value),
                   }))
                 }
-                placeholder={`Any ${numField.label.toLowerCase()}...`}
+                placeholder={`هر مقدار...`}
                 className="w-full px-3 py-1.5 rounded-md border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#141210] text-xs font-mono-tabular"
               />
             </div>
@@ -385,7 +385,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                 onChange={(e) =>
                   setFieldFilters((prev) => ({ ...prev, [strField.name]: e.target.value }))
                 }
-                placeholder={`Filter by ${strField.label.toLowerCase()}...`}
+                placeholder={`فیلتر بر اساس ${strField.label}...`}
                 className="w-full px-3 py-1.5 rounded-md border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#141210] text-xs"
               />
             </div>
@@ -393,14 +393,14 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
 
           <div className="space-y-1">
             <label className="block text-[11px] font-medium text-[#78716C]">
-              Curatorial Tag
+              برچسب موضوعی
             </label>
             <select
               value={selectedTag}
               onChange={(e) => setSelectedTag(e.target.value)}
               className="w-full px-3 py-1.5 rounded-md border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#141210] text-xs"
             >
-              <option value="ALL">All Tags ({tags.length})</option>
+              <option value="ALL">همه برچسب‌ها ({tags.length})</option>
               {tags.map((t) => (
                 <option key={t.id} value={t.name}>
                   #{t.name}
@@ -415,10 +415,10 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
       <section className="space-y-6">
         <div className="flex items-center justify-between border-b border-[#E7E2D8] dark:border-[#2E2A27] pb-3">
           <h2 className="text-xl font-serif-display font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
-            {hasActiveFilters ? 'Filtered Archive Results' : 'Recent Monographs & Field Studies'}
+            {hasActiveFilters ? 'نتایج جستجو در اسناد بایگانی' : 'رساله‌ها و تک‌نگاری‌های پژوهشی اخیر'}
           </h2>
           <span className="text-xs text-[#78716C] font-mono-tabular">
-            Showing {filteredPosts.length} {filteredPosts.length === 1 ? 'document' : 'documents'}
+            نمایش {filteredPosts.length} سند تاریخی
           </span>
         </div>
 
@@ -426,17 +426,17 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
           <div className="py-16 text-center rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6]/40 dark:bg-[#1C1917]/40 space-y-3">
             <BookOpen className="w-7 h-7 text-[#78716C] mx-auto opacity-60" />
             <div className="text-base font-serif-display font-medium">
-              No monographs match the selected field filters
+              هیچ رساله‌ای با فیلترهای انتخابی مطابقت ندارد
             </div>
             <p className="text-xs text-[#78716C] max-w-md mx-auto">
-              Try clearing one of your dynamic field constraints or searching for a broader term.
+              لطفاً برخی از فیلترهای انتخابی را پاک کنید یا عبارت کلی‌تری را جستجو فرمایید.
             </p>
             <button
               type="button"
               onClick={resetAllFilters}
               className="px-4 py-2 rounded-md bg-[#9A3412] text-white text-xs font-medium hover:bg-[#7C2D12]"
             >
-              Reset All Field Filters
+              پاکسازی همه فیلترها
             </button>
           </div>
         ) : (
@@ -462,12 +462,12 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
 
                     <div className="flex flex-wrap items-center gap-1.5 text-xs text-[#78716C] dark:text-[#A8A29E] font-sans-ui">
                       <span className="px-2 py-0.5 rounded bg-[#9A3412]/10 text-[#9A3412] dark:text-[#FB923C] font-semibold">
-                        {String(post.fields.type || post.tags[0] || 'Monograph')}
+                        {String(post.fields.type || post.tags[0] || 'تک‌نگاری')}
                       </span>
                       {post.fields.subSubtitle && (
                         <>
                           <span aria-hidden="true">·</span>
-                          <span className="font-mono-tabular truncate max-w-[180px]">
+                          <span className="font-serif-display font-semibold text-[#57534E] dark:text-[#A8A29E] truncate max-w-[180px]">
                             {String(post.fields.subSubtitle)}
                           </span>
                         </>
@@ -475,17 +475,17 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                       {mediaPlateCount > 0 && (
                         <>
                           <span aria-hidden="true">·</span>
-                          <span className="font-mono-tabular">{mediaPlateCount} plates</span>
+                          <span className="font-mono-tabular">{mediaPlateCount} صفحه تصویری</span>
                         </>
                       )}
                     </div>
 
-                    <h3 className="text-2xl font-serif-display font-semibold text-[#1C1917] dark:text-[#F5F2EB] group-hover:text-[#9A3412] dark:group-hover:text-[#FB923C] transition-colors leading-snug text-balance">
+                    <h3 className="text-2xl font-serif-display font-bold text-[#0C0A09] dark:text-[#FAF8F5] group-hover:text-[#9A3412] dark:group-hover:text-[#FB923C] transition-colors leading-snug">
                       {post.title}
                     </h3>
 
                     {post.fields.subtitle && (
-                      <p className="font-serif-prose italic text-sm text-[#292524] dark:text-[#E7E5E4] line-clamp-2 leading-snug">
+                      <p className="font-serif-display font-medium text-sm text-[#44403C] dark:text-[#D6D3D1] line-clamp-2 leading-relaxed">
                         {String(post.fields.subtitle)}
                       </p>
                     )}
@@ -548,14 +548,14 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
   onNavigatePost,
   onEditPost,
 }) => {
-  const [readerDirection, setReaderDirection] = useState<TextDirection>(post.direction || 'LTR');
+  const [readerDirection, setReaderDirection] = useState<TextDirection>(post.direction || 'RTL');
   const [readerJustify, setReaderJustify] = useState<boolean>(post.justifyParagraphs);
   const [moreMenuOpen, setMoreMenuOpen] = useState<boolean>(false);
   const [scrollProgress, setScrollProgress] = useState<number>(0);
   const [vaultAssets, setVaultAssets] = useState<MediaAssetRecord[]>([]);
 
   useEffect(() => {
-    setReaderDirection(post.direction || 'LTR');
+    setReaderDirection(post.direction || 'RTL');
     setReaderJustify(post.justifyParagraphs);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [post.id, post.direction, post.justifyParagraphs]);
@@ -608,8 +608,8 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
             onClick={onBack}
             className="inline-flex items-center gap-1.5 text-xs font-medium text-[#57534E] dark:text-[#A8A29E] hover:text-[#1C1917] dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
           >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Back to All Monographs</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+            <span>بازگشت به فهرست رساله‌ها</span>
           </button>
 
           {/* Reader Viewing Options in More (⋯) Menu */}
@@ -619,16 +619,16 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
                 type="button"
                 onClick={() => setMoreMenuOpen((v) => !v)}
                 className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#141210] text-xs font-medium text-[#1C1917] dark:text-[#F5F2EB] hover:border-[#9A3412] transition-colors"
-                title="Reading Options (Direction, Justify)"
+                title="تنظیمات مطالعه (جهت متن، تراز)"
               >
                 <MoreHorizontal className="w-3.5 h-3.5 text-[#9A3412]" />
-                <span>Reading Options</span>
+                <span>تنظیمات مطالعه</span>
               </button>
 
               {moreMenuOpen && (
-                <div className="absolute right-0 top-full mt-1.5 z-50 w-56 rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#1C1917] shadow-2xl p-1.5 text-xs space-y-1">
+                <div className="absolute left-0 top-full mt-1.5 z-50 w-56 rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#1C1917] shadow-2xl p-1.5 text-xs space-y-1">
                   <div className="px-2 py-1 text-[10px] font-mono-tabular uppercase tracking-wider text-[#78716C]">
-                    Viewing Preferences
+                    شخصی‌سازی شیوه نمایش
                   </div>
                   <button
                     type="button"
@@ -639,10 +639,10 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
                   >
                     <span className="flex items-center gap-2">
                       <Languages className="w-3.5 h-3.5 text-[#9A3412]" />
-                      <span>Direction</span>
+                      <span>جهت چینش متن</span>
                     </span>
                     <span className="font-mono-tabular font-semibold text-[#9A3412] dark:text-[#FB923C]">
-                      {readerDirection}
+                      {readerDirection === 'RTL' ? 'راست‌به‌چپ (RTL)' : 'چپ‌به‌راست (LTR)'}
                     </span>
                   </button>
                   <button
@@ -656,10 +656,10 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
                       ) : (
                         <AlignLeft className="w-3.5 h-3.5 text-[#78716C]" />
                       )}
-                      <span>Justify Paragraphs</span>
+                      <span>تراز پاراگراف‌ها</span>
                     </span>
                     <span className="font-mono-tabular font-semibold">
-                      {readerJustify ? 'On' : 'Off'}
+                      {readerJustify ? 'فعال' : 'غیرفعال'}
                     </span>
                   </button>
                 </div>
@@ -672,7 +672,7 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
                 onClick={() => onEditPost(post.id)}
                 className="px-3 py-1 rounded bg-[#9A3412] text-white text-xs font-medium hover:bg-[#7C2D12] transition-colors whitespace-nowrap shrink-0"
               >
-                Open in Plate Editor
+                ویرایش در استودیو
               </button>
             )}
           </div>
@@ -687,19 +687,19 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
         >
           <div className="flex flex-wrap items-center gap-2 text-xs text-[#78716C] dark:text-[#A8A29E] font-sans-ui">
             <span className="px-2.5 py-0.5 rounded bg-[#9A3412]/15 text-[#9A3412] dark:text-[#FB923C] font-semibold">
-              {String(post.fields.type || post.tags[0] || 'Monograph')}
+              {String(post.fields.type || post.tags[0] || 'تک‌نگاری')}
             </span>
             {post.fields.subSubtitle && (
               <>
                 <span aria-hidden="true">·</span>
-                <span className="font-mono-tabular text-[#57534E] dark:text-[#A8A29E]">
+                <span className="font-serif-display font-semibold text-[#57534E] dark:text-[#A8A29E]">
                   {String(post.fields.subSubtitle)}
                 </span>
               </>
             )}
             <span aria-hidden="true">·</span>
             <span>
-              Published{' '}
+              انتشار یافته در{' '}
               {formatDateShort(
                 String(post.fields.issueDate || post.publishedAt || post.updatedAt)
               )}
@@ -707,17 +707,17 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
             {post.fields.readingTime && (
               <>
                 <span aria-hidden="true">·</span>
-                <span className="font-mono-tabular">{post.fields.readingTime} min read</span>
+                <span className="font-mono-tabular">{post.fields.readingTime} دقیقه مطالعه</span>
               </>
             )}
           </div>
 
-          <h1 className="text-3xl sm:text-5xl font-serif-display font-semibold text-[#1C1917] dark:text-[#F5F2EB] leading-[1.12] tracking-tight text-balance">
+          <h1 className="text-3xl sm:text-5xl lg:text-[52px] font-serif-display font-black text-[#0C0A09] dark:text-[#FAF8F5] leading-[1.18] tracking-tight">
             {post.title}
           </h1>
 
           {post.fields.subtitle && (
-            <p className="text-xl sm:text-2xl font-serif-prose italic text-[#292524] dark:text-[#E7E5E4] leading-snug">
+            <p className="text-xl sm:text-2xl font-serif-display font-bold text-[#292524] dark:text-[#E7E5E4] leading-relaxed">
               {String(post.fields.subtitle)}
             </p>
           )}
@@ -736,9 +736,9 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
           )}
 
           {(post.fields.abstract || post.fields.description) && (
-            <div className="p-4 rounded-lg border-l-2 border-[#9A3412] bg-[#F4EFE6]/75 dark:bg-[#1C1917] space-y-1">
+            <div className="p-4 rounded-lg border-r-2 border-[#9A3412] bg-[#F4EFE6]/75 dark:bg-[#1C1917] space-y-1">
               <div className="text-[10px] font-mono-tabular uppercase tracking-wider text-[#9A3412] dark:text-[#FB923C] font-sans-ui">
-                Abstract
+                چکیده رساله
               </div>
               <p className="text-base sm:text-lg font-serif-prose text-[#292524] dark:text-[#E7E5E4] leading-relaxed">
                 {String(post.fields.abstract || post.fields.description)}
@@ -748,7 +748,7 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
 
           <dl className="pt-4 grid grid-cols-2 sm:grid-cols-4 gap-4 border-t border-[#E7E2D8] dark:border-[#2E2A27] font-sans-ui text-xs">
             <div>
-              <dt className="text-[#78716C] dark:text-[#A8A29E]">Author</dt>
+              <dt className="text-[#78716C] dark:text-[#A8A29E]">پژوهشگر / نویسنده</dt>
               <dd className="font-medium text-[#1C1917] dark:text-[#F5F2EB] mt-0.5">
                 {post.authorName}
               </dd>
@@ -810,7 +810,7 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
             className="mt-14 pt-8 border-t border-[#E7E2D8] dark:border-[#2E2A27] font-sans-ui"
           >
             <h2 className="text-xs font-mono-tabular uppercase tracking-wider text-[#9A3412] dark:text-[#FB923C] mb-3">
-              Resources &amp; Archival References
+              منابع، اسناد و مراجع کهن تاریخی
             </h2>
             <ul className="space-y-2 text-xs text-[#57534E] dark:text-[#A8A29E] bg-[#F4EFE6]/60 dark:bg-[#1C1917] p-4 rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27]">
               {String(post.fields.resources)
@@ -849,7 +849,7 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
         {relatedPosts.length > 0 && (
           <section className="mt-14 pt-10 border-t border-[#E7E2D8] dark:border-[#2E2A27] font-sans-ui">
             <h2 className="text-lg font-serif-display font-semibold text-[#1C1917] dark:text-[#F5F2EB] mb-6">
-              Continue Reading in the Archive
+              سایر رساله‌ها و اسناد مرتبط در بایگانی
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
               {relatedPosts.map((rel) => (
@@ -861,7 +861,7 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
                   <div>
                     <div className="text-xs text-[#78716C] mb-1">
                       <span className="text-[#9A3412] dark:text-[#FB923C] font-medium">
-                        {String(rel.fields.type || rel.tags[0] || 'Monograph')}
+                        {String(rel.fields.type || rel.tags[0] || 'تک‌نگاری')}
                       </span>
                       <span aria-hidden="true"> · </span>
                       <span>{formatDateShort(rel.publishedAt || rel.updatedAt)}</span>
@@ -874,8 +874,8 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
                     </p>
                   </div>
                   <div className="mt-3 text-xs font-medium text-[#9A3412] inline-flex items-center gap-1">
-                    <span>Open Monograph</span>
-                    <ArrowRight className="w-3 h-3" />
+                    <span>مطالعه رساله</span>
+                    <ArrowLeft className="w-3 h-3" />
                   </div>
                 </div>
               ))}

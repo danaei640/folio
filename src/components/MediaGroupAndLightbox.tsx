@@ -39,7 +39,7 @@ export const ImageWithFallback: React.FC<{
         className={`flex flex-col items-center justify-center bg-[#EBE6DF] dark:bg-[#262320] text-[#78716C] p-6 text-center ${className}`}
       >
         <ImageIcon className="w-6 h-6 mb-2 opacity-60" />
-        <span className="text-xs font-sans-ui line-clamp-2 max-w-[200px]">{alt || 'Archival Media'}</span>
+        <span className="text-xs font-sans-ui line-clamp-2 max-w-[200px]">{alt || 'رسانه آرشیوی'}</span>
       </div>
     );
   }
@@ -136,13 +136,13 @@ export const MediaGroupGrid: React.FC<MediaGroupGridProps> = ({
       <div className="flex items-center justify-between mb-2.5 text-xs text-[#78716C] dark:text-[#A8A29E] font-sans-ui">
         <div className="flex items-center gap-2">
           <Grid className="w-3.5 h-3.5 text-[#9A3412]" />
-          <span>Media Group</span>
+          <span>نگارخانه چندرسانه‌ای</span>
           <span aria-hidden="true">·</span>
-          <span className="font-mono-tabular">{items.length} items</span>
+          <span className="font-mono-tabular">{items.length} اثر</span>
           {extraCount > 0 && (
             <>
               <span aria-hidden="true">·</span>
-              <span>4-cell collapsed view (+{extraCount} in lightbox)</span>
+              <span>نمای ۴تایی (+{extraCount} تصویر دیگر در لایت‌باکس)</span>
             </>
           )}
         </div>
@@ -153,7 +153,7 @@ export const MediaGroupGrid: React.FC<MediaGroupGridProps> = ({
               onClick={onAddMediaToGroup}
               className="text-xs font-medium text-[#9A3412] hover:underline whitespace-nowrap shrink-0"
             >
-              + Add Media to Grid
+              + افزودن رسانه به شبکه
             </button>
           )}
           <button
@@ -162,7 +162,7 @@ export const MediaGroupGrid: React.FC<MediaGroupGridProps> = ({
             className="inline-flex items-center gap-1 text-xs text-[#1C1917] dark:text-[#F5F2EB] hover:text-[#9A3412] transition-colors whitespace-nowrap shrink-0"
           >
             <Maximize2 className="w-3 h-3" />
-            <span>Open Lightbox</span>
+            <span>مشاهده در لایت‌باکس</span>
           </button>
         </div>
       </div>
@@ -190,7 +190,7 @@ export const MediaGroupGrid: React.FC<MediaGroupGridProps> = ({
               {/* Subtle bottom scrim with caption preview */}
               <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/35 to-transparent p-3 opacity-0 group-hover:opacity-100 transition-opacity duration-150">
                 <p className="text-xs text-white/95 font-serif-prose italic line-clamp-1">
-                  {item.caption || item.originalName || `Media ${idx + 1}`}
+                  {item.caption || item.originalName || `تصویر ${idx + 1}`}
                 </p>
               </div>
 
@@ -201,7 +201,7 @@ export const MediaGroupGrid: React.FC<MediaGroupGridProps> = ({
                     +{extraCount}
                   </span>
                   <span className="text-xs uppercase tracking-widest text-white/80 mt-1 font-sans-ui">
-                    More Items
+                    تصویر دیگر
                   </span>
                 </div>
               )}
@@ -214,7 +214,7 @@ export const MediaGroupGrid: React.FC<MediaGroupGridProps> = ({
                     e.stopPropagation();
                     onRemoveItem(item.id);
                   }}
-                  title="Remove from media group"
+                  title="حذف از نگارخانه"
                   className="absolute top-2 right-2 z-10 w-6 h-6 rounded bg-black/70 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity hover:bg-red-700"
                 >
                   <X className="w-3.5 h-3.5" />
@@ -229,17 +229,17 @@ export const MediaGroupGrid: React.FC<MediaGroupGridProps> = ({
       {editable && onUpdateCaption && (
         <div className="mt-2 space-y-1.5 bg-[#F4EFE6]/50 dark:bg-[#1C1917]/50 p-2.5 rounded border border-[#E7E2D8] dark:border-[#2E2A27]">
           <div className="text-[11px] text-[#78716C] font-sans-ui mb-1">
-            Media Group Items ({items.length} total — click any cell above to open Lightbox):
+            اقلام نگارخانه (مجموعاً {items.length} اثر — برای نمایش لایت‌باکس روی هر خانه کلیک کنید):
           </div>
           {items.map((it, i) => (
             <div key={it.id || i} className="flex items-center gap-2 text-xs">
-              <span className="font-mono-tabular text-[#78716C] w-14 shrink-0">Item #{i + 1}</span>
+              <span className="font-mono-tabular text-[#78716C] w-14 shrink-0">تصویر #{i + 1}</span>
               <input
                 type="text"
                 value={it.caption}
                 onChange={(e) => onUpdateCaption(it.id, e.target.value)}
-                placeholder="Caption text shown in Lightbox..."
-                className="flex-1 px-2 py-1 rounded border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#141210] text-xs"
+                placeholder="شرح و توضیح تصویر در لایت‌باکس..."
+                className="flex-1 px-2 py-1 rounded border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#141210] text-xs text-right"
               />
               {onRemoveItem && items.length > 1 && (
                 <button
@@ -247,7 +247,7 @@ export const MediaGroupGrid: React.FC<MediaGroupGridProps> = ({
                   onClick={() => onRemoveItem(it.id)}
                   className="text-xs text-[#78716C] hover:text-red-600 px-1.5"
                 >
-                  Remove
+                  حذف
                 </button>
               )}
             </div>
@@ -280,7 +280,7 @@ export const MediaGroupGrid: React.FC<MediaGroupGridProps> = ({
               onClick={() => setLightboxIndex(null)}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-white/10 hover:bg-white/20 text-white text-xs transition-colors whitespace-nowrap shrink-0"
             >
-              <span>Close</span>
+              <span>بستن</span>
               <X className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -297,7 +297,7 @@ export const MediaGroupGrid: React.FC<MediaGroupGridProps> = ({
                   onClick={() =>
                     setLightboxIndex((lightboxIndex - 1 + items.length) % items.length)
                   }
-                  aria-label="Previous media"
+                  aria-label="تصویر قبلی"
                   className="absolute left-2 sm:left-4 z-10 w-10 h-10 rounded-full bg-black/60 hover:bg-black/85 border border-white/15 text-white flex items-center justify-center transition-transform active:scale-95"
                 >
                   <ChevronLeft className="w-5 h-5" />
@@ -316,7 +316,7 @@ export const MediaGroupGrid: React.FC<MediaGroupGridProps> = ({
                 <button
                   type="button"
                   onClick={() => setLightboxIndex((lightboxIndex + 1) % items.length)}
-                  aria-label="Next media"
+                  aria-label="تصویر بعدی"
                   className="absolute right-2 sm:right-4 z-10 w-10 h-10 rounded-full bg-black/60 hover:bg-black/85 border border-white/15 text-white flex items-center justify-center transition-transform active:scale-95"
                 >
                   <ChevronRight className="w-5 h-5" />

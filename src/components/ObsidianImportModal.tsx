@@ -41,51 +41,51 @@ interface StagedFolderFile {
 }
 
 const SAMPLE_OBSIDIAN_MARKDOWN = `---
-title: "Monastic Scriptoria & The Geometry of Natural Light"
-subtitle: "Photometric studies of lime-washed reading vaults and deep travertine embrasures"
-type: "Monograph"
-subSubtitle: "Field Survey No. 16 · Scriptorium Conservation"
-abstract: "Imported from an Obsidian Vault folder containing 6 consecutive architectural & archival plates, YAML frontmatter, callouts, KaTeX acoustics, and internal WikiLinks."
-resources: "ISO 11799 Archival Document Storage · [[The Architecture of Silence: Light & Limestone]] · [[Botanical Taxonomies & Paper Permanence]] · Zumthor, Atmosphere (2006)"
+title: "کاروانسراهای کویر و هندسه هدایت نور طبیعی"
+subtitle: "مطالعات نورسنجی طاق‌ها و ایوان‌های سنگی و مقرنس‌کاری‌های کویری"
+type: "رساله پژوهشی"
+subSubtitle: "بررسی میدانی شماره ۱۶ · حفاظت و مرمت بناهای تاریخی"
+abstract: "وارد شده از پوشه مخزن ابسیدین شامل ۶ لوح تصویری متوالی معماری و اسناد آرشیوی، فراداده‌های YAML، کادرهای یادداشت، آکوستیک KaTeX و پیوندهای ویکی‌لینک."
+resources: "استاندارد آرشیوی ISO 11799 · [[معماری سکوت: هندسه نور، سایه و مقرنس در کویر مرکزی]] · [[کیمیای سفال و سرامیک زرین‌فام نیشابور و کاشان]]"
 readingTime: 8
 issueDate: "2026-11-10"
 issueNumber: 16
-tags: ["Monograph", "Obsidian Vault", "Spatial Theory"]
+tags: ["رساله پژوهشی", "مخزن اسناد ابسیدین", "معماری و هندسه"]
 ---
 
-# Monastic Scriptoria & The Geometry of Natural Light
+# کاروانسراهای کویر و هندسه هدایت نور طبیعی
 
-When examining medieval and modernist reading rooms side by side, we observe a shared reverence for **high-angle diffused daylight**. Rather than piercing the eye with direct glare, deep stone embrasures scatter photons across lime-washed vaults. See [[The Architecture of Silence: Light & Limestone]] and [[Botanical Taxonomies & Paper Permanence]] for comparative measurements.
+در بازخوانی و مقایسه فضاهای مطالعه و کتابت کهن، **نور غیرمستقیم و هدایت‌شده** نقشی محوری دارد. روزن‌های عمیق سنگی و پنجره‌های مشبک چوبی، پرتوهای تیز خورشید کویر را پیش از برخورد با سطح کاغذ مهار کرده و بر طاق‌های گچی می‌گسترانند. برای مقایسه داده‌ها به [[معماری سکوت: هندسه نور، سایه و مقرنس در کویر مرکزی]] و [[کیمیای سفال و سرامیک زرین‌فام نیشابور و کاشان]] رجوع کنید.
 
-> [!NOTE] Automatic Media Grouping from Obsidian Vault
-> The 6 consecutive Obsidian attachment embeds below were automatically detected during folder ingestion, deduplicated via SHA-256 in MinIO storage, and grouped into a 4-cell Media Grid with a **+2** overflow badge and Lightbox rail.
+> [!NOTE] ترکیب خودکار نگارخانه از پوشه ابسیدین
+> ۶ فایل پیوست متوالی ابسیدین در هنگام بارگذاری پوشه شناسایی شده، با هش SHA-256 در مخزن MinIO ادغام و در یک شبکه ۴تایی همراه با نشانگر سرریز **+۲** و لایت‌باکس تنظیم شده‌اند.
 
-![[attachments/01-courtyard-colonnade.jpg|Plate I — Travertine courtyard colonnade at solar noon]]
-![[attachments/02-stoneware-vessels.jpg|Plate II — Hand-thrown stoneware vessels on raw oak]]
-![[attachments/03-botanical-herbarium.jpg|Plate III — Pressed olive & fern herbarium folio]]
-![[attachments/04-monograph-spread.jpg|Plate IV — Cloth-bound architectural monographs on stone]]
-![[attachments/05-cedar-reading-alcove.jpg|Plate V — Diffused shoji screen light in a Kyoto alcove]]
-![[attachments/06-limestone-shadow-study.jpg|Plate VI — Oblique shadow study across honed limestone]]
+![[attachments/01-courtyard-colonnade.jpg|لوح ۱ — رواق و ستون‌های سنگی در نیمروز کویر]]
+![[attachments/02-stoneware-vessels.jpg|لوح ۲ — سفالینه‌های زرین‌فام دست‌ساز بر روی چوب کهنسال]]
+![[attachments/03-botanical-herbarium.jpg|لوح ۳ — نسخه خطی و برگ‌های گیاهی بر کاغذ کتان سمرقندی]]
+![[attachments/04-monograph-spread.jpg|لوح ۴ — رساله‌های صحافی‌شده با جلد چرمی سوخت بر سنگ]]
+![[attachments/05-cedar-reading-alcove.jpg|لوح ۵ — نور ملایم پنجره‌های مشبک ارسی در گوشه مطالعه]]
+![[attachments/06-limestone-shadow-study.jpg|لوح ۶ — تحلیل سایه‌روشن در ایوان مقرنس‌کاری‌شده]]
 
-## Illuminance & Daylight Factor Calibration
+## تنظیم روشنایی و ضریب نور روز (Daylight Factor)
 
-In archival reading rooms [archive_standard:: ISO-11799], conservationists balance human visual comfort against ultraviolet paper degradation using the Daylight Factor equation:
+در مخازن نسخ خطی و تالارهای مطالعه، کارشناسان حفاظت میان آسایش بصری پژوهشگر و جلوگیری از آسیب پرتو فرابنفش توازن برقرار می‌کنند:
 
 $$
 DF = \\frac{E_{\\text{indoor}}}{E_{\\text{outdoor}}} \\cdot 100\\% \\approx 2.4\\%
 $$
 
-| Reading Room Site | Window Aperture Material | Mean Daylight Factor | Recommended Lux |
+| مکان تالار مطالعه | مصالح و پوشش روزنه | میانگین ضریب نور روز | شدت روشنایی پیشنهادی |
 | --- | --- | --- | --- |
-| Noto Limestone Cloister | Deep Honed Travertine Baffle | 2.8% | 180 lux |
-| Kyoto Cedar Scriptorium | Mulberry Washi Shoji Screen | 1.9% | 140 lux |
-| Basel Archival Cabinet | North-Facing Sawtooth Roof | 3.2% | 210 lux |
+| شبستان مسجد جامع نایین | تیغه‌های سنگی و آجر ختایی | ۲.۸٪ | ۱۸۰ لوکس |
+| کتابخانه کوشک صفوی | پنجره مشبک اُرسی با چوب گردو | ۱.۹٪ | ۱۴۰ لوکس |
+| مخزن اسناد تاریخی ری | نورگیر سقفی هورنو با شیشه مات | ۳.۲٪ | ۲۱۰ لوکس |
 
 \`\`\`mermaid
 graph LR
-  A[Obsidian Folder .md + Subfolders] -->|SHA-256 Digest| B(MinIO Smart Deduplication)
-  B --> C[Auto 4-Cell Media Grid +2]
-  C --> D[Published Folio Monograph]
+  A[پوشه ابسیدین .md + ضمائم] -->|هش SHA-256| B(حذف داده‌های تکراری MinIO)
+  B --> C[نگارخانه مشبک ۴تایی +۲]
+  C --> D[رساله منتشرشده در فولیو]
 \`\`\`
 `;
 
@@ -425,11 +425,11 @@ export const ObsidianImportModal: React.FC<ObsidianImportModalProps> = ({
         {/* Modal Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6] dark:bg-[#141210]">
           <div>
-            <h2 className="text-lg font-serif-display font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
-              Import Obsidian Vault Folder
+            <h2 className="text-lg font-serif-display font-bold text-[#0C0A09] dark:text-[#FAF8F5]">
+              درون‌ریزی پوشه مخزن اسناد ابسیدین (Obsidian Vault)
             </h2>
             <p className="text-xs text-[#78716C] dark:text-[#A8A29E]">
-              Ingests <code className="font-mono-tabular">.md</code> post + nested images, videos &amp; audio into MinIO with SHA-256 deduplication and auto 4-cell Media Grouping
+              خواندن یادداشت <code className="font-mono-tabular">.md</code> و پیوست‌های رسانه‌ای به مخزن MinIO همراه با اعتبارسنجی SHA-256 و تشکیل خودکار نگارخانه ۴بخشی
             </p>
           </div>
           <button
@@ -460,28 +460,28 @@ export const ObsidianImportModal: React.FC<ObsidianImportModalProps> = ({
             <button
               type="button"
               onClick={() => folderInputRef.current?.click()}
-              className="flex flex-col items-start p-4 rounded-lg border border-dashed border-[#9A3412]/50 bg-[#F4EFE6]/60 dark:bg-[#262320]/50 hover:bg-[#F4EFE6] dark:hover:bg-[#262320] transition-colors text-left"
+              className="flex flex-col items-start p-4 rounded-lg border border-dashed border-[#9A3412]/50 bg-[#F4EFE6]/60 dark:bg-[#262320]/50 hover:bg-[#F4EFE6] dark:hover:bg-[#262320] transition-colors text-right"
             >
               <div className="flex items-center gap-2 text-xs font-semibold text-[#9A3412] dark:text-[#FB923C] mb-1">
                 <FolderUp className="w-4 h-4" />
-                <span>Select Local Obsidian Folder</span>
+                <span>انتخاب پوشه محلی ابسیدین از رایانه</span>
               </div>
               <p className="text-xs text-[#78716C] dark:text-[#A8A29E] leading-relaxed">
-                Choose a directory from your computer containing a Markdown note and any attachment subfolders (images, videos, audio).
+                انتخاب پوشه‌ای شامل فایل مارک‌داون و پوشه ضمائم (تصاویر، ویدیوها یا صوت‌ها).
               </p>
             </button>
 
             <button
               type="button"
               onClick={handleLoadSampleVault}
-              className="flex flex-col items-start p-4 rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6]/60 dark:bg-[#262320]/50 hover:border-[#9A3412] transition-colors text-left"
+              className="flex flex-col items-start p-4 rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6]/60 dark:bg-[#262320]/50 hover:border-[#9A3412] transition-colors text-right"
             >
               <div className="flex items-center gap-2 text-xs font-semibold text-[#1C1917] dark:text-[#F5F2EB] mb-1">
                 <Sparkles className="w-4 h-4 text-[#9A3412]" />
-                <span>Load Sample Obsidian Folder (6 Plates)</span>
+                <span>بارگذاری نمونه پوشه ابسیدین (۶ لوح تصویری)</span>
               </div>
               <p className="text-xs text-[#78716C] dark:text-[#A8A29E] leading-relaxed">
-                Preloads <code className="font-mono-tabular">05-Monastic-Scriptoria/</code> with 6 consecutive media items to test +2 grid collapse &amp; deduplication.
+                بارگذاری پوشه نمونه شامل ۶ تصویر متوالی جهت آزمودن شبکه ۴تایی، برچسب +۲ و حذف داده‌های تکراری.
               </p>
             </button>
           </div>
@@ -492,14 +492,14 @@ export const ObsidianImportModal: React.FC<ObsidianImportModalProps> = ({
               <div className="flex items-center justify-between border-b border-[#E7E2D8] dark:border-[#2E2A27] pb-2.5">
                 <div className="flex items-center gap-2 text-xs font-semibold">
                   <HardDrive className="w-3.5 h-3.5 text-[#9A3412]" />
-                  <span>Vault Folder: {folderName}</span>
+                  <span>پوشه مخزن: {folderName}</span>
                 </div>
                 <div className="text-xs text-[#78716C] font-mono-tabular">
-                  {mdCount} Markdown · {attachmentCount} Media Attachments
+                  {mdCount} یادداشت مارک‌داون · {attachmentCount} پیوست رسانه‌ای
                 </div>
               </div>
 
-              <div className="max-h-40 overflow-y-auto space-y-1.5 pr-1">
+              <div className="max-h-40 overflow-y-auto space-y-1.5 pl-1">
                 {stagedFiles.map((file, idx) => (
                   <div
                     key={idx}
@@ -515,7 +515,7 @@ export const ObsidianImportModal: React.FC<ObsidianImportModalProps> = ({
                       )}
                       <span className="font-mono-tabular truncate">{file.relativePath}</span>
                     </div>
-                    <span className="text-[11px] font-mono-tabular text-[#78716C] shrink-0 ml-2">
+                    <span className="text-[11px] font-mono-tabular text-[#78716C] shrink-0 mr-2">
                       {formatBytes(file.size)}
                     </span>
                   </div>
@@ -523,9 +523,9 @@ export const ObsidianImportModal: React.FC<ObsidianImportModalProps> = ({
               </div>
 
               <div className="text-[11px] text-[#78716C] dark:text-[#A8A29E] flex flex-wrap items-center gap-x-3 gap-y-1 pt-1">
-                <span>• Consecutive media auto-grouped into 4-cell grid</span>
-                <span>• Binary streaming for images &amp; video files</span>
-                <span>• SHA-256 MinIO deduplication enabled</span>
+                <span>• گروه‌بندی خودکار فایل‌های چندرسانه‌ای متوالی در شبکه ۴تایی</span>
+                <span>• ارسال جریانی باینری برای تصاویر و ویدیوها</span>
+                <span>• حذف داده‌های تکراری با الگوریتم SHA-256 در مخزن MinIO</span>
               </div>
             </div>
           )}
@@ -555,7 +555,7 @@ export const ObsidianImportModal: React.FC<ObsidianImportModalProps> = ({
             onClick={onClose}
             className="px-4 py-2 rounded-md text-xs font-medium text-[#78716C] hover:text-[#1C1917] dark:hover:text-white transition-colors"
           >
-            Cancel
+            انصراف
           </button>
           <button
             type="button"
@@ -566,12 +566,12 @@ export const ObsidianImportModal: React.FC<ObsidianImportModalProps> = ({
             {isImporting ? (
               <>
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                <span>Ingesting &amp; Deduplicating…</span>
+                <span>در حال ذخیره‌سازی و ادغام داده‌ها…</span>
               </>
             ) : (
               <>
                 <FolderUp className="w-3.5 h-3.5" />
-                <span>Import Vault Folder &amp; Open in Editor</span>
+                <span>درون‌ریزی پوشه و گشایش در ویرایشگر</span>
               </>
             )}
           </button>

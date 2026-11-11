@@ -664,12 +664,12 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphProps> = ({
               <span>
                 {title ||
                   (centerPostId
-                    ? 'Local Knowledge Graph (WikiLinks & Shared Tags)'
-                    : 'Global Vault Knowledge Graph')}
+                    ? 'گراف دانش محلی (پیوندها و برچسب‌های مشترک)'
+                    : 'گراف دانش جامع مخزن اسناد')}
               </span>
               <span className="font-mono-tabular text-[11px] font-normal text-[#78716C] dark:text-[#A8A29E]">
-                ({stats.postCount} posts · {stats.wikiEdgeCount} [[links]] ·{' '}
-                {stats.tagEdgeCount} tag links)
+                ({stats.postCount} رساله · {stats.wikiEdgeCount} پیوند [[ویکی]] ·{' '}
+                {stats.tagEdgeCount} پیوند برچسب)
               </span>
             </h3>
             {subtitle && (
@@ -684,9 +684,9 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphProps> = ({
             <div className="flex items-center gap-0.5 p-0.5 rounded bg-[#EBE6DF] dark:bg-[#262320] border border-[#E7E2D8] dark:border-[#2E2A27]">
               {(
                 [
-                  { id: 'all', label: 'All' },
-                  { id: 'wikilinks', label: '[[WikiLinks]]' },
-                  { id: 'tags', label: '#Tags' },
+                  { id: 'all', label: 'همه' },
+                  { id: 'wikilinks', label: '[[پیوندها]]' },
+                  { id: 'tags', label: '#برچسب‌ها' },
                 ] as const
               ).map((tab) => (
                 <button
@@ -709,10 +709,10 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphProps> = ({
               <button
                 type="button"
                 onClick={() => setHopDepth((d) => (d === 1 ? 2 : 1))}
-                title="Toggle between 1-hop direct connections and 2-hop extended network"
+                title="تغییر میان همسایگان مستقیم و شبکه پیوندهای گسترده"
                 className="px-2 py-1 rounded border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#141210] text-[11px] font-mono-tabular text-[#57534E] dark:text-[#A8A29E] hover:border-[#9A3412]"
               >
-                {hopDepth === 1 ? '1-Hop Local' : '2-Hop Extended'}
+                {hopDepth === 1 ? 'همسایگان مستقیم (۱ گام)' : 'شبکه گسترده (۲ گام)'}
               </button>
             )}
 
@@ -720,7 +720,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphProps> = ({
             <button
               type="button"
               onClick={() => setShowTagNodes((v) => !v)}
-              title="Toggle #Tag hub nodes on the graph canvas"
+              title="نمایش یا پنهان‌سازی گره‌های برچسب بر روی گراف"
               className={`px-2 py-1 rounded border text-[11px] inline-flex items-center gap-1 transition-colors ${
                 showTagNodes
                   ? 'border-[#14532D]/40 bg-[#14532D]/10 text-[#14532D] dark:text-[#4ADE80]'
@@ -728,7 +728,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphProps> = ({
               }`}
             >
               <Hash className="w-3 h-3" />
-              <span>Tag Nodes</span>
+              <span>گره‌های برچسب</span>
             </button>
 
             {/* Layout Selector */}
@@ -737,12 +737,12 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphProps> = ({
               onChange={(e) =>
                 setLayoutName(e.target.value as 'cose' | 'concentric' | 'circle')
               }
-              aria-label="Graph Layout"
+              aria-label="چیدمان گراف"
               className="px-2 py-1 rounded border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#141210] text-[11px] text-[#57534E] dark:text-[#A8A29E]"
             >
-              <option value="cose">Force (COSE)</option>
-              <option value="concentric">Concentric</option>
-              <option value="circle">Radial Circle</option>
+              <option value="cose">نیرومحور (COSE)</option>
+              <option value="concentric">هم‌مرکز</option>
+              <option value="circle">حلقوی شعاعی</option>
             </select>
 
             {/* Zoom & Fit Controls */}
@@ -750,7 +750,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphProps> = ({
               <button
                 type="button"
                 onClick={() => handleZoom(1.25)}
-                title="Zoom In"
+                title="بزرگ‌نمایی"
                 className="p-1 rounded hover:bg-[#EBE6DF] dark:hover:bg-[#262320] text-[#57534E] dark:text-[#A8A29E]"
               >
                 <ZoomIn className="w-3.5 h-3.5" />
@@ -758,7 +758,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphProps> = ({
               <button
                 type="button"
                 onClick={() => handleZoom(0.8)}
-                title="Zoom Out"
+                title="کوچک‌نمایی"
                 className="p-1 rounded hover:bg-[#EBE6DF] dark:hover:bg-[#262320] text-[#57534E] dark:text-[#A8A29E]"
               >
                 <ZoomOut className="w-3.5 h-3.5" />
@@ -766,7 +766,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphProps> = ({
               <button
                 type="button"
                 onClick={handleFit}
-                title="Fit Graph to Viewport"
+                title="تراز در پنجره"
                 className="p-1 rounded hover:bg-[#EBE6DF] dark:hover:bg-[#262320] text-[#57534E] dark:text-[#A8A29E]"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
@@ -780,7 +780,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphProps> = ({
                     handleFit();
                   }, 60);
                 }}
-                title={isExpanded ? 'Exit Fullscreen' : 'Expand Graph Fullscreen'}
+                title={isExpanded ? 'خروج از تمام‌صفحه' : 'نمایش تمام‌صفحه'}
                 className="p-1 rounded hover:bg-[#EBE6DF] dark:hover:bg-[#262320] text-[#57534E] dark:text-[#A8A29E]"
               >
                 {isExpanded ? (
@@ -806,26 +806,26 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphProps> = ({
           {centerPostId && (
             <span className="inline-flex items-center gap-1.5">
               <span className="w-3 h-3 rounded-full bg-[#9A3412] ring-2 ring-[#FB923C]" />
-              <span>Current Post</span>
+              <span>رساله کنونی</span>
             </span>
           )}
           <span className="inline-flex items-center gap-1.5">
             <span className="w-2.5 h-2.5 rounded-full bg-[#9A3412]" />
-            <span>Post Node (Click to open)</span>
+            <span>گره اثر (کلیک برای باز کردن)</span>
           </span>
           {showTagNodes && (
             <span className="inline-flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rotate-45 bg-[#14532D]" />
-              <span>#Tag Hub</span>
+              <span>گره مرکزی #برچسب</span>
             </span>
           )}
           <span className="inline-flex items-center gap-1.5">
             <span className="w-4 h-0.5 bg-[#9A3412]" />
-            <span>[[WikiLink]]</span>
+            <span>[[پیوند ویکی‌لینک]]</span>
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="w-4 h-0.5 border-b border-dashed border-[#78716C]" />
-            <span>Shared Tag</span>
+            <span>برچسب مشترک</span>
           </span>
         </div>
 
@@ -834,17 +834,17 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphProps> = ({
           <div className="absolute right-3 top-3 z-20 w-72 sm:w-80 p-3.5 rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5]/95 dark:bg-[#1C1917]/95 backdrop-blur-md shadow-xl pointer-events-none space-y-1.5">
             <div className="flex items-center justify-between text-[11px] text-[#78716C]">
               <span className="px-2 py-0.5 rounded bg-[#9A3412]/15 text-[#9A3412] dark:text-[#FB923C] font-semibold">
-                {String(hoveredPost.fields?.type || hoveredPost.tags[0] || 'Monograph')}
+                {String(hoveredPost.fields?.type || hoveredPost.tags[0] || 'رساله پژوهشی')}
               </span>
               <span className="font-mono-tabular">
                 {formatDateShort(hoveredPost.publishedAt || hoveredPost.updatedAt)}
               </span>
             </div>
-            <div className="text-sm font-serif-display font-semibold text-[#1C1917] dark:text-[#F5F2EB] leading-snug">
+            <div className="text-sm font-serif-display font-bold text-[#0C0A09] dark:text-[#FAF8F5] leading-snug">
               {hoveredPost.title}
             </div>
             {hoveredPost.fields?.subtitle && (
-              <div className="text-xs font-serif-prose italic text-[#57534E] dark:text-[#A8A29E] line-clamp-1">
+              <div className="text-xs font-serif-display font-medium text-[#44403C] dark:text-[#D6D3D1] line-clamp-1">
                 {String(hoveredPost.fields.subtitle)}
               </div>
             )}
@@ -865,7 +865,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphProps> = ({
             )}
             {hoveredPost.id !== centerPostId && (
               <div className="pt-1 text-[11px] font-medium text-[#9A3412] dark:text-[#FB923C] flex items-center gap-1">
-                <span>Click node to open monograph</span>
+                <span>برای باز کردن رساله کلیک کنید</span>
                 <ArrowUpRight className="w-3 h-3" />
               </div>
             )}
@@ -879,7 +879,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphProps> = ({
               <span>{hoveredTag.name}</span>
             </div>
             <div className="text-[11px] text-[#78716C] font-mono-tabular mt-0.5">
-              Connects {hoveredTag.count} {hoveredTag.count === 1 ? 'post' : 'posts'} in this view
+              پیونددهنده {hoveredTag.count} اثر در این نما
             </div>
           </div>
         )}
@@ -889,7 +889,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphProps> = ({
       {neighborSummaries.length > 0 && (
         <div className="px-4 py-3 border-t border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6]/60 dark:bg-[#1C1917]/60">
           <div className="text-[11px] font-mono-tabular uppercase tracking-wider text-[#78716C] mb-2">
-            Connected Posts via [[WikiLinks]] &amp; Shared #Tags ({neighborSummaries.length})
+            آثار مرتبط از طریق [[پیوندهای ویکی]] و #برچسب‌های مشترک ({neighborSummaries.length})
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
             {neighborSummaries.map((item) => (
@@ -897,7 +897,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphProps> = ({
                 key={item.targetPost.id}
                 type="button"
                 onClick={() => onNavigatePost(item.targetPost.id)}
-                className="group text-left p-2.5 rounded-md border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#141210] hover:border-[#9A3412] transition-colors flex flex-col justify-between gap-1.5"
+                className="group text-right p-2.5 rounded-md border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#141210] hover:border-[#9A3412] transition-colors flex flex-col justify-between gap-1.5"
               >
                 <div>
                   <div className="flex items-center justify-between gap-2 text-[10px] font-mono-tabular text-[#78716C]">
@@ -905,12 +905,12 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphProps> = ({
                       {String(
                         item.targetPost.fields?.type ||
                           item.targetPost.tags[0] ||
-                          'Monograph'
+                          'رساله پژوهشی'
                       )}
                     </span>
                     <ArrowUpRight className="w-3 h-3 text-[#78716C] group-hover:text-[#9A3412] shrink-0" />
                   </div>
-                  <div className="text-xs font-serif-display font-semibold text-[#1C1917] dark:text-[#F5F2EB] group-hover:text-[#9A3412] dark:group-hover:text-[#FB923C] line-clamp-1 mt-0.5">
+                  <div className="text-xs font-serif-display font-bold text-[#0C0A09] dark:text-[#FAF8F5] group-hover:text-[#9A3412] dark:group-hover:text-[#FB923C] line-clamp-1 mt-0.5">
                     {item.targetPost.title}
                   </div>
                 </div>
@@ -921,10 +921,10 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphProps> = ({
                       <Link2 className="w-2.5 h-2.5" />
                       <span>
                         {item.direction === 'bidirectional'
-                          ? '[[Bidirectional]]'
+                          ? '[[پیوند دوطرفه]]'
                           : item.direction === 'outgoing'
-                          ? '[[Outgoing Link]]'
-                          : '[[Backlink]]'}
+                          ? '[[پیوند خروجی]]'
+                          : '[[بک‌لینک ارجاعی]]'}
                       </span>
                     </span>
                   )}

@@ -46,41 +46,167 @@
   --ring: #C2410C;
 }
 
+/* ============================================================================
+   FARHANG DISPLAY FONT (Headings & Titles)
+   ============================================================================ */
+@font-face {
+  font-family: 'Farhang';
+  src: url('/Farhang2-Medium.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Farhang';
+  src: url('/Farhang2-DemiBold.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Farhang';
+  src: url('/Farhang2-Bold.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Farhang';
+  src: url('/Farhang2-ExtraBold.woff2') format('woff2');
+  font-weight: 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Farhang';
+  src: url('/Farhang2-Black.woff2') format('woff2');
+  font-weight: 900;
+  font-style: normal;
+  font-display: swap;
+}
+
 @layer base {
   body {
-    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    font-family: 'Vazirmatn', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    font-size-adjust: from-font;
     background-color: var(--background);
     color: var(--foreground);
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    line-height: 1.7;
+    direction: rtl;
+    text-align: right;
   }
 
-  .font-serif-display {
-    font-family: 'Cormorant Garamond', Georgia, serif;
+  /* Headings & Article Titles use Farhang with Step-by-Step Bold Weights and High Contrast */
+  h1 {
+    font-family: 'Farhang', 'Vazirmatn', sans-serif;
+    font-weight: 900;
+    font-size-adjust: from-font;
+    color: #0C0A09;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
   }
 
-  .font-serif-prose {
-    font-family: 'Source Serif 4', Georgia, serif;
+  h2 {
+    font-family: 'Farhang', 'Vazirmatn', sans-serif;
+    font-weight: 800;
+    font-size-adjust: from-font;
+    color: #0C0A09;
+    letter-spacing: -0.015em;
+    line-height: 1.3;
+  }
+
+  h3 {
+    font-family: 'Farhang', 'Vazirmatn', sans-serif;
+    font-weight: 700;
+    font-size-adjust: from-font;
+    color: #1C1917;
+    line-height: 1.35;
+  }
+
+  h4 {
+    font-family: 'Farhang', 'Vazirmatn', sans-serif;
+    font-weight: 700;
+    font-size-adjust: from-font;
+    color: #292524;
+    line-height: 1.4;
+  }
+
+  h5, h6 {
+    font-family: 'Farhang', 'Vazirmatn', sans-serif;
+    font-weight: 600;
+    font-size-adjust: from-font;
+    color: #44403C;
+    line-height: 1.45;
+  }
+
+  .dark h1 { color: #FAF8F5; }
+  .dark h2 { color: #FAF8F5; }
+  .dark h3 { color: #F5F2EB; }
+  .dark h4 { color: #E7E5E4; }
+  .dark h5, .dark h6 { color: #D6D3D1; }
+
+  .font-serif-display,
+  .font-title,
+  .font-farhang {
+    font-family: 'Farhang', 'Vazirmatn', sans-serif;
+    font-size-adjust: from-font;
+  }
+
+  /* Subtitles and Sub-subtitles using Farhang for distinct editorial hierarchy */
+  .font-subtitle {
+    font-family: 'Farhang', 'Vazirmatn', sans-serif;
+    font-weight: 700;
+    color: #292524;
+  }
+  .dark .font-subtitle {
+    color: #E7E5E4;
+  }
+
+  .font-sub-subtitle {
+    font-family: 'Farhang', 'Vazirmatn', sans-serif;
+    font-weight: 600;
+    color: #57534E;
+  }
+  .dark .font-sub-subtitle {
+    color: #A8A29E;
+  }
+
+  /* Body & Long-form Content use Vazirmatn */
+  .font-serif-prose,
+  .font-content,
+  .font-vazirmatn {
+    font-family: 'Vazirmatn', 'Plus Jakarta Sans', -apple-system, sans-serif;
+    font-size-adjust: from-font;
+    line-height: 1.85;
+    text-wrap: pretty;
   }
 
   .font-sans-ui {
-    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    font-family: 'Vazirmatn', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    font-size-adjust: from-font;
   }
 
   .font-mono-tabular {
-    font-family: 'JetBrains Mono', monospace;
+    font-family: 'JetBrains Mono', 'Vazirmatn', monospace;
     font-variant-numeric: tabular-nums;
   }
 }
 
 .editorial-dropcap::first-letter {
-  float: left;
-  font-family: 'Cormorant Garamond', Georgia, serif;
+  float: right;
+  font-family: 'Farhang', 'Vazirmatn', sans-serif;
   font-size: 3.75rem;
-  line-height: 0.82;
+  line-height: 0.85;
   padding-top: 4px;
-  padding-right: 12px;
+  padding-left: 14px;
+  padding-right: 2px;
   padding-bottom: 2px;
-  font-weight: 600;
+  font-weight: 800;
   color: inherit;
 }
 

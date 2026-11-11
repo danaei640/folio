@@ -7,7 +7,7 @@ import Database from 'better-sqlite3';
 import { z } from 'zod';
 import { createServer as createViteServer } from 'vite';
 
-const PORT = 3000;
+const PORT = parseInt(process.env.PORT || '3000', 10);
 const AUTH_SECRET = process.env.AUTH_SECRET || 'folio_airgapped_hmac_secret_key_2026';
 const DATA_DIR = path.resolve(process.cwd(), 'data');
 const MINIO_BUCKET_DIR = path.join(DATA_DIR, 'minio-bucket', 'folio-media-vault');
@@ -196,7 +196,7 @@ function seedDatabaseIfNeeded() {
 
   const now = new Date().toISOString();
 
-  // 1. Seed Users (First user with ADMIN role, plus two editors for concurrency demonstration)
+  // 1. Seed Users (First user with ADMIN role, plus two editors)
   const adminId = 'usr-admin-01';
   const editorElenaId = 'usr-editor-02';
   const editorDariusId = 'usr-editor-03';
@@ -205,13 +205,13 @@ function seedDatabaseIfNeeded() {
     INSERT INTO users (id, username, display_name, password_hash, role, is_active, created_at)
     VALUES (?, ?, ?, ?, ?, 1, ?)
   `);
-  insertUser.run(adminId, 'admin', 'Julian Vance (Admin)', hashPassword('admin123'), 'ADMIN', now);
-  insertUser.run(editorElenaId, 'elena', 'Elena Rostova (Senior Editor)', hashPassword('editor123'), 'EDITOR', now);
-  insertUser.run(editorDariusId, 'darius', 'Darius Kian (Archival Editor)', hashPassword('editor123'), 'EDITOR', now);
+  insertUser.run(adminId, 'admin', 'آرشام میرزایی (سردبیر ارشد)', hashPassword('admin123'), 'ADMIN', now);
+  insertUser.run(editorElenaId, 'elena', 'سهراب اخوان (پژوهشگر هنر و معماری)', hashPassword('editor123'), 'EDITOR', now);
+  insertUser.run(editorDariusId, 'darius', 'پروانه رضوانی (متخصص نسخ خطی)', hashPassword('editor123'), 'EDITOR', now);
 
-  logAudit(adminId, 'admin', 'SYSTEM_SEED', 'Seeded initial admin user and editorial team accounts');
+  logAudit(adminId, 'admin', 'SYSTEM_SEED', 'ایجاد حساب‌های اولیه سردبیری و اعضای هیئت تحریریه در پایگاه داده');
 
-  // 2. Seed Dynamic Field Definitions (including the canonical post metadata fields)
+  // 2. Seed Dynamic Field Definitions (Persian canonical metadata fields)
   const insertField = db.prepare(`
     INSERT INTO field_definitions (id, name, label, type, is_default, is_required, options, created_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -227,68 +227,68 @@ function seedDatabaseIfNeeded() {
   const fieldIssueDateId = 'fld-issue-date';
   const fieldEditionNumberId = 'fld-edition-number';
 
-  insertField.run(fieldSubtitleId, 'subtitle', 'Subtitle', 'STRING', 1, 1, null, now);
+  insertField.run(fieldSubtitleId, 'subtitle', 'زیرعنوان', 'STRING', 1, 1, null, now);
   insertField.run(
     fieldTypeId,
     'type',
-    'Type (Tag-Based)',
+    'قالب اثر',
     'KEYWORD',
     1,
     1,
-    JSON.stringify(['Monograph', 'Essay', 'Field Note', 'Case Study', 'Archival Study', 'Translation']),
+    JSON.stringify(['رساله پژوهشی', 'جستار تحلیلی', 'یادداشت میدانی', 'مطالعه آرشیوی', 'سندپژوهی', 'ترجمه و تصحیح']),
     now
   );
-  insertField.run(fieldSubSubtitleId, 'subSubtitle', 'Sub-Subtitle (Optional)', 'STRING', 1, 0, null, now);
-  insertField.run(fieldAbstractId, 'abstract', 'Abstract', 'STRING', 1, 1, null, now);
-  insertField.run(fieldResourcesId, 'resources', 'Resources (Optional)', 'STRING', 1, 0, null, now);
-  insertField.run(fieldDescId, 'description', 'Description', 'STRING', 1, 0, null, now);
-  insertField.run(fieldReadingTimeId, 'readingTime', 'Reading Time (min)', 'NUMBER', 0, 0, null, now);
-  insertField.run(fieldIssueDateId, 'issueDate', 'Issue Date', 'DATE', 0, 0, null, now);
-  insertField.run(fieldEditionNumberId, 'issueNumber', 'Issue Number', 'NUMBER', 0, 0, null, now);
+  insertField.run(fieldSubSubtitleId, 'subSubtitle', 'زیرعنوان فرعی (اختیاری)', 'STRING', 1, 0, null, now);
+  insertField.run(fieldAbstractId, 'abstract', 'چکیده پژوهش', 'STRING', 1, 1, null, now);
+  insertField.run(fieldResourcesId, 'resources', 'منابع و ارجاعات (اختیاری)', 'STRING', 1, 0, null, now);
+  insertField.run(fieldDescId, 'description', 'توضیحات تکمیلی', 'STRING', 1, 0, null, now);
+  insertField.run(fieldReadingTimeId, 'readingTime', 'زمان مطالعه (دقیقه)', 'NUMBER', 0, 0, null, now);
+  insertField.run(fieldIssueDateId, 'issueDate', 'تاریخ انتشار', 'DATE', 0, 0, null, now);
+  insertField.run(fieldEditionNumberId, 'issueNumber', 'شماره نشریه', 'NUMBER', 0, 0, null, now);
 
   // 3. Seed Tags
   const insertTag = db.prepare(`
     INSERT INTO tags (id, name, slug, color, created_at) VALUES (?, ?, ?, ?, ?)
   `);
-  insertTag.run('tag-1', 'Monograph', 'monograph', '#9A3412', now);
-  insertTag.run('tag-2', 'Tactile Craft', 'tactile-craft', '#78350F', now);
-  insertTag.run('tag-3', 'Obsidian Vault', 'obsidian-vault', '#14532D', now);
-  insertTag.run('tag-4', 'Spatial Theory', 'spatial-theory', '#1E3A8A', now);
-  insertTag.run('tag-5', 'Bilingual RTL', 'bilingual-rtl', '#57534E', now);
-  insertTag.run('tag-6', 'Field Note', 'field-note', '#9A3412', now);
-  insertTag.run('tag-7', 'Archival Study', 'archival-study', '#14532D', now);
+  insertTag.run('tag-1', 'رساله پژوهشی', 'رساله-پژوهشی', '#9A3412', now);
+  insertTag.run('tag-2', 'سفال و سرامیک', 'سفال-و-سرامیک', '#78350F', now);
+  insertTag.run('tag-3', 'مخزن اسناد ابسیدین', 'مخزن-اسناد-ابسیدین', '#14532D', now);
+  insertTag.run('tag-4', 'معماری و هندسه', 'معماری-و-هندسه', '#1E3A8A', now);
+  insertTag.run('tag-5', 'کتاب‌آرایی و تذهیب', 'کتاب‌آرایی-و-تذهیب', '#57534E', now);
+  insertTag.run('tag-6', 'یادداشت میدانی', 'یادداشت-میدانی', '#9A3412', now);
+  insertTag.run('tag-7', 'مطالعه آرشیوی', 'مطالعه-آرشیوی', '#14532D', now);
 
   // 4. Register Generated Editorial Assets in MinIO Storage Table with Real SHA-256 Deduplication
   const seedAssets = [
     {
       id: 'ast-arch-01',
       file: '/src/assets/images/editorial_archival_architecture_1794299346633.jpg',
-      name: 'limestone-courtyard-colonnade.jpg',
-      caption: 'Fig. 1 — Morning shadow geometry across the travertine colonnade in Noto, Sicily.',
+      name: 'رواق-و-ستون‌های-سنگی.jpg',
+      caption: 'تصویر ۱ — هندسه سایه و روشنایی بر فراز رواق‌ها و ستون‌های سنگی در سپیده‌دم کویر نیشابور.',
     },
     {
       id: 'ast-cer-02',
       file: '/src/assets/images/editorial_ceramic_studio_1794299348172.jpg',
-      name: 'stoneware-vessels-linen.jpg',
-      caption: 'Fig. 2 — Wood-fired stoneware vessels resting on raw oak beside unbleached Belgian linen.',
+      name: 'سفالینه‌های-لعاب‌دار-زرین‌فام.jpg',
+      caption: 'تصویر ۲ — ظروف سفالین لعاب‌دار زرین‌فام و خمره‌های دست‌ساز سنتی بر روی میز چوبی بلوط کهنسال.',
     },
     {
       id: 'ast-bot-03',
       file: '/src/assets/images/editorial_botanical_herbarium_1794299349663.jpg',
-      name: 'herbarium-folio-plate-iv.jpg',
-      caption: 'Fig. 3 — Pressed Olea europaea and fern specimens mounted on 300gsm cotton rag paper.',
+      name: 'نسخه-خطی-کاغذ-سمرقندی.jpg',
+      caption: 'تصویر ۳ — نمونه‌های گیاهی و برگ زیتون کهن بر روی بستر کاغذ کتان دست‌ساز ۳۰۰ گرمی سمرقندی.',
     },
     {
       id: 'ast-lib-04',
       file: '/src/assets/images/editorial_library_monograph_1794299350507.jpg',
-      name: 'archival-monograph-spread.jpg',
-      caption: 'Fig. 4 — Cloth-bound architectural monographs and paper grain swatches on travertine.',
+      name: 'رساله-صحافی-چرم-سوخت.jpg',
+      caption: 'تصویر ۴ — نسخه‌های خطی صحافی‌شده با جلد چرمی سوخت و بافتار کاغذ دست‌ساز آهارمهره بر سنگ تراورتن.',
     },
     {
       id: 'ast-int-05',
       file: '/src/assets/images/editorial_minimalist_interior_1794299351804.jpg',
-      name: 'kyoto-cedar-alcove.jpg',
-      caption: 'Fig. 5 — Diffused daylight through shoji paper screens in a quiet cedar reading room.',
+      name: 'پنجره-مشبک-ارسی.jpg',
+      caption: 'تصویر ۵ — تابش نور خورشید از پنجره‌های چوبی مشبک اُرسی در گوشه‌نشینی کتابخانه و تالار مطالعه.',
     },
   ];
 
@@ -320,35 +320,35 @@ function seedDatabaseIfNeeded() {
     );
   }
 
-  // 5. Seed Posts with Rich Plate Blocks, Media Groups, WikiLinks, Callouts, Math, Mermaid & RTL
+  // 5. Seed Posts with Rich Persian Art & History Blocks, Media Groups, WikiLinks, Callouts, Math & Mermaid
   const post1Blocks = [
     {
       id: 'blk-101',
       type: 'paragraph',
       content:
-        'During the mid-century transition toward monolithic minimalism, daylight ceased to be treated merely as passive illumination. Architects began carving limestone and travertine volumes so that shadow itself acted as a primary structural material—measuring the slow passage of solar time across courtyard floors.',
-      direction: 'LTR',
+        'در سنت معماری اصیل کویر مرکزی ایران، نور و سایه هرگز اموری تصادفی نبوده‌اند. معماران کهن با تراش حجم‌ها، چرخش ایوان‌ها و هندسه مقرنس، سایه را به ماده‌ای بنیادین بدل می‌ساختند—ماده‌ای که گذر تدریجی زمان خورشیدی را بر سطح آجرهای ختایی و سنگ‌های تیشه‌ای روایت می‌کند.',
+      direction: 'RTL',
       justify: true,
     },
     {
       id: 'blk-102',
       type: 'callout',
       calloutVariant: 'note',
-      calloutTitle: 'Archival Vault Provenance',
+      calloutTitle: 'اصالت مخزن اسناد',
       content:
-        'Imported from Obsidian Vault folder `01-Architecture-of-Silence/` with 5 consecutive field photographs automatically grouped into an interactive 4-cell Media Grid below. Follow internal references such as [[The Tactile Grammar of Unfired Clay]] and [[Botanical Taxonomies & Paper Permanence]] to preview linked monographs.',
-      direction: 'LTR',
+        'این جستار از پوشه مخزن ابسیدین `۰۱-معماری-سکوت/` استخراج شده و ۵ عکس میدانی پیوسته در شبکه نگارخانه زیر به نمایش درآمده‌اند. ارجاعات پیوندی مانند [[کیمیای سفال و سرامیک زرین‌فام نیشابور و کاشان]] و [[شاهنامه‌نگاری مکتب هرات و بایسنقری: رنگدانه‌ها و کتاب‌آرایی]] را دنبال کنید.',
+      direction: 'RTL',
     },
     {
       id: 'blk-103',
       type: 'h2',
-      content: '01. Photographic Field Plates (Automatic 5-Item Media Group)',
-      direction: 'LTR',
+      content: '۰۱. گزارش تصویری و لوح‌های پیوسته میدانی (نگارخانه پنج‌گانه)',
+      direction: 'RTL',
     },
     {
       id: 'blk-104',
       type: 'media-group',
-      content: '5 media attachments',
+      content: '۵ پیوست چندرسانه‌ای',
       mediaItems: seedAssets.map((a) => ({
         id: `mitem-${a.id}`,
         mediaAssetId: a.id,
@@ -362,46 +362,46 @@ function seedDatabaseIfNeeded() {
     {
       id: 'blk-105',
       type: 'h2',
-      content: '02. Acoustic Attenuation & Reverberation Geometry',
-      direction: 'LTR',
+      content: '۰۲. آکوستیک، بازتاب صدا و تخلخل مصالح بومی',
+      direction: 'RTL',
     },
     {
       id: 'blk-106',
       type: 'paragraph',
       content:
-        'When porous limestone is paired with lime plaster and raw timber joinery, interior spaces achieve a calm acoustic decay time. Using Sabine’s reverberation equation, we model the chamber absorption threshold before selecting surface finishes:',
-      direction: 'LTR',
+        'هنگامی که آجر قزاقی سنتی با ملات گچ نیم‌کوب و اندود کاه‌گل همراه می‌شود، زمان طنین آکوستیک در فضاهای گنبددار به آرامشی شگرف می‌رسد. با بهره‌گیری از رابطه سابین (Sabine)، آستانه جذب صوت در ایوان‌ها و حیاط‌های مرکزی قابل محاسبه است:',
+      direction: 'RTL',
       justify: true,
     },
     {
       id: 'blk-107',
       type: 'math',
-      content: 'RT_{60} = \\frac{0.161 \\cdot V}{\\sum_{i=1}^{n} S_i \\alpha_i} \\approx 0.48\\text{ seconds}',
+      content: 'RT_{60} = \\frac{0.161 \\cdot V}{\\sum_{i=1}^{n} S_i \\alpha_i} \\approx 0.48\\text{ ثانیه}',
     },
     {
       id: 'blk-108',
       type: 'table',
       content: '',
       tableRows: [
-        ['Material Surface', 'Origin Quarry / Studio', 'Absorption Coeff (500Hz)', 'Luminance Reflectance'],
-        ['Honed Travertine', 'Tivoli, Italy', '0.04', '62% (Warm Alabaster)'],
-        ['Unbleached Belgian Linen', 'Kortrijk Mill', '0.38', '54% (Oatmeal Weave)'],
-        ['Japanese Hinoki Cedar', 'Kiso Valley', '0.19', '46% (Muted Honey)'],
-        ['Hand-Troweled Lime Plaster', 'Local Kiln Slake', '0.11', '78% (Chalk White)'],
+        ['پوشش سطح و مصالح', 'خاستگاه / کارگاه بومی', 'ضریب جذب صوت (۵۰۰ هرتز)', 'میزان بازتاب نور (Luminance)'],
+        ['آجر ختایی سنتی دست‌ساز', 'کوره‌های دوشان‌تپه و یزد', '۰.۰۴', '۶۲٪ (اخرایی ملایم)'],
+        ['اندود کاه‌گل نرم صاف‌شده', 'کارگاه‌های نایین و میبد', '۰.۳۸', '۵۴٪ (کاهی طبیعی)'],
+        ['چوب چنار کهنسال اشباع', 'درودگری‌های سنتی اصفهان', '۰.۱۹', '۴۶٪ (عسلی گرم)'],
+        ['گچبری دندان‌موشی و مقرنس', 'هنرمندان نطنز و ری', '۰.۱۱', '۷۸٪ (سفید شیری)'],
       ],
     },
     {
       id: 'blk-109',
       type: 'blockquote',
       content:
-        '“Architecture begins where two materials touch without ornament, allowing light to reveal the honesty of their grain.”',
-      direction: 'LTR',
+        '«معماری در جایی آغاز می‌شود که دو عنصر ساختمانی بدون هیچ تظاهر اضافی به هم می‌پیوندند و نور خورشید صداقت بافتار آنها را آشکار می‌سازد.»',
+      direction: 'RTL',
     },
     {
       id: 'blk-110',
       type: 'mermaid',
       content:
-        'graph LR\n  A[Obsidian Vault Folder] -->|SHA-256 Hash| B(MinIO Object Deduplication)\n  B --> C{Consecutive Media?}\n  C -->|Yes: 2+ Files| D[4-Cell Media Grid + Lightbox]\n  C -->|Single File| E[Aligned Figure Block]',
+        'graph LR\n  A[پوشه مخزن ابسیدین] -->|هش SHA-256| B(حذف داده‌های تکراری MinIO)\n  B --> C{آیا رسانه‌ها متوالی‌اند؟}\n  C -->|بله: ۲ یا بیشتر| D[نگارخانه مشبک ۴بخشی + لایت‌باکس]\n  C -->|تک‌تصویر| E[بخش تصویر تراز شده]',
     },
   ];
 
@@ -410,8 +410,8 @@ function seedDatabaseIfNeeded() {
       id: 'blk-201',
       type: 'paragraph',
       content:
-        'Long before glaze chemistry introduces vitreous sheen, raw stoneware clay carries the mineral memory of riverbeds. In our conversation with ceramicists working across rural kilns, the workbench itself—scarred oak, damp linen cloths, and coarse grog—shapes the vessel as much as the potter’s hands.',
-      direction: 'LTR',
+        'پیش از آنکه کیمیای لعاب زرین‌فام در کوره احیا بازتاب رنگین‌کمانی به خود بگیرد، گِل ورزداده رسوب رودخانه‌ای حافظه کانی‌های کهن را در خود نگه می‌دارد. در کارگاه‌های سنتی کاشان و سفالینه‌های سده چهارم نیشابور، چرخ سفالگری و کتیبه‌نگاری‌های پیرامون لبه ظروف با نظم کوفی، هویتی قدسی و متین خلق می‌کردند.',
+      direction: 'RTL',
       justify: true,
     },
     {
@@ -429,25 +429,25 @@ function seedDatabaseIfNeeded() {
       id: 'blk-203',
       type: 'callout',
       calloutVariant: 'tip',
-      calloutTitle: 'Cross-Reference in the Archive',
+      calloutTitle: 'ارجاع درون‌متنی آرشیو',
       content:
-        'Compare these firing temperatures with the courtyard stone density measurements in [[The Architecture of Silence: Light & Limestone]] and paper sizing rituals in [[Botanical Taxonomies & Paper Permanence]].',
-      direction: 'LTR',
+        'دمای پخت کوره و ترکیب اکسید مس و نقره در این لعاب‌ها را با تخلخل سنگ در [[معماری سکوت: هندسه نور، سایه و مقرنس در کویر مرکزی]] و ساخت کاغذ در [[شاهنامه‌نگاری مکتب هرات و بایسنقری: رنگدانه‌ها و کتاب‌آرایی]] مقایسه کنید.',
+      direction: 'RTL',
     },
     {
       id: 'blk-204',
       type: 'h2',
-      content: 'Kiln Atmosphere & Reduction Cooling Notes',
-      direction: 'LTR',
+      content: 'اتمسفر کوره و یادداشت‌های فرایند کاهش اکسیژن (Reduction Firing)',
+      direction: 'RTL',
     },
     {
       id: 'blk-205',
       type: 'ul',
       content: '',
       listItems: [
-        { text: 'Sieving local iron-bearing wild clay through 60-mesh phosphor bronze screens', checked: true },
-        { text: 'Slow bisque firing to 960°C over 14 hours with natural draft', checked: true },
-        { text: 'Wood-ash glaze application and cone 10 reduction soak', checked: false },
+        { text: 'الک کردن گِل رس سرخ رودخانه‌ای از توری ۶۰ مِش فسفر برنز', checked: true },
+        { text: 'پخت بیسکویت اولیه در دمای ۹۶۰ درجه سانتیگراد طی ۱۴ ساعت با کشش طبیعی هوا', checked: true },
+        { text: 'پوشش لعاب قلع و اکسید نقره و اعمال شوک دودزا در کوره احیا', checked: false },
       ],
     },
   ];
@@ -457,14 +457,14 @@ function seedDatabaseIfNeeded() {
       id: 'blk-301',
       type: 'paragraph',
       content:
-        'For four centuries, botanical herbaria have relied on unbuffered 100% cotton rag sheets and reversible linen strips to preserve fragile flora across generations. Unlike acidic wood-pulp papers that embrittle within decades, archival rag sheets maintain tensile suppleness.',
-      direction: 'LTR',
+        'برای سده‌های متمادی، کارگاه‌های کتاب‌آرایی هرات و تبریز با تکیه بر کاغذهای دست‌ساز سمرقندی و رنگدانه‌های طبیعی کانی‌ها نظیر لاجورد بدخشان، شنگرف و زر ناب، آثاری بی‌بدیل خلق نمودند. شیوه‌های آهارمهره کردن با نشاسته و سفیده تخم‌مرغ سبب می‌شد تا قلم موی موی گربه مویان بدون کوچک‌ترین لرزش بر صفحه جاری شود.',
+      direction: 'RTL',
       justify: true,
     },
     {
       id: 'blk-302',
       type: 'media-group',
-      content: '3 media attachments',
+      content: '۳ پیوست تصویری',
       mediaItems: [seedAssets[2], seedAssets[3], seedAssets[4]].map((a) => ({
         id: `mitem-p3-${a.id}`,
         mediaAssetId: a.id,
@@ -478,14 +478,14 @@ function seedDatabaseIfNeeded() {
     {
       id: 'blk-303',
       type: 'h2',
-      content: 'Bilingual Archival Colophon (RTL & LTR Typography)',
-      direction: 'LTR',
+      content: 'شناسنامه نسخه‌شناسی و نگهداری اسناد آرشیوی',
+      direction: 'RTL',
     },
     {
       id: 'blk-304',
       type: 'paragraph',
       content:
-        'در معماری سنتی و نسخه‌پردازی ایرانی، کاغذهای دست‌ساز سمرقندی و آهارمهره با بافت گرم و الیاف طبیعی کتان، نه تنها بستر نوشتار بلکه بخشی از زیبایی‌شناسی سکوت و ماندگاری اثر محسوب می‌شدند. تناسب حاشیه‌ها و تعادل میان فضای خالی و مرکب، آرامش بصری کم‌نظیری ایجاد می‌کند.',
+        'در مکتب هرات به هدایت کمال‌الدین بهزاد، ترکیب‌بندی فضایی از سطوح هندسی دقیق پیروی می‌کند که چشم بیننده را در مداری حلزونی میان پیکره‌ها و کتیبه‌های نستعلیق به حرکت درمی‌آورد. تناسب حاشیه‌ها و تعادل میان فضای منفی و زرنگاری، آرامش بصری کم‌نظیری ایجاد می‌کند.',
       direction: 'RTL',
       justify: true,
     },
@@ -493,8 +493,8 @@ function seedDatabaseIfNeeded() {
       id: 'blk-305',
       type: 'paragraph',
       content:
-        'Readers can toggle between Right-to-Left (RTL) and Left-to-Right (LTR) layout flow or enable full typographic paragraph justification directly from the editorial reader bar above.',
-      direction: 'LTR',
+        'خوانندگان می‌توانند جهت نوشتار را از نوار بالایی متن بین راست‌به‌چپ و چپ‌به‌راست تغییر داده یا تراز متن پاراگراف‌ها را تنظیم کنند.',
+      direction: 'RTL',
     },
   ];
 
@@ -503,8 +503,8 @@ function seedDatabaseIfNeeded() {
       id: 'blk-401',
       type: 'paragraph',
       content:
-        'This working draft explores how quiet reading spaces—from Kyoto cedar tea alcoves to monastic stone scriptoria—calibrate window apertures to eliminate glare on paper pages. See [[The Architecture of Silence: Light & Limestone]] for acoustic measurements.',
-      direction: 'LTR',
+        'این پیش‌نویس به واکاوی نحوه تولید الگوهای شبه‌بلوری (Quasicrystal) در گره‌چینی‌های سده پانزدهم مقبره درب امام اصفهان می‌پردازد؛ الگوهایی که پانصد سال پیش از کشف ریاضی پنروز (Penrose tiling) در غرب، توسط معماران و هندسه‌دانان ایرانی ترسیم شده بودند. برای مقایسه صوتی و نوری ر.ک به [[معماری سکوت: هندسه نور، سایه و مقرنس در کویر مرکزی]].',
+      direction: 'RTL',
       justify: false,
     },
     {
@@ -529,15 +529,15 @@ function seedDatabaseIfNeeded() {
 
   insertPost.run(
     'post-architecture-silence',
-    'the-architecture-of-silence-light-and-limestone',
-    'The Architecture of Silence: Light & Limestone',
+    'معماری-سکوت-هندسه-نور-سایه-مقرنس',
+    'معماری سکوت: هندسه نور، سایه و مقرنس در کویر مرکزی',
     seedAssets[0].file,
     'RELEASED',
-    'LTR',
+    'RTL',
     1,
     JSON.stringify(post1Blocks),
-    '# The Architecture of Silence: Light & Limestone\n\nImported from Obsidian vault `01-Architecture-of-Silence`.',
-    '01-Architecture-of-Silence',
+    '# معماری سکوت: هندسه نور، سایه و مقرنس در کویر مرکزی\n\nوارد شده از پوشه ابسیدین `۰۱-معماری-سکوت`.',
+    '۰۱-معماری-سکوت',
     adminId,
     '2026-10-18T10:00:00.000Z',
     '2026-11-08T14:30:00.000Z',
@@ -546,15 +546,15 @@ function seedDatabaseIfNeeded() {
 
   insertPost.run(
     'post-tactile-clay',
-    'the-tactile-grammar-of-unfired-clay',
-    'The Tactile Grammar of Unfired Clay',
+    'کیمیای-سفال-و-سرامیک-زرین‌فام-نیشابور-کاشان',
+    'کیمیای سفال و سرامیک زرین‌فام نیشابور و کاشان',
     seedAssets[1].file,
     'RELEASED',
-    'LTR',
+    'RTL',
     1,
     JSON.stringify(post2Blocks),
-    '# The Tactile Grammar of Unfired Clay\n\nImported from Obsidian vault `02-Ceramic-Craft`.',
-    '02-Ceramic-Craft',
+    '# کیمیای سفال و سرامیک زرین‌فام نیشابور و کاشان\n\nوارد شده از پوشه ابسیدین `۰۲-سفال-و-لعاب`.',
+    '۰۲-سفال-و-لعاب',
     editorElenaId,
     '2026-10-25T11:20:00.000Z',
     '2026-11-09T08:15:00.000Z',
@@ -563,15 +563,15 @@ function seedDatabaseIfNeeded() {
 
   insertPost.run(
     'post-botanical-herbarium',
-    'botanical-taxonomies-and-paper-permanence',
-    'Botanical Taxonomies & Paper Permanence',
+    'شاهنامه‌نگاری-مکتب-هرات-بایسنقری-رنگدانه‌ها',
+    'شاهنامه‌نگاری مکتب هرات و بایسنقری: رنگدانه‌ها و کتاب‌آرایی',
     seedAssets[2].file,
     'RELEASED',
-    'LTR',
+    'RTL',
     1,
     JSON.stringify(post3Blocks),
-    '# Botanical Taxonomies & Paper Permanence\n\nImported from Obsidian vault `03-Botanical-Archive`.',
-    '03-Botanical-Archive',
+    '# شاهنامه‌نگاری مکتب هرات و بایسنقری: رنگدانه‌ها و کتاب‌آرایی\n\nوارد شده از پوشه ابسیدین `۰۳-نگارگری-و-نسخ-خطی`.',
+    '۰۳-نگارگری-و-نسخ-خطی',
     editorDariusId,
     '2026-11-01T15:00:00.000Z',
     '2026-11-09T18:45:00.000Z',
@@ -580,15 +580,15 @@ function seedDatabaseIfNeeded() {
 
   insertPost.run(
     'post-kyoto-alcove-draft',
-    'notes-on-diffused-daylight-in-cedar-alcoves',
-    'Notes on Diffused Daylight in Cedar Alcoves',
+    'هندسه-نقوش-اسلیمی-گره‌چینی-ریاضیات-عرفان',
+    'هندسه نقوش اسلیمی و گره‌چینی: پیوند ریاضیات و عرفان در هنر ایرانی',
     seedAssets[4].file,
     'DRAFT',
-    'LTR',
+    'RTL',
     0,
     JSON.stringify(post4Blocks),
-    '# Notes on Diffused Daylight in Cedar Alcoves\n\nWorking editorial draft.',
-    '04-Kyoto-Interior-Drafts',
+    '# هندسه نقوش اسلیمی و گره‌چینی: پیوند ریاضیات و عرفان در هنر ایرانی\n\nپیش‌نویس در دست تحریریه.',
+    '۰۴-پیش‌نویس-هندسه-مقدس',
     editorElenaId,
     '2026-11-09T20:00:00.000Z',
     now,
@@ -629,7 +629,7 @@ function seedDatabaseIfNeeded() {
     'post-kyoto-alcove-draft',
     editorElenaId,
     'elena',
-    'Elena Rostova',
+    'سهراب اخوان',
     now,
     lockExpires
   );
@@ -654,7 +654,7 @@ function ensureCanonicalPostMetadata() {
     {
       id: 'fld-subtitle',
       name: 'subtitle',
-      label: 'Subtitle',
+      label: 'زیرعنوان',
       type: 'STRING',
       isDefault: 1,
       isRequired: 1,
@@ -663,16 +663,16 @@ function ensureCanonicalPostMetadata() {
     {
       id: 'fld-type',
       name: 'type',
-      label: 'Type (Tag-Based)',
+      label: 'قالب اثر',
       type: 'KEYWORD',
       isDefault: 1,
       isRequired: 1,
-      options: ['Monograph', 'Essay', 'Field Note', 'Case Study', 'Archival Study', 'Translation'],
+      options: ['رساله پژوهشی', 'جستار تحلیلی', 'یادداشت میدانی', 'مطالعه آرشیوی', 'سندپژوهی', 'ترجمه و تصحیح'],
     },
     {
       id: 'fld-sub-subtitle',
       name: 'subSubtitle',
-      label: 'Sub-Subtitle (Optional)',
+      label: 'زیرعنوان فرعی (اختیاری)',
       type: 'STRING',
       isDefault: 1,
       isRequired: 0,
@@ -681,7 +681,7 @@ function ensureCanonicalPostMetadata() {
     {
       id: 'fld-abstract',
       name: 'abstract',
-      label: 'Abstract',
+      label: 'چکیده پژوهش',
       type: 'STRING',
       isDefault: 1,
       isRequired: 1,
@@ -690,7 +690,7 @@ function ensureCanonicalPostMetadata() {
     {
       id: 'fld-resources',
       name: 'resources',
-      label: 'Resources (Optional)',
+      label: 'منابع و ارجاعات (اختیاری)',
       type: 'STRING',
       isDefault: 1,
       isRequired: 0,
@@ -699,7 +699,7 @@ function ensureCanonicalPostMetadata() {
     {
       id: 'fld-description',
       name: 'description',
-      label: 'Description',
+      label: 'توضیحات تکمیلی',
       type: 'STRING',
       isDefault: 1,
       isRequired: 0,
@@ -765,12 +765,6 @@ function ensureCanonicalPostMetadata() {
     if (!fid) return;
     const postExists = db.prepare('SELECT id FROM posts WHERE id = ?').get(postId);
     if (!postExists) return;
-    const existingVal = db
-      .prepare('SELECT id, string_value, keyword_value, number_value, date_value FROM post_field_values WHERE post_id = ? AND field_definition_id = ?')
-      .get(postId, fid) as any;
-    if (existingVal && (existingVal.string_value || existingVal.keyword_value || existingVal.number_value !== null || existingVal.date_value)) {
-      return;
-    }
     db.prepare(
       `INSERT INTO post_field_values (id, post_id, field_definition_id, string_value, number_value, date_value, keyword_value)
        VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -794,28 +788,28 @@ function ensureCanonicalPostMetadata() {
   upsertVal(
     'post-architecture-silence',
     'subtitle',
-    'How Mediterranean limestone quarries and calibrated apertures transform daylight into a primary structural material'
+    'چگونگی دگرگونی نور خورشید به عنصری ساختاری توسط ایوان‌ها و روزن‌های کویری'
   );
-  upsertVal('post-architecture-silence', 'type', 'Monograph', true);
+  upsertVal('post-architecture-silence', 'type', 'رساله پژوهشی', true);
   upsertVal(
     'post-architecture-silence',
     'subSubtitle',
-    'Mediterranean Stone & Daylight Series · Folio Archive Vol. XIV'
+    'مجموعه پژوهش‌های معماری ایرانی و اقلیم کویر · سالنامه فولیو شماره ۱۴'
   );
   upsertVal(
     'post-architecture-silence',
     'abstract',
-    'An architectural monograph examining how Mediterranean limestone quarries, travertine colonnades, and calibrated window apertures transform sunlight into a tactile structural medium with measured Sabine acoustic attenuation.'
+    'رساله‌ای جامع در باب بازشناسی نقش نور خورشید، آجرکاری ختایی و مقرنس در ساختار فضایی مساجد و کاروانسراهای کویری، همراه با سنجش تخلخل آکوستیک مصالح بر مبنای فرمول سابین.'
   );
   upsertVal(
     'post-architecture-silence',
     'resources',
-    'Sabine, W. C. (1922). Collected Papers on Acoustics — Harvard University Press\nISO 11799:2015 — Information and documentation: Document storage requirements for archive and library materials\n[[The Tactile Grammar of Unfired Clay]] — Comparative mineral porosity data\n[[Botanical Taxonomies & Paper Permanence]] — Cotton rag lightfastness index'
+    'پیرنیا، محمدکریم (۱۳۸۲). سبک‌شناسی معماری ایرانی — نشر سروش دانش\nسابین، والاس کلمنت (۱۹۲۲). مقالات برگزیده آکوستیک — انتشارات دانشگاه هاروارد\n[[کیمیای سفال و سرامیک زرین‌فام نیشابور و کاشان]] — داده‌های مقایسه‌ای تخلخل کانی‌ها\n[[شاهنامه‌نگاری مکتب هرات و بایسنقری: رنگدانه‌ها و کتاب‌آرایی]] — پایداری رنگدانه‌ها در برابر پرتو فرابنفش'
   );
   upsertVal(
     'post-architecture-silence',
     'description',
-    'An architectural monograph examining how Mediterranean limestone quarries, travertine colonnades, and calibrated window apertures transform sunlight into a tactile structural medium.'
+    'جستاری در باب بازشناسی نقش نور خورشید و مقرنس در ساختار فضایی مساجد و کاروانسراهای کویر مرکزی ایران.'
   );
   upsertVal('post-architecture-silence', 'readingTime', 7, false, true);
   upsertVal('post-architecture-silence', 'issueDate', '2026-10-20', false, false, true);
@@ -824,28 +818,28 @@ function ensureCanonicalPostMetadata() {
   upsertVal(
     'post-tactile-clay',
     'subtitle',
-    'Wild river stoneware, wood-ash glazes, and the unhurried rhythm of rural kiln worktables'
+    'گِل سرخ رسوبی، لعاب‌های خاکستر و آهنگ آرام چرخ سفالگری در کارگاه‌های سنتی'
   );
-  upsertVal('post-tactile-clay', 'type', 'Essay', true);
+  upsertVal('post-tactile-clay', 'type', 'جستار تحلیلی', true);
   upsertVal(
     'post-tactile-clay',
     'subSubtitle',
-    'Material Culture & Kiln Ethnography · Autumn Firing Notes'
+    'فرهنگ مادی و مردم‌نگاری کوره · یادداشت‌های پخت پاییزه'
   );
   upsertVal(
     'post-tactile-clay',
     'abstract',
-    'Inside a quiet rural ceramic studio where wild river clay, 60-mesh phosphor bronze sieves, wood-ash glazes, and unbleached Belgian linen worktables define an unhurried rhythm of domestic vessel making.'
+    'کاوشی در کارگاه‌های کهن سفالگری کاشان و نیشابور که در آن گِل رسوبی، الک‌های فسفر برنز ۶۰ مِش، لعاب‌های زرین‌فام و اتمسفر کوره احیا، آثاری جاودان با کتیبه‌نگاری‌های کوفی پدید می‌آورند.'
   );
   upsertVal(
     'post-tactile-clay',
     'resources',
-    'Leach, B. (1940). A Potter’s Book — Faber & Faber Archival Edition\nYanagi, S. (1972). The Unknown Craftsman: A Japanese Insight into Beauty\n[[The Architecture of Silence: Light & Limestone]] — Quarry mineral composition'
+    'لیچ، برنارد (۱۹۴۰). کتاب سفالگر — ویرایش آرشیوی\nیاناگی، سوئه‌تسو (۱۹۷۲). صنعتگر ناشناخته: نگرشی به زیبایی‌شناسی شرق\n[[معماری سکوت: هندسه نور، سایه و مقرنس در کویر مرکزی]] — ترکیب معدنی سنگ‌ها'
   );
   upsertVal(
     'post-tactile-clay',
     'description',
-    'Inside a quiet rural ceramic studio where wild river clay, wood-ash glazes, and unbleached linen worktables define an unhurried rhythm of domestic vessel making.'
+    'کاوشی در کارگاه‌های سفالگری کاشان و نیشابور و ثبت هنر زرین‌فام در کوره احیا.'
   );
   upsertVal('post-tactile-clay', 'readingTime', 5, false, true);
   upsertVal('post-tactile-clay', 'issueDate', '2026-10-28', false, false, true);
@@ -854,28 +848,28 @@ function ensureCanonicalPostMetadata() {
   upsertVal(
     'post-botanical-herbarium',
     'subtitle',
-    'Preserving pressed Mediterranean flora and bilingual Persian-Latin manuscripts on 300gsm cotton rag'
+    'کتاب‌آرایی با لاجورد و شنگرف بر بستر کاغذهای دست‌ساز ۳۰۰ گرمی سمرقندی'
   );
-  upsertVal('post-botanical-herbarium', 'type', 'Archival Study', true);
+  upsertVal('post-botanical-herbarium', 'type', 'مطالعه آرشیوی', true);
   upsertVal(
     'post-botanical-herbarium',
     'subSubtitle',
-    'Bilingual Herbarium Folio (LTR / RTL) · Herbarium Plate IV'
+    'لوح نسخه‌شناسی و نگارگری تیموری · شاهکار بایسنقری'
   );
   upsertVal(
     'post-botanical-herbarium',
     'abstract',
-    'How 19th-century Mediterranean herbaria and bilingual Persian-Latin archival manuscripts preserved pressed olive and fern specimens on unbuffered 100% cotton rag sheets without acidic degradation.'
+    'بررسی موشکافانه شیوه‌های تولید رنگدانه‌های کانی، آهارمهره کردن کاغذ کتان سمرقندی و ترکیب‌بندی هندسی در نگاره‌های شاهنامه بایسنقری مکتب هرات تحت نظارت کمال‌الدین بهزاد.'
   );
   upsertVal(
     'post-botanical-herbarium',
     'resources',
-    'Herbarium Universitatis Basiliensis — Archival Rag Paper Conservation Protocol\nSamarqand Laid Paper & Linen Fibre Permanence Study (1894–2025)\n[[The Architecture of Silence: Light & Limestone]] — UV daylight factor thresholds'
+    'پژوهشکده حفاظت و مرمت آثار تاریخی — دستورالعمل نگهداری نسخ خطی کهن\nبررسی ماندگاری الیاف کتان در کاغذ سمرقندی (پژوهش آرشیوی هرات)\n[[معماری سکوت: هندسه نور، سایه و مقرنس در کویر مرکزی]] — آستانه نور محیطی مخازن'
   );
   upsertVal(
     'post-botanical-herbarium',
     'description',
-    'How 19th-century Mediterranean herbaria and bilingual Persian-Latin archival manuscripts preserved pressed olive and fern specimens on rag paper.'
+    'بررسی شیوه‌های تولید رنگدانه‌های کانی و آهارمهره کردن کاغذ سمرقندی در شاهنامه بایسنقری مکتب هرات.'
   );
   upsertVal('post-botanical-herbarium', 'readingTime', 6, false, true);
   upsertVal('post-botanical-herbarium', 'issueDate', '2026-11-03', false, false, true);
@@ -884,28 +878,28 @@ function ensureCanonicalPostMetadata() {
   upsertVal(
     'post-kyoto-alcove-draft',
     'subtitle',
-    'Calibrating mulberry washi shoji screens and cedar joinery for glare-free reading rooms'
+    'تحلیل ساختار شبه‌بلوری در گره پنج و ده درب امام اصفهان و پیوند آن با ریاضیات مدرن'
   );
-  upsertVal('post-kyoto-alcove-draft', 'type', 'Field Note', true);
+  upsertVal('post-kyoto-alcove-draft', 'type', 'یادداشت میدانی', true);
   upsertVal(
     'post-kyoto-alcove-draft',
     'subSubtitle',
-    'Working Field Draft · Kyoto & Basel Scriptoria Survey'
+    'پیش‌نویس کارگاهی · بررسی میدانی کتیبه‌ها و تزیینات هندسی اصفهان'
   );
   upsertVal(
     'post-kyoto-alcove-draft',
     'abstract',
-    'Field notes on mulberry shoji paper luminance, Hinoki cedar joinery, and the visual ergonomics of contemplative reading alcoves.'
+    'یادداشت‌های میدانی پیرامون ترسیم گره‌چینی‌های پیشرفته در بناهای تاریخی اصفهان و انطباق حیرت‌انگیز آنها با هندسه فرکتال و الگوهای کاشی‌کاری شبه‌بلوری روجر پنروز.'
   );
   upsertVal(
     'post-kyoto-alcove-draft',
     'resources',
-    'Tanizaki, J. (1933). In Praise of Shadows\n[[The Architecture of Silence: Light & Limestone]] — Acoustic & luminance reference'
+    'لو، پیتر و استینهارت، پل (۲۰۰۷). هندسه شبه‌بلوری در معماری دوران اسلامی — مجله ساینس\n[[معماری سکوت: هندسه نور، سایه و مقرنس در کویر مرکزی]] — پیوندهای هندسی و نوری'
   );
   upsertVal(
     'post-kyoto-alcove-draft',
     'description',
-    'Field notes on shoji paper luminance, cedar joinery, and the ergonomics of contemplative reading rooms.'
+    'یادداشت‌های میدانی در باب هندسه گره‌چینی در معماری ایران و انطباق آن با الگوهای شبه‌بلوری.'
   );
   upsertVal('post-kyoto-alcove-draft', 'readingTime', 4, false, true);
   upsertVal('post-kyoto-alcove-draft', 'issueDate', '2026-11-10', false, false, true);
@@ -1042,8 +1036,16 @@ async function startServer() {
   });
   app.use(cookieParser());
 
+  // Health check endpoint for Docker and monitoring
+  app.get('/api/health', (_req: Request, res: Response) => {
+    res.json({ status: 'ok', service: 'folio', timestamp: new Date().toISOString() });
+  });
+
   // Serve MinIO local object storage files directly under /api/minio/folio-media-vault/:filename
   app.use('/api/minio/folio-media-vault', express.static(MINIO_BUCKET_DIR));
+
+  // Serve bundled editorial assets directly in both dev and production
+  app.use('/src/assets', express.static(path.join(process.cwd(), 'src', 'assets')));
 
   // Extract current user session on every request
   app.use((req: Request, _res: Response, next: NextFunction) => {
@@ -1363,7 +1365,7 @@ async function startServer() {
       return;
     }
     const cleanName = String(name).trim();
-    const slug = cleanName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    const slug = cleanName.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '') || `tag-${crypto.randomUUID().slice(0, 4)}`;
     const existing = db.prepare('SELECT * FROM tags WHERE slug = ?').get(slug) as any;
     if (existing) {
       res.json({ tag: existing });
@@ -1399,11 +1401,11 @@ async function startServer() {
   app.post('/api/posts', requireAuth, (req: Request, res: Response) => {
     const user = (req as any).user as SessionPayload;
     const {
-      title = 'Untitled Monograph',
+      title = 'پیش‌نویس بدون عنوان',
       coverImage = null,
       status = 'DRAFT',
-      direction = 'LTR',
-      justifyParagraphs = false,
+      direction = 'RTL',
+      justifyParagraphs = true,
       contentBlocks = [],
       rawMarkdown = '',
       obsidianFolder = null,
@@ -1416,8 +1418,8 @@ async function startServer() {
     const baseSlug =
       String(title)
         .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-|-$/g, '') || 'untitled';
+        .replace(/[^\p{L}\p{N}]+/gu, '-')
+        .replace(/^-+|-+$/g, '') || 'post';
     const slug = `${baseSlug}-${id.slice(-4)}`;
     const now = new Date().toISOString();
     const publishedAt = status === 'RELEASED' ? now : null;
@@ -1835,7 +1837,7 @@ async function startServer() {
       for (const rawTag of tags) {
         const clean = String(rawTag).trim();
         if (!clean) continue;
-        const slug = clean.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+        const slug = clean.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '') || `tag-${crypto.randomUUID().slice(0, 4)}`;
         let tagRow = db.prepare('SELECT * FROM tags WHERE slug = ?').get(slug) as any;
         if (!tagRow) {
           const tid = `tag-${crypto.randomUUID().slice(0, 8)}`;

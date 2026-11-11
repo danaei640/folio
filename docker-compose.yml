@@ -1,91 +1,23 @@
-version: "3.9"
-
 services:
-  web:
+  folio:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: folio-web
+    container_name: folio-production
     restart: unless-stopped
     ports:
       - "3000:3000"
+    dns:
+      - 212.115.104.0
+      - 1.1.1.1
+      - 8.8.8.8
     environment:
-      NODE_ENV: production
-      DATABASE_URL: postgresql://folio:folio_secret@postgres:5432/folio_db?schema=public
-      MINIO_ENDPOINT: minio
-      MINIO_PORT: "9000"
-      MINIO_USE_SSL: "false"
-      MINIO_ACCESS_KEY: folio_minio_admin
-      MINIO_SECRET_KEY: folio_minio_secret_key_2026
-      MINIO_BUCKET_NAME: folio-media-vault
-      AUTH_SECRET: folio_airgapped_hmac_secret_key_2026
-    depends_on:
-      postgres:
-        condition: service_healthy
-      minio:
-        condition: service_healthy
-    networks:
-      - folio-airgap-net
-
-  postgres:
-    image: postgres:16-alpine
-    container_name: folio-postgres
-    restart: unless-stopped
-    environment:
-      POSTGRES_USER: folio
-      POSTGRES_PASSWORD: folio_secret
-      POSTGRES_DB: folio_db
+      - NODE_ENV=production
+      - PORT=3000
+      - AUTH_SECRET=folio_airgapped_hmac_secret_key_2026
     volumes:
-      - folio_pg_data:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U folio -d folio_db"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-    networks:
-      - folio-airgap-net
-
-  minio:
-    image: minio/minio:latest
-    container_name: folio-minio
-    restart: unless-stopped
-    command: server /data --console-address ":9001"
-    ports:
-      - "9000:9000"
-      - "9001:9001"
-    environment:
-      MINIO_ROOT_USER: folio_minio_admin
-      MINIO_ROOT_PASSWORD: folio_minio_secret_key_2026
-    volumes:
-      - folio_minio_data:/data
-    healthcheck:
-      test: ["CMD", "mc", "ready", "local"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-    networks:
-      - folio-airgap-net
-
-  minio-init:
-    image: minio/mc:latest
-    container_name: folio-minio-init
-    depends_on:
-      minio:
-        condition: service_healthy
-    entrypoint: >
-      /bin/sh -c "
-      mc alias set local http://minio:9000 folio_minio_admin folio_minio_secret_key_2026 &&
-      mc mb --ignore-existing local/folio-media-vault &&
-      mc anonymous set download local/folio-media-vault
-      "
-    networks:
-      - folio-airgap-net
+      - folio_data:/app/data
 
 volumes:
-  folio_pg_data:
-  folio_minio_data:
-
-networks:
-  folio-airgap-net:
-    driver: bridge
-    internal: false
+  folio_data:
+    name: folio_production_data
