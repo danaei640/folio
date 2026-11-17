@@ -10,6 +10,7 @@ import type {
 import {
   handleOfflineApiRequest,
   isOfflineEngineActive,
+  setForcedOfflineLocalMode,
   syncOnlineResponseToOfflineVault,
 } from './offlineEngine';
 import { t, toPersianDigits } from './i18n';
@@ -109,7 +110,18 @@ export async function apiFetch(input: string, init: RequestInit = {}): Promise<R
 
   try {
     const res = await fetch(input, { ...init, headers, credentials: 'include' });
-    if (res.ok) {
+    const contentType = res.headers.get('content-type') || '';
+
+    // If backend returns HTML (e.g. Cloudflare Pages SPA fallback catching /api/*),
+    // or if the backend returns 404/502/503:
+    if (contentType.includes('text/html') || res.status === 404 || res.status === 502 || res.status === 503) {
+      if (!isOfflineEngineActive()) {
+        setForcedOfflineLocalMode(true);
+      }
+      return handleOfflineApiRequest(input, init, visitorHash);
+    }
+
+    if (res.ok && contentType.includes('application/json')) {
       const cloned = res.clone();
       cloned
         .json()
@@ -120,6 +132,9 @@ export async function apiFetch(input: string, init: RequestInit = {}): Promise<R
     }
     return res;
   } catch {
+    if (!isOfflineEngineActive()) {
+      setForcedOfflineLocalMode(true);
+    }
     return handleOfflineApiRequest(input, init, visitorHash);
   }
 }

@@ -31,6 +31,13 @@
   "bundle": {
     "active": true,
     "targets": ["msi", "nsis", "deb", "rpm", "appimage", "dmg", "app"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
     "category": "Education",
     "shortDescription": "Folio — Offline-First Persian Editorial Publishing & Obsidian Knowledge Studio",
     "longDescription": "Self-hosted and offline-capable archival publishing platform and Obsidian-compatible knowledge graph studio for Windows, Linux, macOS, and Android.",

@@ -2104,8 +2104,8 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                                   }
                                   className={`p-1.5 rounded border transition-colors shrink-0 ${
                                     isSavedReadLater
-                                      ? 'border-[#D97706] bg-[#D97706]/12 text-[#D97706] dark:text-[#F59E0B]'
-                                      : 'border-[#E2E8F0] dark:border-[#1E293B] text-[#64748B] hover:border-[#D97706] hover:text-[#D97706]'
+                                      ? 'border-[#CA8A04] bg-[#CA8A04]/12 text-[#A16207] dark:text-[#EAB308]'
+                                      : 'border-[#E2E8F0] dark:border-[#1E293B] text-[#64748B] hover:border-[#CA8A04] hover:text-[#A16207]'
                                   }`}
                                 >
                                   <Bookmark
@@ -2149,7 +2149,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                   {readLaterQueueItems.length > 0 && (
                     <div className="space-y-2.5 pt-1">
                       <div className="text-xs font-semibold text-[#475569] dark:text-[#94A3B8] flex items-center gap-1.5">
-                        <Bookmark className="w-3.5 h-3.5 text-[#D97706] dark:text-[#F59E0B] fill-current" />
+                        <Bookmark className="w-3.5 h-3.5 text-[#CA8A04] dark:text-[#EAB308] fill-current" />
                         <span>
                           {t('posts.shelf.read_later_count', {
                             count: readLaterQueueItems.length,
@@ -2203,7 +2203,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                                     onToggleReadLaterPost?.(post.id);
                                   }}
                                   title={t('post.action.saved_read_later')}
-                                  className="p-1.5 rounded border border-[#D97706] bg-[#D97706]/12 text-[#D97706] dark:text-[#F59E0B] hover:bg-[#D97706] hover:text-white transition-colors"
+                                  className="p-1.5 rounded border border-[#CA8A04] bg-[#CA8A04]/12 text-[#A16207] dark:text-[#EAB308] hover:bg-[#CA8A04] hover:text-white transition-colors"
                                 >
                                   <Bookmark className="w-3.5 h-3.5 fill-current" />
                                 </button>
@@ -2289,8 +2289,8 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                                   }
                                   className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[11px] transition-colors ${
                                     isReadLater
-                                      ? 'border-[#D97706] bg-[#D97706]/12 text-[#D97706] dark:text-[#F59E0B] font-semibold'
-                                      : 'border-[#E2E8F0] dark:border-[#1E293B] text-[#64748B] hover:border-[#D97706] hover:text-[#D97706]'
+                                      ? 'border-[#CA8A04] bg-[#CA8A04]/12 text-[#A16207] dark:text-[#EAB308] font-semibold'
+                                      : 'border-[#E2E8F0] dark:border-[#1E293B] text-[#64748B] hover:border-[#CA8A04] hover:text-[#A16207]'
                                   }`}
                                 >
                                   <Bookmark
@@ -2630,8 +2630,8 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                               }
                               className={`inline-flex items-center gap-1 px-2 py-1 rounded border text-[11px] transition-colors ${
                                 visitorProfile?.readLaterPostIds?.includes(post.id)
-                                  ? 'border-[#D97706] bg-[#D97706]/12 text-[#D97706] dark:text-[#F59E0B] font-semibold'
-                                  : 'border-[#E2E8F0] dark:border-[#1E293B] text-[#64748B] hover:border-[#D97706] hover:text-[#D97706]'
+                                  ? 'border-[#CA8A04] bg-[#CA8A04]/12 text-[#A16207] dark:text-[#EAB308] font-semibold'
+                                  : 'border-[#E2E8F0] dark:border-[#1E293B] text-[#64748B] hover:border-[#CA8A04] hover:text-[#A16207]'
                               }`}
                             >
                               <Bookmark
@@ -3110,7 +3110,7 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
                 onClick={onOpenNotesDrawer}
                 className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] hover:border-[#1E40AF] text-xs font-medium text-[#475569] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-[#F8FAFC] transition-colors whitespace-nowrap shrink-0"
               >
-                <Highlighter className="w-3.5 h-3.5 text-[#D97706] dark:text-[#F59E0B]" />
+                <Highlighter className="w-3.5 h-3.5 text-[#CA8A04] dark:text-[#EAB308]" />
                 <span>{t('post.action.notes')}</span>
                 <span className="font-mono-tabular text-[11px] font-bold text-[#1E40AF] dark:text-[#38BDF8]">
                   ({toPersianDigits(postReaderNotes.length)})
@@ -3123,13 +3123,13 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
               onClick={() => onToggleReadLaterPost?.(post.id)}
               className={`inline-flex items-center gap-1.5 px-3 py-1 rounded border text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                 isPostReadLater
-                  ? 'border-[#D97706] bg-[#D97706] text-white'
-                  : 'border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-[#0F172A] dark:text-[#F1F5F9] hover:border-[#D97706]'
+                  ? 'border-[#CA8A04] bg-[#CA8A04] text-white'
+                  : 'border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-[#0F172A] dark:text-[#F1F5F9] hover:border-[#CA8A04]'
               }`}
             >
               <Bookmark
                 className={`w-3.5 h-3.5 ${
-                  isPostReadLater ? 'fill-current' : 'text-[#D97706] dark:text-[#F59E0B]'
+                  isPostReadLater ? 'fill-current' : 'text-[#CA8A04] dark:text-[#EAB308]'
                 }`}
               />
               <span>
@@ -3357,11 +3357,11 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
           className="mt-4 px-3.5 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/60 dark:bg-[#111A2E]/60 flex flex-wrap items-center justify-between gap-2 font-sans-ui text-[11px] text-[#475569] dark:text-[#94A3B8]"
         >
           <span className="inline-flex items-center gap-1.5">
-            <Highlighter className="w-3.5 h-3.5 text-[#D97706] dark:text-[#F59E0B] shrink-0" />
+            <Highlighter className="w-3.5 h-3.5 text-[#CA8A04] dark:text-[#EAB308] shrink-0" />
             <span>{t('post.annotation_tip')}</span>
           </span>
           {postReaderNotes.length > 0 && (
-            <span className="font-mono-tabular text-[#D97706] dark:text-[#F59E0B] font-semibold">
+            <span className="font-mono-tabular text-[#A16207] dark:text-[#FACC15] font-semibold">
               {t('post.annotation_active_count', { count: postReaderNotes.length })}
             </span>
           )}
@@ -3391,7 +3391,7 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
                   }}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg hover:bg-white/15 dark:hover:bg-black/10 text-xs font-semibold transition-colors whitespace-nowrap"
                 >
-                  <Highlighter className="w-3.5 h-3.5 text-[#F59E0B]" />
+                  <Highlighter className="w-3.5 h-3.5 text-[#EAB308]" />
                   <span>{t('post.selection.highlight')}</span>
                 </button>
 
@@ -3438,7 +3438,7 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
                   </button>
                 </div>
 
-                <div className="p-2 rounded border-r-2 border-[#D97706] bg-[#D97706]/12 text-[11px] font-serif-prose text-[#334155] dark:text-[#CBD5E1] line-clamp-2">
+                <div className="p-2 rounded border-r-2 border-[#CA8A04] bg-[#CA8A04]/12 text-[11px] font-serif-prose text-[#334155] dark:text-[#CBD5E1] line-clamp-2">
                   «{selectionMenu.text}»
                 </div>
 
@@ -3592,8 +3592,8 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
                           }}
                           className={`p-1 rounded border transition-colors shrink-0 ${
                             visitorProfile?.readLaterPostIds?.includes(rel.id)
-                              ? 'border-[#D97706] bg-[#D97706]/12 text-[#D97706] dark:text-[#F59E0B]'
-                              : 'border-[#E2E8F0] dark:border-[#1E293B] text-[#64748B] hover:text-[#D97706]'
+                              ? 'border-[#CA8A04] bg-[#CA8A04]/12 text-[#A16207] dark:text-[#EAB308]'
+                              : 'border-[#E2E8F0] dark:border-[#1E293B] text-[#64748B] hover:text-[#CA8A04]'
                           }`}
                           title={t('post.action.read_later')}
                         >

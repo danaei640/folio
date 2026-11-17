@@ -469,7 +469,7 @@ export const ObsidianImportModal: React.FC<ObsidianImportModalProps> = ({
               className="flex flex-col items-start p-4 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/70 dark:bg-[#111A2E]/70 hover:border-[#1E40AF] dark:hover:border-[#38BDF8] transition-colors text-right"
             >
               <div className="flex items-center gap-2 text-xs font-semibold text-[#0F172A] dark:text-[#F1F5F9] mb-1">
-                <Sparkles className="w-4 h-4 text-[#D97706] dark:text-[#F59E0B]" />
+                <Sparkles className="w-4 h-4 text-[#CA8A04] dark:text-[#EAB308]" />
                 <span>{t('obsidian.load_sample_btn')}</span>
               </div>
               <p className="text-xs text-[#64748B] dark:text-[#94A3B8] leading-relaxed">

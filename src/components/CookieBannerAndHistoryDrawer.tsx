@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   Check,
+  Cookie,
   Heart,
   Clock,
   BookOpen,
@@ -57,7 +58,7 @@ export const PersistentCookieBanner: React.FC<PersistentCookieBannerProps> = ({
       <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
         <div className="flex items-start sm:items-center gap-3 min-w-0">
           <div className="w-8 h-8 rounded-lg border border-[#1E40AF]/25 bg-[#1E40AF]/10 text-[#1E40AF] dark:text-[#38BDF8] flex items-center justify-center shrink-0 mt-0.5 sm:mt-0">
-            <BookOpen className="w-4 h-4" />
+            <Cookie className="w-4 h-4" />
           </div>
           <div className="space-y-0.5 min-w-0">
             <div className="text-xs font-semibold text-[#0F172A] dark:text-[#F8FAFC]">
@@ -734,7 +735,7 @@ export const ReaderHistoryDrawer: React.FC<ReaderHistoryDrawerProps> = ({
                             onClick={() => onToggleReadLaterPost(post.id)}
                             className={`p-1.5 rounded-md border transition-colors ${
                               isReadLater
-                                ? 'border-[#D97706] bg-[#D97706]/12 text-[#D97706] dark:text-[#FBBF24]'
+                                ? 'border-[#CA8A04] bg-[#CA8A04]/12 text-[#A16207] dark:text-[#FACC15]'
                                 : 'border-[#E2E8F0] dark:border-[#1E293B] text-[#64748B] hover:text-[#1E40AF]'
                             }`}
                           >
@@ -831,7 +832,7 @@ export const ReaderHistoryDrawer: React.FC<ReaderHistoryDrawerProps> = ({
                         <button
                           type="button"
                           onClick={() => onToggleReadLaterPost(post.id)}
-                          className="p-1.5 rounded-md border border-[#D97706] bg-[#D97706]/15 text-[#D97706] dark:text-[#FBBF24] shrink-0"
+                          className="p-1.5 rounded-md border border-[#CA8A04] bg-[#CA8A04]/15 text-[#A16207] dark:text-[#FACC15] shrink-0"
                           title={t('drawer.action.remove_bookmark')}
                         >
                           <Bookmark className="w-3.5 h-3.5 fill-current" />
@@ -918,7 +919,7 @@ export const ReaderHistoryDrawer: React.FC<ReaderHistoryDrawerProps> = ({
                         </div>
                       </div>
 
-                      <blockquote className="p-2.5 rounded border-r-2 border-[#D97706] bg-[#F59E0B]/12 dark:bg-[#F59E0B]/15 text-xs font-serif-body text-[#0F172A] dark:text-[#F1F5F9] leading-relaxed">
+                      <blockquote className="p-2.5 rounded border-r-2 border-[#CA8A04] bg-[#EAB308]/12 dark:bg-[#EAB308]/15 text-xs font-serif-body text-[#0F172A] dark:text-[#F1F5F9] leading-relaxed">
                         «{toPersianDigits(note.selectedText)}»
                       </blockquote>
 

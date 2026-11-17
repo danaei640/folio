@@ -82,7 +82,7 @@ const CLUSTER_PALETTE_LIGHT = [
   '#0369A1', // Deep Ocean Blue
   '#4F46E5', // Indigo Slate
   '#0F766E', // Cool Teal
-  '#D97706', // Warm Amber
+  '#CA8A04', // Saffron Gold
 ];
 
 const CLUSTER_PALETTE_DARK = [
@@ -90,7 +90,7 @@ const CLUSTER_PALETTE_DARK = [
   '#60A5FA', // Soft Cobalt
   '#818CF8', // Soft Indigo
   '#2DD4BF', // Cool Aqua
-  '#F59E0B', // Warm Amber
+  '#EAB308', // Saffron Gold
   '#94A3B8', // Cool Slate
 ];
 
@@ -497,7 +497,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
         bgColor = node.clusterColor;
       } else if (colorBy === 'activity') {
         if (node.hasHighlight) {
-          bgColor = isDark ? '#F59E0B' : '#D97706';
+          bgColor = isDark ? '#EAB308' : '#CA8A04';
         } else if (node.hasRead) {
           bgColor = isDark ? '#38BDF8' : '#1E40AF';
         } else {
@@ -522,13 +522,13 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
           size: isCenter ? baseSize + 8 : baseSize,
           borderWidth: isCenter || isSearchMatch ? 4 : node.hasHighlight ? 3 : 1.5,
           borderColor: isSearchMatch
-            ? '#F59E0B'
+            ? '#EAB308'
             : isCenter
             ? isDark
               ? '#F1F5F9'
               : '#0F172A'
             : node.hasHighlight
-            ? '#D97706'
+            ? '#CA8A04'
             : isDark
             ? '#0B111E'
             : '#F8FAFC',
@@ -1053,7 +1053,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
                   onClick={() => setOnlyMyActivity((v) => !v)}
                   className={`shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-sm border text-[11px] ${
                     onlyMyActivity
-                      ? 'border-[#D97706] bg-[#D97706]/15 text-[#D97706] dark:text-[#F59E0B] font-bold'
+                      ? 'border-[#CA8A04] bg-[#CA8A04]/15 text-[#A16207] dark:text-[#EAB308] font-bold'
                       : 'border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-[#64748B]'
                   }`}
                 >
@@ -1160,7 +1160,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
                 {t('graph.legend.tag')}
               </span>
               <span className="inline-flex items-center gap-1">
-                <span className="w-2.5 h-2.5 rounded-full border-2 border-[#D97706] inline-block" />
+                <span className="w-2.5 h-2.5 rounded-full border-2 border-[#CA8A04] inline-block" />
                 {t('graph.legend.highlighted')}
               </span>
               <span className="hidden sm:inline text-[#64748B]/80">
@@ -1206,7 +1206,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
                       </span>
                     )}
                     {selectedNodeMeta.hasHighlight && (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm bg-[#D97706]/15 text-[#D97706] dark:text-[#F59E0B] font-medium">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm bg-[#CA8A04]/15 text-[#A16207] dark:text-[#EAB308] font-medium">
                         <Bookmark className="w-3 h-3" />
                         {t('graph.inspector.highlighted_badge')}
                       </span>

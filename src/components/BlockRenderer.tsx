@@ -384,13 +384,13 @@ const ReaderHighlightMark: React.FC<ReaderHighlightMarkProps> = ({
         }}
         className={`px-1 py-0.5 rounded-xs cursor-pointer transition-colors ${
           hasHandwrittenNote
-            ? 'bg-[#F59E0B]/30 dark:bg-[#F59E0B]/35 text-inherit border-b-2 border-[#D97706] dark:border-[#F59E0B] hover:bg-[#F59E0B]/45'
-            : 'bg-[#F59E0B]/22 dark:bg-[#F59E0B]/28 text-inherit border-b border-[#D97706] hover:bg-[#F59E0B]/38'
+            ? 'bg-[#EAB308]/28 dark:bg-[#EAB308]/32 text-inherit border-b-2 border-[#CA8A04] dark:border-[#EAB308] hover:bg-[#EAB308]/40'
+            : 'bg-[#EAB308]/20 dark:bg-[#EAB308]/25 text-inherit border-b border-[#CA8A04] hover:bg-[#EAB308]/32'
         }`}
       >
         {toPersianDigits(matchedText)}
         {hasHandwrittenNote && (
-          <sup className="inline-flex items-center mr-1 text-[10px] font-sans-ui font-bold text-[#D97706] dark:text-[#FBBF24]">
+          <sup className="inline-flex items-center mr-1 text-[10px] font-sans-ui font-bold text-[#A16207] dark:text-[#FACC15]">
             <MessageSquareText className="w-3 h-3 inline" />
           </sup>
         )}
@@ -408,12 +408,12 @@ const ReaderHighlightMark: React.FC<ReaderHighlightMarkProps> = ({
             <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#1E40AF] dark:text-[#38BDF8]">
               {hasHandwrittenNote ? (
                 <>
-                  <MessageSquareText className="w-3.5 h-3.5 text-[#D97706]" />
+                  <MessageSquareText className="w-3.5 h-3.5 text-[#CA8A04]" />
                   <span>{t('reader.note.hover_label')}</span>
                 </>
               ) : (
                 <>
-                  <Highlighter className="w-3.5 h-3.5 text-[#D97706]" />
+                  <Highlighter className="w-3.5 h-3.5 text-[#CA8A04]" />
                   <span>{t('reader.note.highlighted_only')}</span>
                 </>
               )}
@@ -768,7 +768,7 @@ export function renderInlineObsidianContent(
       return (
         <mark
           key={idx}
-          className="px-1 py-0.5 rounded-xs bg-[#F59E0B]/25 dark:bg-[#F59E0B]/30 text-[#0F172A] dark:text-[#F8FAFC]"
+          className="px-1 py-0.5 rounded-xs bg-[#EAB308]/25 dark:bg-[#EAB308]/30 text-[#0F172A] dark:text-[#F8FAFC]"
         >
           {toPersianDigits(part.slice(2, -2))}
         </mark>
@@ -858,12 +858,21 @@ export const BlockRenderer: React.FC<BlockRendererProps> = ({
     );
 
   const renderSingleBlock = (block: PlateBlock, blockDir: 'rtl' | 'ltr', alignClass: string) => {
+    const headingAlignClass =
+      block.align === 'center'
+        ? 'text-center'
+        : block.align === 'left'
+        ? 'text-left'
+        : block.align === 'right'
+        ? 'text-right'
+        : 'text-start';
+
     switch (block.type) {
       case 'h1':
         return (
           <h1
             dir={blockDir}
-            className={`text-3xl sm:text-4xl lg:text-[40px] font-serif-display font-black text-[#0F172A] dark:text-[#F8FAFC] tracking-tight pt-7 pb-2 leading-tight ${alignClass}`}
+            className={`text-3xl sm:text-4xl lg:text-[40px] font-serif-display font-black text-[#0F172A] dark:text-[#F8FAFC] tracking-tight pt-7 pb-2 leading-tight ${headingAlignClass}`}
           >
             {renderContent(block.content)}
           </h1>
@@ -873,7 +882,7 @@ export const BlockRenderer: React.FC<BlockRendererProps> = ({
         return (
           <h2
             dir={blockDir}
-            className={`text-2xl sm:text-[30px] font-serif-display font-extrabold text-[#0F172A] dark:text-[#F8FAFC] tracking-tight pt-6 pb-2 border-b border-[#E2E8F0] dark:border-[#1E293B] leading-snug ${alignClass}`}
+            className={`text-2xl sm:text-[30px] font-serif-display font-extrabold text-[#0F172A] dark:text-[#F8FAFC] tracking-tight pt-6 pb-2 border-b border-[#E2E8F0] dark:border-[#1E293B] leading-snug ${headingAlignClass}`}
           >
             {renderContent(block.content)}
           </h2>
@@ -883,7 +892,7 @@ export const BlockRenderer: React.FC<BlockRendererProps> = ({
         return (
           <h3
             dir={blockDir}
-            className={`text-xl sm:text-2xl font-serif-display font-bold text-[#0F172A] dark:text-[#F1F5F9] pt-4 pb-1 leading-snug ${alignClass}`}
+            className={`text-xl sm:text-2xl font-serif-display font-bold text-[#0F172A] dark:text-[#F1F5F9] pt-4 pb-1 leading-snug ${headingAlignClass}`}
           >
             {renderContent(block.content)}
           </h3>
@@ -893,7 +902,7 @@ export const BlockRenderer: React.FC<BlockRendererProps> = ({
         return (
           <h4
             dir={blockDir}
-            className={`text-lg sm:text-xl font-serif-display font-bold text-[#1E293B] dark:text-[#E2E8F0] pt-3 pb-1 leading-snug ${alignClass}`}
+            className={`text-lg sm:text-xl font-serif-display font-bold text-[#1E293B] dark:text-[#E2E8F0] pt-3 pb-1 leading-snug ${headingAlignClass}`}
           >
             {renderContent(block.content)}
           </h4>
@@ -903,7 +912,7 @@ export const BlockRenderer: React.FC<BlockRendererProps> = ({
         return (
           <h5
             dir={blockDir}
-            className={`text-base font-serif-display font-semibold text-[#334155] dark:text-[#CBD5E1] pt-2 leading-snug ${alignClass}`}
+            className={`text-base font-serif-display font-semibold text-[#334155] dark:text-[#CBD5E1] pt-2 leading-snug ${headingAlignClass}`}
           >
             {renderContent(block.content)}
           </h5>
@@ -913,7 +922,7 @@ export const BlockRenderer: React.FC<BlockRendererProps> = ({
         return (
           <h6
             dir={blockDir}
-            className={`text-sm font-serif-display font-semibold uppercase tracking-wider text-[#64748B] dark:text-[#94A3B8] pt-1.5 leading-snug ${alignClass}`}
+            className={`text-sm font-serif-display font-semibold uppercase tracking-wider text-[#64748B] dark:text-[#94A3B8] pt-1.5 leading-snug ${headingAlignClass}`}
           >
             {renderContent(block.content)}
           </h6>
@@ -1158,11 +1167,22 @@ export const BlockRenderer: React.FC<BlockRendererProps> = ({
             ? 'rtl'
             : 'ltr';
 
+        const isHeading = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'].includes(block.type);
         const alignClass =
-          block.justify || justifyParagraphs
+          isHeading
+            ? block.align === 'center'
+              ? 'text-center'
+              : block.align === 'left'
+              ? 'text-left'
+              : block.align === 'right'
+              ? 'text-right'
+              : 'text-start'
+            : block.justify || justifyParagraphs
             ? 'text-justify'
             : block.align === 'center'
             ? 'text-center'
+            : block.align === 'left'
+            ? 'text-left'
             : block.align === 'right'
             ? 'text-right'
             : '';
@@ -1177,7 +1197,7 @@ export const BlockRenderer: React.FC<BlockRendererProps> = ({
             data-block-type={block.type}
             className={`scroll-mt-24 transition-all duration-500 ${
               isTargetHighlighted
-                ? 'ring-2 ring-[#1E40AF] dark:ring-[#38BDF8] bg-[#D97706]/15 dark:bg-[#F59E0B]/20 rounded-xl px-3.5 py-2 -mx-3.5 shadow-[0_0_24px_rgba(30,64,175,0.18)]'
+                ? 'ring-2 ring-[#1E40AF] dark:ring-[#38BDF8] bg-[#CA8A04]/15 dark:bg-[#EAB308]/20 rounded-xl px-3.5 py-2 -mx-3.5 shadow-[0_0_24px_rgba(30,64,175,0.18)]'
                 : ''
             }`}
           >

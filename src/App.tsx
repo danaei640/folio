@@ -745,16 +745,23 @@ export default function App() {
       {/* ROLE-GATED COOL EDITORIAL TOP BAR */}
       <header className="flex items-center justify-between gap-6 px-6 py-4 border-b border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC]/95 dark:bg-[#0B111E]/95 backdrop-blur-sm sticky top-0 z-30">
         {/* Zone 1: Editorial Wordmark */}
-        <div className="flex items-baseline gap-2.5 shrink-0">
+        <div className="flex items-center gap-3.5 shrink-0">
           <a
             href="/posts"
             onClick={(e) => {
               e.preventDefault();
               navigate('/posts');
             }}
-            className="text-2xl font-serif-display font-black tracking-tight text-[#0F172A] dark:text-[#F8FAFC] whitespace-nowrap"
+            className="flex items-center gap-3 group"
           >
-            {t('app.brand.name')}
+            <img
+              src="/logo.svg"
+              alt="Folio Logo"
+              className="w-9 h-9 shrink-0 transition-transform group-hover:scale-105"
+            />
+            <span className="text-2xl font-serif-display font-black tracking-tight text-[#0F172A] dark:text-[#F8FAFC] whitespace-nowrap">
+              {t('app.brand.name')}
+            </span>
           </a>
           <span className="hidden sm:inline-block text-xs font-serif-display text-[#1E40AF] dark:text-[#38BDF8] font-semibold">
             {t('app.brand.tagline')}
@@ -850,7 +857,7 @@ export default function App() {
             className="p-2 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] text-[#475569] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-white hover:bg-[#F1F5F9] dark:hover:bg-[#111A2E] transition-colors"
             title={darkMode ? t('app.theme.light') : t('app.theme.dark')}
           >
-            {darkMode ? <Sun className="w-4 h-4 text-[#F59E0B]" /> : <Moon className="w-4 h-4" />}
+            {darkMode ? <Sun className="w-4 h-4 text-[#EAB308]" /> : <Moon className="w-4 h-4" />}
           </button>
 
           {(canAccessEditor || offlineModeActive) && (
@@ -859,7 +866,7 @@ export default function App() {
               onClick={() => setTauriModalOpen(true)}
               className={`px-3 py-2 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 hidden sm:flex items-center gap-1.5 ${
                 offlineModeActive
-                  ? 'border-[#D97706]/40 bg-[#D97706]/10 text-[#B45309] dark:text-[#FBBF24]'
+                  ? 'border-[#CA8A04]/40 bg-[#CA8A04]/10 text-[#A16207] dark:text-[#FACC15]'
                   : 'border-[#E2E8F0] dark:border-[#1E293B] text-[#475569] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-white hover:bg-[#F1F5F9] dark:hover:bg-[#111A2E]'
               }`}
             >

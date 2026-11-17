@@ -209,8 +209,8 @@ export const TauriOfflineModal: React.FC<TauriOfflineModalProps> = ({
         {/* Modal Header */}
         <div className="flex items-center justify-between gap-4 px-6 py-4 border-b border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9] dark:bg-[#111A2E]">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-[#1E40AF]/10 dark:bg-[#38BDF8]/15 text-[#1E40AF] dark:text-[#38BDF8] flex items-center justify-center">
-              <Cpu className="w-5 h-5" />
+            <div className="w-10 h-10 rounded-xl overflow-hidden shrink-0 shadow-xs border border-[#1E40AF]/20">
+              <img src="/logo-gradient-bg.svg" alt="Folio App Icon" className="w-10 h-10 object-cover" />
             </div>
             <div>
               <div className="flex items-center gap-2">
@@ -246,7 +246,7 @@ export const TauriOfflineModal: React.FC<TauriOfflineModalProps> = ({
         <div className="px-6 py-3 bg-[#F1F5F9]/70 dark:bg-[#111A2E]/80 border-b border-[#E2E8F0] dark:border-[#1E293B] flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             {offlineEnabled || isNativeTauri ? (
-              <div className="flex items-center gap-2 text-[#D97706] dark:text-[#F59E0B] text-xs font-semibold">
+              <div className="flex items-center gap-2 text-[#A16207] dark:text-[#EAB308] text-xs font-semibold">
                 <WifiOff className="w-4 h-4" />
                 <span>{t('tauri.status.offline_active')}</span>
               </div>
@@ -278,7 +278,7 @@ export const TauriOfflineModal: React.FC<TauriOfflineModalProps> = ({
               onClick={() => handleToggleOfflineMode(!offlineEnabled)}
               className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-2 transition-colors ${
                 offlineEnabled
-                  ? 'bg-[#D97706] text-white hover:bg-[#B45309]'
+                  ? 'bg-[#CA8A04] text-white hover:bg-[#A16207]'
                   : 'bg-[#1E40AF] text-white hover:bg-[#1E3A8A]'
               }`}
             >

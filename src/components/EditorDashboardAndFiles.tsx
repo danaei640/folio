@@ -333,7 +333,7 @@ export const EditorDashboardView: React.FC<EditorDashboardProps> = ({
                     <div
                       className={`absolute top-2.5 right-2.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-[11px] font-medium shadow-md ${
                         lockedByOther
-                          ? 'bg-[#D97706] text-white'
+                          ? 'bg-[#CA8A04] text-white'
                           : 'bg-[#1E40AF] text-white'
                       }`}
                     >
@@ -361,7 +361,7 @@ export const EditorDashboardView: React.FC<EditorDashboardProps> = ({
                           {t('editor.status.rejected')}
                         </strong>
                       ) : (
-                        <strong className="text-[#D97706] dark:text-[#F59E0B] font-sans-ui">
+                        <strong className="text-[#A16207] dark:text-[#EAB308] font-sans-ui">
                           {t('editor.status.draft')}
                         </strong>
                       )}
