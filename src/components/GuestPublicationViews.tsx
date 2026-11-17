@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Search,
   SlidersHorizontal,
@@ -11,6 +11,21 @@ import {
   BookOpen,
   MoreHorizontal,
   Share2,
+  Hash,
+  Layers,
+  FileText,
+  Compass,
+  ChevronDown,
+  X,
+  Heart,
+  Bookmark,
+  PlayCircle,
+  Sparkles,
+  Highlighter,
+  MessageSquareText,
+  Check,
+  List,
+  HelpCircle,
 } from 'lucide-react';
 import type {
   FieldDefinition,
@@ -18,510 +33,2686 @@ import type {
   PostRecord,
   TagRecord,
   TextDirection,
+  VisitorPreferences,
+  VisitorProfile,
 } from '../types/folio';
-import { BlockRenderer, renderInlineObsidianContent } from './BlockRenderer';
+import {
+  BlockRenderer,
+  renderInlineObsidianContent,
+  stripOutlineMarkdown,
+} from './BlockRenderer';
 import { ImageWithFallback } from './MediaGroupAndLightbox';
 import { KnowledgeGraphView } from './KnowledgeGraphView';
-import { apiFetch, formatDateShort } from '../lib/utils';
+import {
+  apiFetch,
+  computeRecommendedPosts,
+  formatDateShort,
+  trackVisitorEvent,
+} from '../lib/utils';
+import { t, toPersianDigits } from '../lib/i18n';
 
+interface ContentMatchSnippet {
+  sourceLabel: string;
+  excerptBefore: string;
+  matchedText: string;
+  excerptAfter: string;
+}
+
+export type LogicalOperatorType = 'AND' | 'OR';
+
+export interface ParsedSearchClause {
+  id: string;
+  text: string;
+  isExact: boolean;
+  negated: boolean;
+  joinWithPrev: LogicalOperatorType;
+}
+
+export interface ParsedHeroSearchQuery {
+  raw: string;
+  clauses: ParsedSearchClause[];
+  positiveTerms: string[];
+}
+
+function normalizeSearchString(input: string): string {
+  return input
+    .toLowerCase()
+    .replace(/[\u200B-\u200D\uFEFF]/g, ' ')
+    .replace(/\u064A/g, '\u06CC')
+    .replace(/\u0643/g, '\u06A9')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function parseLogicalSearchQuery(rawQuery: string): ParsedHeroSearchQuery {
+  const cleaned = rawQuery.trim();
+  if (!cleaned) {
+    return { raw: '', clauses: [], positiveTerms: [] };
+  }
+
+  // Persian logical operators encoded in Unicode escapes so code remains English-only:
+  // \u0648 = و (AND), \u06CC\u0627 = یا (OR), \u0628\u062F\u0648\u0646 = بدون (NOT)
+  const tokenRegex =
+    /(?:(-|\bNOT\b|\u0628\u062F\u0648\u0646\s+)?"([^"]+)")|(?:(-|\bNOT\b|\u0628\u062F\u0648\u0646\s+)?«([^»]+)»)|(\S+)/gi;
+
+  const rawTokens: {
+    text: string;
+    isExact: boolean;
+    explicitNegated: boolean;
+  }[] = [];
+
+  let match: RegExpExecArray | null;
+  while ((match = tokenRegex.exec(cleaned)) !== null) {
+    if (match[2] !== undefined) {
+      rawTokens.push({
+        text: match[2].trim(),
+        isExact: true,
+        explicitNegated: Boolean(match[1]),
+      });
+    } else if (match[4] !== undefined) {
+      rawTokens.push({
+        text: match[4].trim(),
+        isExact: true,
+        explicitNegated: Boolean(match[3]),
+      });
+    } else if (match[5] !== undefined) {
+      rawTokens.push({
+        text: match[5].trim(),
+        isExact: false,
+        explicitNegated: false,
+      });
+    }
+  }
+
+  const clauses: ParsedSearchClause[] = [];
+  let nextJoin: LogicalOperatorType = 'AND';
+  let nextNegated = false;
+  let currentPhraseWords: string[] = [];
+  let currentPhraseJoin: LogicalOperatorType = 'AND';
+  let currentPhraseNegated = false;
+
+  const flushCurrentPhrase = () => {
+    if (currentPhraseWords.length > 0) {
+      const merged = currentPhraseWords.join(' ').trim();
+      if (merged) {
+        clauses.push({
+          id: `clause-${clauses.length}-${merged}`,
+          text: merged,
+          isExact: false,
+          negated: currentPhraseNegated,
+          joinWithPrev: clauses.length === 0 ? 'AND' : currentPhraseJoin,
+        });
+      }
+      currentPhraseWords = [];
+      currentPhraseNegated = false;
+      currentPhraseJoin = 'AND';
+    }
+  };
+
+  for (let i = 0; i < rawTokens.length; i++) {
+    const tok = rawTokens[i];
+    const upper = tok.text.toUpperCase();
+
+    if (!tok.isExact) {
+      if (upper === 'OR' || tok.text === '||' || tok.text === '|' || tok.text === '\u06CC\u0627') {
+        flushCurrentPhrase();
+        nextJoin = 'OR';
+        continue;
+      }
+      if (upper === 'AND' || tok.text === '&&' || tok.text === '&' || tok.text === '\u0648') {
+        flushCurrentPhrase();
+        nextJoin = 'AND';
+        continue;
+      }
+      if (upper === 'NOT' || tok.text === '\u0628\u062F\u0648\u0646' || tok.text === '-' || tok.text === '!') {
+        flushCurrentPhrase();
+        nextNegated = true;
+        continue;
+      }
+    }
+
+    let termText = tok.text;
+    let isNegated = tok.explicitNegated || nextNegated;
+
+    if (!tok.isExact && (termText.startsWith('-') || termText.startsWith('!')) && termText.length > 1) {
+      flushCurrentPhrase();
+      isNegated = true;
+      termText = termText.slice(1).trim();
+      if (
+        (termText.startsWith('"') && termText.endsWith('"')) ||
+        (termText.startsWith('«') && termText.endsWith('»'))
+      ) {
+        const unquoted = termText.slice(1, -1).trim();
+        if (unquoted) {
+          clauses.push({
+            id: `clause-${clauses.length}-${unquoted}`,
+            text: unquoted,
+            isExact: true,
+            negated: true,
+            joinWithPrev: clauses.length === 0 ? 'AND' : nextJoin,
+          });
+        }
+        nextJoin = 'AND';
+        nextNegated = false;
+        continue;
+      }
+    }
+
+    if (!termText) continue;
+
+    if (tok.isExact) {
+      flushCurrentPhrase();
+      clauses.push({
+        id: `clause-${clauses.length}-${termText}`,
+        text: termText,
+        isExact: true,
+        negated: isNegated,
+        joinWithPrev: clauses.length === 0 ? 'AND' : nextJoin,
+      });
+      nextJoin = 'AND';
+      nextNegated = false;
+    } else {
+      if (currentPhraseWords.length === 0) {
+        currentPhraseJoin = clauses.length === 0 ? 'AND' : nextJoin;
+        currentPhraseNegated = isNegated;
+        nextJoin = 'AND';
+        nextNegated = false;
+      }
+      currentPhraseWords.push(termText);
+    }
+  }
+
+  flushCurrentPhrase();
+
+  const positiveTerms = clauses
+    .filter((c) => !c.negated && c.text.length > 0)
+    .map((c) => c.text);
+
+  return {
+    raw: cleaned,
+    clauses,
+    positiveTerms,
+  };
+}
+
+export function serializeSearchClauses(clauses: ParsedSearchClause[]): string {
+  return clauses
+    .map((c, idx) => {
+      const joinPrefix = idx > 0 && c.joinWithPrev === 'OR' ? '\u06CC\u0627 ' : idx > 0 ? '\u0648 ' : '';
+      const negPrefix = c.negated ? '-' : '';
+      const body = c.isExact ? `«${c.text}»` : c.text;
+      return `${joinPrefix}${negPrefix}${body}`;
+    })
+    .join(' ');
+}
+
+interface InlineFluentSearchSplit {
+  committedText: string;
+  draftInput: string;
+  committedClauses: ParsedSearchClause[];
+  trailingJoinOp: LogicalOperatorType | null;
+  trailingNegation: boolean;
+}
+
+function splitFluentInlineSearch(raw: string): InlineFluentSearchSplit {
+  if (!raw) {
+    return {
+      committedText: '',
+      draftInput: '',
+      committedClauses: [],
+      trailingJoinOp: null,
+      trailingNegation: false,
+    };
+  }
+
+  const boundaryRegex =
+    /("[^"]+"\s+|«[^»]+»\s+|(?:^|\s+)(?:\u0648|\u06CC\u0627|\u0628\u062F\u0648\u0646|AND|OR|NOT|\|\||&&)\s+|\s+[-!])/gi;
+  let splitIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = boundaryRegex.exec(raw)) !== null) {
+    const token = match[0];
+    if (token.endsWith('-') || token.endsWith('!')) {
+      splitIndex = match.index + token.length - 1;
+    } else {
+      splitIndex = match.index + token.length;
+    }
+  }
+
+  const committedText = raw.slice(0, splitIndex);
+  const draftInput = raw.slice(splitIndex);
+  const parsedCommitted = parseLogicalSearchQuery(committedText);
+
+  const trimmedCommitted = committedText.trimEnd();
+  let trailingJoinOp: LogicalOperatorType | null = null;
+  let trailingNegation = false;
+
+  if (/(?:^|\s)(?:\u06CC\u0627|OR|\|\|)$/i.test(trimmedCommitted)) {
+    trailingJoinOp = 'OR';
+  } else if (/(?:^|\s)(?:\u0648|AND|&&)$/i.test(trimmedCommitted)) {
+    trailingJoinOp = 'AND';
+  }
+  if (/(?:^|\s)(?:\u0628\u062F\u0648\u0646|NOT)$/i.test(trimmedCommitted)) {
+    trailingNegation = true;
+  }
+
+  return {
+    committedText,
+    draftInput,
+    committedClauses: parsedCommitted.clauses,
+    trailingJoinOp,
+    trailingNegation,
+  };
+}
+
+function evaluateClauseOnCorpus(clause: ParsedSearchClause, normalizedCorpus: string): boolean {
+  const target = normalizeSearchString(clause.text);
+  if (!target) return true;
+  const contains = normalizedCorpus.includes(target);
+  return clause.negated ? !contains : contains;
+}
+
+export function evaluateParsedQueryOnCorpus(
+  parsed: ParsedHeroSearchQuery,
+  rawCorpusText: string
+): boolean {
+  if (parsed.clauses.length === 0) return true;
+  const corpus = normalizeSearchString(rawCorpusText);
+
+  let currentGroupResult = true;
+  let groupInitialized = false;
+
+  for (let i = 0; i < parsed.clauses.length; i++) {
+    const clause = parsed.clauses[i];
+    const clauseVal = evaluateClauseOnCorpus(clause, corpus);
+
+    if (i === 0) {
+      currentGroupResult = clauseVal;
+      groupInitialized = true;
+    } else if (clause.joinWithPrev === 'AND') {
+      currentGroupResult = (groupInitialized ? currentGroupResult : true) && clauseVal;
+      groupInitialized = true;
+    } else {
+      if (groupInitialized && currentGroupResult) {
+        return true;
+      }
+      currentGroupResult = clauseVal;
+      groupInitialized = true;
+    }
+  }
+
+  return groupInitialized ? currentGroupResult : false;
+}
+
+function highlightMatchedTerms(text: string, terms: string[]): React.ReactNode {
+  if (!text) return null;
+  const validTerms = Array.from(
+    new Set(
+      terms
+        .map((tItem) => tItem.trim())
+        .filter((tItem) => tItem.length > 0)
+        .sort((a, b) => b.length - a.length)
+    )
+  );
+  if (validTerms.length === 0) return text;
+
+  const escaped = validTerms.map((tItem) => tItem.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  const regex = new RegExp(`(${escaped.join('|')})`, 'gi');
+  const parts = text.split(regex);
+
+  return parts.map((part, idx) => {
+    const isHit = validTerms.some((vt) => vt.toLowerCase() === part.toLowerCase());
+    if (isHit) {
+      return (
+        <mark
+          key={idx}
+          className="bg-[#1E40AF]/15 dark:bg-[#38BDF8]/25 text-[#1E40AF] dark:text-[#38BDF8] px-1 rounded font-semibold"
+        >
+          {part}
+        </mark>
+      );
+    }
+    return <React.Fragment key={idx}>{part}</React.Fragment>;
+  });
+}
+
+function buildContentSnippets(
+  post: PostRecord,
+  positiveTerms: string[],
+  fallbackQuery: string
+): ContentMatchSnippet[] {
+  const snippets: ContentMatchSnippet[] = [];
+  const candidateTerms =
+    positiveTerms.length > 0
+      ? positiveTerms
+      : fallbackQuery.trim()
+      ? [fallbackQuery.trim()]
+      : [];
+
+  const sources: { label: string; text: string }[] = [
+    {
+      label: t('posts.snippet.source_abstract'),
+      text: String(post.fields.abstract || post.fields.description || ''),
+    },
+    ...post.contentBlocks.map((b) => ({
+      label:
+        b.type === 'h1' || b.type === 'h2' || b.type === 'h3'
+          ? t('posts.snippet.source_heading')
+          : b.type === 'blockquote'
+          ? t('posts.snippet.source_quote')
+          : b.type === 'callout'
+          ? b.calloutTitle || t('posts.snippet.source_callout')
+          : t('posts.snippet.source_body'),
+      text: [
+        b.content,
+        b.calloutTitle,
+        ...(b.listItems?.map((li) => li.text) || []),
+        ...(b.tableRows?.flatMap((r) => r) || []),
+      ]
+        .filter(Boolean)
+        .join(' '),
+    })),
+  ];
+
+  if (post.fields.resources) {
+    sources.push({
+      label: t('posts.snippet.source_references'),
+      text: String(post.fields.resources),
+    });
+  }
+
+  for (const src of sources) {
+    if (!src.text) continue;
+    const cleanText = src.text
+      .replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, '$2')
+      .replace(/\[\[([^\]]+)\]\]/g, '$1')
+      .replace(/(\*\*|\*|__|~~|==|`)/g, '');
+
+    const lowerClean = cleanText.toLowerCase();
+    let matchedTerm = '';
+    let idx = -1;
+
+    for (const term of candidateTerms) {
+      const foundIdx = lowerClean.indexOf(term.toLowerCase());
+      if (foundIdx !== -1) {
+        idx = foundIdx;
+        matchedTerm = term;
+        break;
+      }
+    }
+
+    if (idx !== -1 && matchedTerm) {
+      const start = Math.max(0, idx - 58);
+      const end = Math.min(cleanText.length, idx + matchedTerm.length + 72);
+      snippets.push({
+        sourceLabel: src.label,
+        excerptBefore: (start > 0 ? '…' : '') + cleanText.slice(start, idx),
+        matchedText: cleanText.slice(idx, idx + matchedTerm.length),
+        excerptAfter:
+          cleanText.slice(idx + matchedTerm.length, end) +
+          (end < cleanText.length ? '…' : ''),
+      });
+      if (snippets.length >= 2) break;
+    }
+  }
+
+  if (snippets.length === 0) {
+    const fallbackText = String(
+      post.fields.abstract ||
+        post.fields.description ||
+        post.contentBlocks[0]?.content ||
+        ''
+    ).slice(0, 140);
+    if (fallbackText) {
+      snippets.push({
+        sourceLabel: t('posts.snippet.source_abstract_match'),
+        excerptBefore: fallbackText + '…',
+        matchedText: '',
+        excerptAfter: '',
+      });
+    }
+  }
+
+  return snippets;
+}
+
+// ============================================================================
+// GUEST MAGAZINE INDEX VIEW (/posts)
+// ============================================================================
 interface GuestPostsIndexProps {
   posts: PostRecord[];
   fieldDefinitions: FieldDefinition[];
   tags: TagRecord[];
-  onOpenPost: (postId: string) => void;
+  visitorProfile?: VisitorProfile | null;
+  onToggleLikePost?: (postId: string) => void;
+  onToggleReadLaterPost?: (postId: string) => void;
+  onOpenHistoryDrawer?: () => void;
+  onOpenPost: (postId: string, resume?: boolean) => void;
+  onOpenTag?: (tagName: string) => void;
+  onOpenTagsDirectory?: () => void;
 }
 
 export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
   posts,
   fieldDefinitions,
-  tags,
+  visitorProfile,
+  onToggleLikePost,
+  onToggleReadLaterPost,
+  onOpenHistoryDrawer,
   onOpenPost,
+  onOpenTag,
+  onOpenTagsDirectory,
 }) => {
-  const releasedPosts = posts.filter((p) => p.status === 'RELEASED');
+  const [heroSearchQuery, setHeroSearchQuery] = useState<string>('');
+  const [isSearchHelpDialogOpen, setIsSearchHelpDialogOpen] = useState<boolean>(false);
+  const heroSearchInputRef = useRef<HTMLInputElement | null>(null);
 
-  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedType, setSelectedType] = useState<string>('ALL');
   const [selectedTag, setSelectedTag] = useState<string>('ALL');
-  const [fieldFilters, setFieldFilters] = useState<Record<string, string>>({});
-  const [numberMaxFilters, setNumberMaxFilters] = useState<Record<string, number | ''>>({});
-  const [showGlobalGraph, setShowGlobalGraph] = useState<boolean>(false);
-
-  const resetAllFilters = () => {
-    setSearchQuery('');
-    setSelectedTag('ALL');
-    setFieldFilters({});
-    setNumberMaxFilters({});
-  };
-
-  const hasActiveFilters =
-    searchQuery.trim() !== '' ||
-    selectedTag !== 'ALL' ||
-    Object.values(fieldFilters).some((v) => v && v !== 'ALL') ||
-    Object.values(numberMaxFilters).some((v) => v !== '' && v !== undefined);
-
-  const filteredPosts = releasedPosts.filter((post) => {
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
-      const inTitle = post.title.toLowerCase().includes(q);
-      const inSubtitle = String(post.fields.subtitle || '').toLowerCase().includes(q);
-      const inSubSubtitle = String(post.fields.subSubtitle || '').toLowerCase().includes(q);
-      const inAbstract = String(
-        post.fields.abstract || post.fields.description || ''
-      )
-        .toLowerCase()
-        .includes(q);
-      const inResources = String(post.fields.resources || '').toLowerCase().includes(q);
-      const inAuthor = post.authorName.toLowerCase().includes(q);
-      if (
-        !inTitle &&
-        !inSubtitle &&
-        !inSubSubtitle &&
-        !inAbstract &&
-        !inResources &&
-        !inAuthor
-      ) {
-        return false;
-      }
-    }
-
-    if (selectedTag !== 'ALL' && !post.tags.includes(selectedTag)) {
-      return false;
-    }
-
-    for (const [fieldName, filterVal] of Object.entries(fieldFilters)) {
-      if (!filterVal || filterVal === 'ALL') continue;
-      const postVal = post.fields[fieldName];
-      if (postVal === undefined || postVal === null) return false;
-      const fieldDef = fieldDefinitions.find((f) => f.name === fieldName);
-      if (fieldDef?.type === 'KEYWORD') {
-        if (String(postVal).toLowerCase() !== filterVal.toLowerCase()) return false;
-      } else if (fieldDef?.type === 'DATE') {
-        if (!String(postVal).startsWith(filterVal)) return false;
-      } else {
-        if (!String(postVal).toLowerCase().includes(filterVal.toLowerCase())) return false;
-      }
-    }
-
-    for (const [fieldName, maxVal] of Object.entries(numberMaxFilters)) {
-      if (maxVal === '' || maxVal === undefined) continue;
-      const numVal = Number(post.fields[fieldName]);
-      if (Number.isNaN(numVal) || numVal > Number(maxVal)) return false;
-    }
-
-    return true;
+  const [sortBy, setSortBy] = useState<'NEWEST' | 'OLDEST' | 'READING_TIME' | 'TITLE'>(
+    'NEWEST'
+  );
+  const [dynamicFilters, setDynamicFilters] = useState<Record<string, string>>({});
+  const [isFilterMenuOpen, setIsFilterMenuOpen] = useState<boolean>(false);
+  const [openFilterSections, setOpenFilterSections] = useState<Record<string, boolean>>({
+    sort: true,
+    type: true,
+    tags: true,
+    fields: false,
   });
 
-  const leadPost = !hasActiveFilters && filteredPosts.length > 0 ? filteredPosts[0] : null;
-  const catalogPosts = leadPost ? filteredPosts.slice(1) : filteredPosts;
+  const [showGlobalGraph, setShowGlobalGraph] = useState<boolean>(false);
+  const archiveSectionRef = useRef<HTMLElement | null>(null);
 
-  const keywordFields = fieldDefinitions.filter((f) => f.type === 'KEYWORD');
-  const numberFields = fieldDefinitions.filter((f) => f.type === 'NUMBER');
-  const dateFields = fieldDefinitions.filter((f) => f.type === 'DATE');
-  const customStringFields = fieldDefinitions.filter(
-    (f) =>
-      f.type === 'STRING' &&
-      !['description', 'abstract', 'subtitle', 'subSubtitle', 'resources'].includes(f.name)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const isInputFocused =
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.isContentEditable);
+
+      if ((e.key === '/' && !isInputFocused) || ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k')) {
+        e.preventDefault();
+        heroSearchInputRef.current?.focus();
+      } else if (e.key === 'Escape') {
+        if (isSearchHelpDialogOpen) {
+          setIsSearchHelpDialogOpen(false);
+        } else if (heroSearchQuery) {
+          setHeroSearchQuery('');
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [heroSearchQuery, isSearchHelpDialogOpen]);
+
+  const releasedPosts = useMemo(
+    () => posts.filter((p) => p.status === 'RELEASED'),
+    [posts]
   );
 
-  return (
-    <div className="max-w-6xl mx-auto px-6 py-10 sm:py-14 space-y-14">
-      {/* TIER 1: LEAD MONOGRAPH MARQUEE (When unfiltered) */}
-      {leadPost && (
-        <section className="pb-12 border-b border-[#E7E2D8] dark:border-[#2E2A27]">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-stretch">
-            <div
-              onClick={() => onOpenPost(leadPost.id)}
-              className="lg:col-span-7 group cursor-pointer overflow-hidden rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#EBE6DF] dark:bg-[#262320] min-h-[320px] sm:min-h-[420px]"
-            >
-              <ImageWithFallback
-                src={leadPost.coverImage || ''}
-                alt={leadPost.title}
-                className="w-full h-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.015]"
-              />
-            </div>
+  const recommendedItems = useMemo(
+    () => computeRecommendedPosts(releasedPosts, visitorProfile || null, { limit: 3 }),
+    [releasedPosts, visitorProfile]
+  );
 
-            <div className="lg:col-span-5 flex flex-col justify-between py-2">
-              <div className="space-y-3.5">
-                <div className="flex flex-wrap items-center gap-2 text-xs text-[#78716C] dark:text-[#A8A29E] font-sans-ui">
-                  <span className="px-2 py-0.5 rounded bg-[#9A3412]/15 text-[#9A3412] dark:text-[#FB923C] font-semibold">
-                    {String(leadPost.fields.type || leadPost.tags[0] || 'تک‌نگاری')}
-                  </span>
-                  {leadPost.fields.subSubtitle && (
-                    <>
-                      <span aria-hidden="true">·</span>
-                      <span className="font-serif-display font-semibold text-[#57534E] dark:text-[#A8A29E]">
-                        {String(leadPost.fields.subSubtitle)}
-                      </span>
-                    </>
-                  )}
-                  {leadPost.fields.readingTime && (
-                    <>
-                      <span aria-hidden="true">·</span>
-                      <span className="font-mono-tabular">
-                        {leadPost.fields.readingTime} دقیقه مطالعه
-                      </span>
-                    </>
-                  )}
-                </div>
+  const hasPersonalHistory = Boolean(
+    visitorProfile &&
+      (visitorProfile.readingHistory.length > 0 || visitorProfile.likedPostIds.length > 0)
+  );
 
-                <h1
-                  onClick={() => onOpenPost(leadPost.id)}
-                  className="text-3xl sm:text-4xl lg:text-[44px] font-serif-display font-black text-[#0C0A09] dark:text-[#FAF8F5] leading-[1.15] tracking-tight cursor-pointer hover:text-[#9A3412] dark:hover:text-[#FB923C] transition-colors"
-                >
-                  {leadPost.title}
-                </h1>
+  const continueReadingItems = useMemo(() => {
+    if (!visitorProfile?.readingHistory?.length) return [];
+    return visitorProfile.readingHistory
+      .filter((h) => {
+        const pct = h.lastScrollPct || h.maxScrollPct || 0;
+        return pct >= 5 && pct < 96;
+      })
+      .sort((a, b) => Date.parse(b.lastReadAt || '') - Date.parse(a.lastReadAt || ''))
+      .map((entry) => {
+        const post = releasedPosts.find((p) => p.id === entry.postId);
+        return post ? { entry, post } : null;
+      })
+      .filter((item): item is { entry: NonNullable<typeof visitorProfile.readingHistory[0]>; post: PostRecord } => Boolean(item))
+      .slice(0, 4);
+  }, [visitorProfile?.readingHistory, releasedPosts]);
 
-                {leadPost.fields.subtitle && (
-                  <p className="text-xl font-serif-display font-bold text-[#292524] dark:text-[#E7E5E4] leading-relaxed">
-                    {String(leadPost.fields.subtitle)}
-                  </p>
-                )}
+  const readLaterQueueItems = useMemo(() => {
+    const ids = visitorProfile?.readLaterPostIds || [];
+    if (ids.length === 0) return [];
+    return ids
+      .map((id) => releasedPosts.find((p) => p.id === id))
+      .filter((p): p is PostRecord => Boolean(p));
+  }, [visitorProfile?.readLaterPostIds, releasedPosts]);
 
-                <p className="font-serif-prose text-sm text-[#57534E] dark:text-[#A8A29E] leading-relaxed">
-                  {String(leadPost.fields.abstract || leadPost.fields.description || '')}
-                </p>
+  const allDistinctTagsWithCounts = useMemo(() => {
+    const map = new Map<string, { name: string; count: number; posts: PostRecord[] }>();
+    for (const post of releasedPosts) {
+      for (const tg of post.tags) {
+        const existing = map.get(tg);
+        if (existing) {
+          existing.count += 1;
+          existing.posts.push(post);
+        } else {
+          map.set(tg, { name: tg, count: 1, posts: [post] });
+        }
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => b.count - a.count);
+  }, [releasedPosts]);
 
-                {leadPost.tags.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                    {leadPost.tags.map((t) => (
-                      <span
-                        key={t}
-                        className="text-[11px] font-mono-tabular text-[#78716C] dark:text-[#A8A29E]"
-                      >
-                        #{t}
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </div>
+  const allDistinctTypesWithCounts = useMemo(() => {
+    const map = new Map<string, { name: string; count: number; posts: PostRecord[] }>();
+    for (const post of releasedPosts) {
+      const tVal = String(post.fields.type || '').trim();
+      if (!tVal) continue;
+      const existing = map.get(tVal);
+      if (existing) {
+        existing.count += 1;
+        existing.posts.push(post);
+      } else {
+        map.set(tVal, { name: tVal, count: 1, posts: [post] });
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => b.count - a.count);
+  }, [releasedPosts]);
 
-              <div className="pt-8 mt-8 border-t border-[#E7E2D8] dark:border-[#2E2A27] flex items-center justify-between">
-                <div className="text-xs text-[#78716C] dark:text-[#A8A29E] font-sans-ui">
-                  <span>به قلم {leadPost.authorName}</span>
-                  <span aria-hidden="true"> · </span>
-                  <span>
-                    {formatDateShort(
-                      String(leadPost.fields.issueDate || leadPost.publishedAt || leadPost.updatedAt)
-                    )}
-                  </span>
-                </div>
+  const filterableFields = useMemo(() => {
+    return fieldDefinitions.filter(
+      (f) =>
+        !['description', 'abstract', 'subtitle', 'subSubtitle', 'type', 'resources'].includes(
+          f.name
+        )
+    );
+  }, [fieldDefinitions]);
 
-                <button
-                  type="button"
-                  onClick={() => onOpenPost(leadPost.id)}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-[#1C1917] dark:bg-[#F5F2EB] text-[#FBF9F5] dark:text-[#1C1917] text-xs font-medium hover:bg-[#9A3412] dark:hover:bg-[#FB923C] dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
-                >
-                  <span>مطالعه رساله</span>
-                  <ArrowLeft className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-          </div>
-        </section>
-      )}
+  const parsedHeroQuery = useMemo(
+    () => parseLogicalSearchQuery(heroSearchQuery),
+    [heroSearchQuery]
+  );
 
-      {/* TIER 2: ATTRACTIVE INTERACTIVE DYNAMIC FIELD FILTER CONSOLE */}
-      <section className="rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6]/75 dark:bg-[#1C1917] p-5 sm:p-6 space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E7E2D8] dark:border-[#2E2A27] pb-4">
-          <div className="flex items-center gap-2.5">
-            <SlidersHorizontal className="w-4 h-4 text-[#9A3412]" />
-            <h2 className="text-sm font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
-              کاوشگر اسناد و فیلدهای پژوهشی
-            </h2>
-            <span className="text-xs text-[#78716C] font-mono-tabular">
-              ({filteredPosts.length} از {releasedPosts.length} تک‌نگاری)
-            </span>
-          </div>
+  const inlineSearchSplit = useMemo(
+    () => splitFluentInlineSearch(heroSearchQuery),
+    [heroSearchQuery]
+  );
 
-          <div className="flex items-center gap-3">
-            {hasActiveFilters && (
-              <button
-                type="button"
-                onClick={resetAllFilters}
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-[#9A3412] hover:underline whitespace-nowrap shrink-0"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>پاکسازی همه فیلترها</span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => setShowGlobalGraph((v) => !v)}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                showGlobalGraph
-                  ? 'border-[#9A3412] bg-[#9A3412] text-white'
-                  : 'border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#141210] text-[#1C1917] dark:text-[#F5F2EB] hover:border-[#9A3412]'
-              }`}
-            >
-              <Share2 className="w-3.5 h-3.5" />
-              <span>{showGlobalGraph ? 'بستن گراف دانش' : 'نمای شبکه و گراف دانش'}</span>
-            </button>
-          </div>
-        </div>
+  const isHeroSearchActive = parsedHeroQuery.clauses.length > 0;
 
-        {showGlobalGraph && (
-          <div className="pt-2">
-            <KnowledgeGraphView
-              posts={releasedPosts}
-              onNavigatePost={onOpenPost}
-              title="گراف دانش اسناد و پژوهش‌های تاریخی"
-              subtitle="شبکه تعاملی ارتباط میان تمامی تک‌نگاری‌های منتشر شده بر اساس [[پیوندهای درونی]] و #برچسب‌ها"
-              heightClass="h-[440px]"
-            />
-          </div>
-        )}
+  const handleToggleJoinOperator = (clauseIdx: number) => {
+    const nextClauses = inlineSearchSplit.committedClauses.map((c, idx) =>
+      idx === clauseIdx
+        ? { ...c, joinWithPrev: (c.joinWithPrev === 'OR' ? 'AND' : 'OR') as LogicalOperatorType }
+        : c
+    );
+    const serialized = serializeSearchClauses(nextClauses);
+    setHeroSearchQuery(
+      serialized + (serialized ? ' ' : '') + inlineSearchSplit.draftInput
+    );
+    heroSearchInputRef.current?.focus();
+  };
 
-        {keywordFields.map((kwField) => {
-          const distinctValues = Array.from(
-            new Set([
-              ...(kwField.options || []),
-              ...releasedPosts
-                .map((p) => p.fields[kwField.name])
-                .filter((v): v is string => Boolean(v && typeof v === 'string')),
-            ])
+  const handleCycleClauseMode = (clauseIdx: number) => {
+    const nextClauses = inlineSearchSplit.committedClauses.map((c, idx) => {
+      if (idx !== clauseIdx) return c;
+      if (!c.isExact && !c.negated) {
+        return { ...c, isExact: true, negated: false };
+      }
+      if (c.isExact && !c.negated) {
+        return { ...c, isExact: false, negated: true };
+      }
+      return { ...c, isExact: false, negated: false };
+    });
+    const serialized = serializeSearchClauses(nextClauses);
+    setHeroSearchQuery(
+      serialized + (serialized ? ' ' : '') + inlineSearchSplit.draftInput
+    );
+    heroSearchInputRef.current?.focus();
+  };
+
+  const handleRemoveClauseChip = (clauseIdx: number) => {
+    const nextClauses = inlineSearchSplit.committedClauses.filter(
+      (_, idx) => idx !== clauseIdx
+    );
+    const serialized = serializeSearchClauses(nextClauses);
+    setHeroSearchQuery(
+      serialized + (serialized ? ' ' : '') + inlineSearchSplit.draftInput
+    );
+    heroSearchInputRef.current?.focus();
+  };
+
+  const realtimeSearchResults = useMemo(() => {
+    if (!isHeroSearchActive) {
+      return {
+        matchedTags: [] as { name: string; count: number; posts: PostRecord[] }[],
+        matchedTypes: [] as { name: string; count: number; posts: PostRecord[] }[],
+        matchedTitlePosts: [] as {
+          post: PostRecord;
+          inTitle: boolean;
+          inSubtitle: boolean;
+          inSubSubtitle: boolean;
+        }[],
+        matchedContentPosts: [] as {
+          post: PostRecord;
+          snippets: ContentMatchSnippet[];
+        }[],
+        totalCount: 0,
+      };
+    }
+
+    const matchedTags = allDistinctTagsWithCounts.filter((tagItem) => {
+      const tagCorpus = [
+        tagItem.name,
+        `#${tagItem.name}`,
+        ...tagItem.posts.map(
+          (p) => `${p.title} ${p.fields.subtitle || ''} ${p.fields.subSubtitle || ''}`
+        ),
+      ].join(' ');
+      return evaluateParsedQueryOnCorpus(parsedHeroQuery, tagCorpus);
+    });
+
+    const matchedTypes = allDistinctTypesWithCounts.filter((typeItem) => {
+      const typeCorpus = [
+        typeItem.name,
+        ...typeItem.posts.map(
+          (p) => `${p.title} ${p.fields.subtitle || ''} ${p.tags.join(' ')}`
+        ),
+      ].join(' ');
+      return evaluateParsedQueryOnCorpus(parsedHeroQuery, typeCorpus);
+    });
+
+    const matchedTitlePosts: {
+      post: PostRecord;
+      inTitle: boolean;
+      inSubtitle: boolean;
+      inSubSubtitle: boolean;
+    }[] = [];
+
+    for (const post of releasedPosts) {
+      const titleStr = post.title || '';
+      const subStr = String(post.fields.subtitle || '');
+      const subSubStr = String(post.fields.subSubtitle || '');
+      const combinedHeadings = `${titleStr} ${subStr} ${subSubStr}`;
+
+      if (evaluateParsedQueryOnCorpus(parsedHeroQuery, combinedHeadings)) {
+        const posTerms = parsedHeroQuery.positiveTerms;
+        const inTitle =
+          posTerms.length === 0 ||
+          posTerms.some((tItem) =>
+            normalizeSearchString(titleStr).includes(normalizeSearchString(tItem))
           );
-          const currentSelected = fieldFilters[kwField.name] || 'ALL';
+        const inSubtitle = posTerms.some((tItem) =>
+          normalizeSearchString(subStr).includes(normalizeSearchString(tItem))
+        );
+        const inSubSubtitle = posTerms.some((tItem) =>
+          normalizeSearchString(subSubStr).includes(normalizeSearchString(tItem))
+        );
 
-          return (
-            <div key={kwField.id} className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-medium text-[#78716C] w-24 shrink-0">
-                {kwField.label}:
-              </span>
-              <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-[#EBE6DF] dark:bg-[#262320]">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setFieldFilters((prev) => ({ ...prev, [kwField.name]: 'ALL' }))
-                  }
-                  className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
-                    currentSelected === 'ALL'
-                      ? 'bg-[#FBF9F5] dark:bg-[#141210] text-[#1C1917] dark:text-[#F5F2EB] shadow-2xs'
-                      : 'text-[#78716C] hover:text-[#1C1917] dark:hover:text-white'
-                  }`}
-                >
-                  همه {kwField.label}ها
-                </button>
-                {distinctValues.map((val) => (
-                  <button
-                    key={val}
-                    type="button"
-                    onClick={() =>
-                      setFieldFilters((prev) => ({ ...prev, [kwField.name]: val }))
-                    }
-                    className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
-                      currentSelected === val
-                        ? 'bg-[#FBF9F5] dark:bg-[#141210] text-[#9A3412] dark:text-[#FB923C] shadow-2xs'
-                        : 'text-[#78716C] hover:text-[#1C1917] dark:hover:text-white'
-                    }`}
-                  >
-                    {val}
-                  </button>
-                ))}
-              </div>
-            </div>
-          );
-        })}
+        matchedTitlePosts.push({
+          post,
+          inTitle,
+          inSubtitle,
+          inSubSubtitle,
+        });
+      }
+    }
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-1">
-          <div className="space-y-1">
-            <label className="block text-[11px] font-medium text-[#78716C]">
-              جستجو در عنوان، چکیده و توصیف
-            </label>
-            <div className="relative">
-              <Search className="w-3.5 h-3.5 text-[#78716C] absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="جستجو بر اساس کلیدواژه یا متن..."
-                className="w-full pl-8 pr-3 py-1.5 rounded-md border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#141210] text-xs"
-              />
-            </div>
-          </div>
+    const matchedContentPosts: {
+      post: PostRecord;
+      snippets: ContentMatchSnippet[];
+    }[] = [];
 
-          {numberFields.map((numField) => (
-            <div key={numField.id} className="space-y-1">
-              <label className="block text-[11px] font-medium text-[#78716C]">
-                حداکثر {numField.label}
-              </label>
-              <input
-                type="number"
-                value={numberMaxFilters[numField.name] ?? ''}
-                onChange={(e) =>
-                  setNumberMaxFilters((prev) => ({
-                    ...prev,
-                    [numField.name]: e.target.value === '' ? '' : Number(e.target.value),
-                  }))
-                }
-                placeholder={`هر مقدار...`}
-                className="w-full px-3 py-1.5 rounded-md border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#141210] text-xs font-mono-tabular"
-              />
-            </div>
-          ))}
+    for (const post of releasedPosts) {
+      const bodyText = [
+        String(post.fields.abstract || ''),
+        String(post.fields.description || ''),
+        String(post.fields.resources || ''),
+        post.rawMarkdown || '',
+        ...post.contentBlocks.map((b) =>
+          [
+            b.content,
+            b.calloutTitle,
+            ...(b.listItems?.map((li) => li.text) || []),
+            ...(b.tableRows?.flatMap((r) => r) || []),
+          ]
+            .filter(Boolean)
+            .join(' ')
+        ),
+      ].join(' ');
 
-          {dateFields.map((dtField) => (
-            <div key={dtField.id} className="space-y-1">
-              <label className="block text-[11px] font-medium text-[#78716C]">
-                {dtField.label}
-              </label>
-              <input
-                type="date"
-                value={fieldFilters[dtField.name] || ''}
-                onChange={(e) =>
-                  setFieldFilters((prev) => ({ ...prev, [dtField.name]: e.target.value }))
-                }
-                className="w-full px-3 py-1.5 rounded-md border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#141210] text-xs font-mono-tabular"
-              />
-            </div>
-          ))}
+      if (evaluateParsedQueryOnCorpus(parsedHeroQuery, bodyText)) {
+        matchedContentPosts.push({
+          post,
+          snippets: buildContentSnippets(
+            post,
+            parsedHeroQuery.positiveTerms,
+            heroSearchQuery
+          ),
+        });
+      }
+    }
 
-          {customStringFields.map((strField) => (
-            <div key={strField.id} className="space-y-1">
-              <label className="block text-[11px] font-medium text-[#78716C]">
-                {strField.label}
-              </label>
-              <input
-                type="text"
-                value={fieldFilters[strField.name] || ''}
-                onChange={(e) =>
-                  setFieldFilters((prev) => ({ ...prev, [strField.name]: e.target.value }))
-                }
-                placeholder={`فیلتر بر اساس ${strField.label}...`}
-                className="w-full px-3 py-1.5 rounded-md border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#141210] text-xs"
-              />
-            </div>
-          ))}
+    const totalCount =
+      matchedTags.length +
+      matchedTypes.length +
+      matchedTitlePosts.length +
+      matchedContentPosts.length;
 
-          <div className="space-y-1">
-            <label className="block text-[11px] font-medium text-[#78716C]">
-              برچسب موضوعی
-            </label>
-            <select
-              value={selectedTag}
-              onChange={(e) => setSelectedTag(e.target.value)}
-              className="w-full px-3 py-1.5 rounded-md border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#141210] text-xs"
-            >
-              <option value="ALL">همه برچسب‌ها ({tags.length})</option>
-              {tags.map((t) => (
-                <option key={t.id} value={t.name}>
-                  #{t.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-      </section>
+    return {
+      matchedTags,
+      matchedTypes,
+      matchedTitlePosts,
+      matchedContentPosts,
+      totalCount,
+    };
+  }, [
+    isHeroSearchActive,
+    parsedHeroQuery,
+    heroSearchQuery,
+    allDistinctTagsWithCounts,
+    allDistinctTypesWithCounts,
+    releasedPosts,
+  ]);
 
-      {/* TIER 3: EDITORIAL MONOGRAPH GRID */}
-      <section className="space-y-6">
-        <div className="flex items-center justify-between border-b border-[#E7E2D8] dark:border-[#2E2A27] pb-3">
-          <h2 className="text-xl font-serif-display font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
-            {hasActiveFilters ? 'نتایج جستجو در اسناد بایگانی' : 'رساله‌ها و تک‌نگاری‌های پژوهشی اخیر'}
-          </h2>
-          <span className="text-xs text-[#78716C] font-mono-tabular">
-            نمایش {filteredPosts.length} سند تاریخی
+  const filteredPosts = useMemo(() => {
+    const matched = releasedPosts.filter((post) => {
+      if (selectedType !== 'ALL' && String(post.fields.type || '') !== selectedType) {
+        return false;
+      }
+
+      if (selectedTag !== 'ALL' && !post.tags.includes(selectedTag)) {
+        return false;
+      }
+
+      for (const [fieldName, filterVal] of Object.entries(dynamicFilters)) {
+        const trimmed = String(filterVal || '').trim();
+        if (!trimmed || trimmed === 'ALL') continue;
+        const postFieldVal = post.fields[fieldName];
+        if (postFieldVal === undefined || postFieldVal === null) return false;
+        if (
+          !String(postFieldVal)
+            .toLowerCase()
+            .includes(trimmed.toLowerCase())
+        ) {
+          return false;
+        }
+      }
+
+      return true;
+    });
+
+    return [...matched].sort((a, b) => {
+      if (sortBy === 'OLDEST') {
+        const da = Date.parse(String(a.fields.issueDate || a.publishedAt || a.createdAt));
+        const db = Date.parse(String(b.fields.issueDate || b.publishedAt || b.createdAt));
+        return da - db;
+      }
+      if (sortBy === 'READING_TIME') {
+        return Number(b.fields.readingTime || 0) - Number(a.fields.readingTime || 0);
+      }
+      if (sortBy === 'TITLE') {
+        return a.title.localeCompare(b.title, 'fa');
+      }
+      const da = Date.parse(String(a.fields.issueDate || a.publishedAt || a.createdAt));
+      const db = Date.parse(String(b.fields.issueDate || b.publishedAt || b.createdAt));
+      return db - da;
+    });
+  }, [releasedPosts, selectedType, selectedTag, dynamicFilters, sortBy]);
+
+  const dynamicFilterActiveCount = Object.values(dynamicFilters).filter(
+    (v) => v && v !== 'ALL'
+  ).length;
+
+  const activeFilterCount =
+    (selectedType !== 'ALL' ? 1 : 0) +
+    (selectedTag !== 'ALL' ? 1 : 0) +
+    (sortBy !== 'NEWEST' ? 1 : 0) +
+    dynamicFilterActiveCount;
+
+  const hasActiveFilters = activeFilterCount > 0;
+
+  const resetAllFilters = () => {
+    setSelectedType('ALL');
+    setSelectedTag('ALL');
+    setSortBy('NEWEST');
+    setDynamicFilters({});
+  };
+
+  const toggleFilterAccordionSection = (sectionKey: string) => {
+    setOpenFilterSections((prev) => ({
+      ...prev,
+      [sectionKey]: !prev[sectionKey],
+    }));
+  };
+
+  const handleSelectTagFromHeroSearch = (tagName: string) => {
+    setSelectedTag(tagName);
+    setHeroSearchQuery('');
+    setTimeout(() => {
+      archiveSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
+  };
+
+  const handleSelectTypeFromHeroSearch = (typeName: string) => {
+    setSelectedType(typeName);
+    setHeroSearchQuery('');
+    setTimeout(() => {
+      archiveSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
+  };
+
+  const renderCollapsibleFilterMenuContent = (isSheetOrDrawer = false) => (
+    <div className="flex flex-col h-full">
+      <div className="flex items-center justify-between gap-2 px-4 py-3.5 border-b border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/90 dark:bg-[#111A2E]">
+        <div className="flex items-center gap-2">
+          <SlidersHorizontal className="w-4 h-4 text-[#1E40AF] dark:text-[#38BDF8]" />
+          <span className="text-xs font-serif-display font-bold text-[#0F172A] dark:text-[#F8FAFC]">
+            {t('posts.filter.drawer_title')}
           </span>
+          {activeFilterCount > 0 && (
+            <span className="px-1.5 py-0.5 rounded-full bg-[#1E40AF] text-white text-[10px] font-mono-tabular font-semibold">
+              {toPersianDigits(activeFilterCount)}
+            </span>
+          )}
         </div>
 
-        {filteredPosts.length === 0 ? (
-          <div className="py-16 text-center rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6]/40 dark:bg-[#1C1917]/40 space-y-3">
-            <BookOpen className="w-7 h-7 text-[#78716C] mx-auto opacity-60" />
-            <div className="text-base font-serif-display font-medium">
-              هیچ رساله‌ای با فیلترهای انتخابی مطابقت ندارد
-            </div>
-            <p className="text-xs text-[#78716C] max-w-md mx-auto">
-              لطفاً برخی از فیلترهای انتخابی را پاک کنید یا عبارت کلی‌تری را جستجو فرمایید.
-            </p>
+        <div className="flex items-center gap-1.5">
+          {hasActiveFilters && (
             <button
               type="button"
               onClick={resetAllFilters}
-              className="px-4 py-2 rounded-md bg-[#9A3412] text-white text-xs font-medium hover:bg-[#7C2D12]"
+              className="px-2 py-1 rounded text-[11px] font-medium text-[#1E40AF] dark:text-[#38BDF8] hover:bg-[#1E40AF]/10 transition-colors"
             >
-              پاکسازی همه فیلترها
+              {t('common.clear_all')}
             </button>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-            {(hasActiveFilters ? filteredPosts : catalogPosts).map((post) => {
-              const mediaGroupBlock = post.contentBlocks.find((b) => b.type === 'media-group');
-              const mediaPlateCount = mediaGroupBlock?.mediaItems?.length || 0;
+          )}
+          <button
+            type="button"
+            onClick={() => setIsFilterMenuOpen(false)}
+            title={t('posts.filter.close_tooltip')}
+            className="p-1 rounded-md text-[#64748B] hover:text-[#0F172A] dark:hover:text-white hover:bg-[#E2E8F0] dark:hover:bg-[#1E293B] transition-colors"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
 
-              return (
-                <article
-                  key={post.id}
-                  onClick={() => onOpenPost(post.id)}
-                  className="group cursor-pointer flex flex-col justify-between border-b border-[#E7E2D8] dark:border-[#2E2A27] pb-6"
+      <div
+        className={`divide-y divide-[#E2E8F0] dark:divide-[#1E293B] overflow-y-auto ${
+          isSheetOrDrawer ? 'max-h-[65vh] md:max-h-[calc(100vh-70px)]' : ''
+        }`}
+      >
+        {/* 1. Sort Order Section */}
+        <div className="p-3.5">
+          <button
+            type="button"
+            onClick={() => toggleFilterAccordionSection('sort')}
+            className="w-full flex items-center justify-between text-right text-xs font-semibold text-[#0F172A] dark:text-[#F8FAFC]"
+          >
+            <span className="flex items-center gap-1.5">
+              <span>{t('posts.filter.sort_heading')}</span>
+              {sortBy !== 'NEWEST' && (
+                <span className="w-2 h-2 rounded-full bg-[#1E40AF]" />
+              )}
+            </span>
+            <ChevronDown
+              className={`w-4 h-4 text-[#64748B] transition-transform ${
+                openFilterSections.sort ? 'rotate-180' : ''
+              }`}
+            />
+          </button>
+
+          {openFilterSections.sort && (
+            <div className="mt-3 grid grid-cols-1 gap-1.5">
+              {(
+                [
+                  { id: 'NEWEST', label: t('posts.filter.sort_newest') },
+                  { id: 'OLDEST', label: t('posts.filter.sort_oldest') },
+                  { id: 'READING_TIME', label: t('posts.filter.sort_reading_time') },
+                  { id: 'TITLE', label: t('posts.filter.sort_title') },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setSortBy(opt.id)}
+                  className={`w-full text-right px-3 py-1.5 rounded-md text-xs transition-colors flex items-center justify-between ${
+                    sortBy === opt.id
+                      ? 'bg-[#1E40AF] text-white font-semibold'
+                      : 'bg-[#F8FAFC] dark:bg-[#0B111E] text-[#475569] dark:text-[#94A3B8] hover:bg-[#E2E8F0] dark:hover:bg-[#1E293B]'
+                  }`}
                 >
-                  <div className="space-y-3.5">
-                    <div className="aspect-[4/3] w-full overflow-hidden rounded-md border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#EBE6DF] dark:bg-[#262320]">
-                      <ImageWithFallback
-                        src={post.coverImage || ''}
-                        alt={post.title}
-                        className="w-full h-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.02]"
+                  <span>{opt.label}</span>
+                  {sortBy === opt.id && <span className="text-[10px]">✓</span>}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* 2. Monograph Type Section */}
+        <div className="p-3.5">
+          <button
+            type="button"
+            onClick={() => toggleFilterAccordionSection('type')}
+            className="w-full flex items-center justify-between text-right text-xs font-semibold text-[#0F172A] dark:text-[#F8FAFC]"
+          >
+            <span className="flex items-center gap-1.5">
+              <span>{t('posts.filter.type_heading')}</span>
+              {selectedType !== 'ALL' && (
+                <span className="px-1.5 py-0.2 rounded bg-[#1E40AF]/15 text-[#1E40AF] dark:text-[#38BDF8] text-[10px]">
+                  {selectedType}
+                </span>
+              )}
+            </span>
+            <ChevronDown
+              className={`w-4 h-4 text-[#64748B] transition-transform ${
+                openFilterSections.type ? 'rotate-180' : ''
+              }`}
+            />
+          </button>
+
+          {openFilterSections.type && (
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() => setSelectedType('ALL')}
+                className={`px-2.5 py-1 rounded-md text-xs transition-colors ${
+                  selectedType === 'ALL'
+                    ? 'bg-[#1E40AF] text-white font-semibold'
+                    : 'bg-[#F8FAFC] dark:bg-[#0B111E] border border-[#E2E8F0] dark:border-[#1E293B] text-[#475569] dark:text-[#94A3B8]'
+                }`}
+              >
+                {t('posts.filter.all_types', { count: releasedPosts.length })}
+              </button>
+              {allDistinctTypesWithCounts.map((tp) => (
+                <button
+                  key={tp.name}
+                  type="button"
+                  onClick={() =>
+                    setSelectedType(selectedType === tp.name ? 'ALL' : tp.name)
+                  }
+                  className={`px-2.5 py-1 rounded-md text-xs transition-colors ${
+                    selectedType === tp.name
+                      ? 'bg-[#1E40AF] text-white font-semibold'
+                      : 'bg-[#F8FAFC] dark:bg-[#0B111E] border border-[#E2E8F0] dark:border-[#1E293B] text-[#475569] dark:text-[#94A3B8] hover:border-[#1E40AF]'
+                  }`}
+                >
+                  {tp.name} ({toPersianDigits(tp.count)})
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* 3. Thematic Tags Section */}
+        <div className="p-3.5">
+          <button
+            type="button"
+            onClick={() => toggleFilterAccordionSection('tags')}
+            className="w-full flex items-center justify-between text-right text-xs font-semibold text-[#0F172A] dark:text-[#F8FAFC]"
+          >
+            <span className="flex items-center gap-1.5">
+              <span>{t('posts.filter.tags_heading')}</span>
+              {selectedTag !== 'ALL' && (
+                <span className="px-1.5 py-0.2 rounded bg-[#1E40AF]/15 text-[#1E40AF] dark:text-[#38BDF8] text-[10px] font-mono-tabular">
+                  #{selectedTag}
+                </span>
+              )}
+            </span>
+            <ChevronDown
+              className={`w-4 h-4 text-[#64748B] transition-transform ${
+                openFilterSections.tags ? 'rotate-180' : ''
+              }`}
+            />
+          </button>
+
+          {openFilterSections.tags && (
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() => setSelectedTag('ALL')}
+                className={`px-2.5 py-1 rounded-md text-xs transition-colors ${
+                  selectedTag === 'ALL'
+                    ? 'bg-[#0F172A] dark:bg-[#F8FAFC] text-white dark:text-[#0F172A] font-semibold'
+                    : 'bg-[#F8FAFC] dark:bg-[#0B111E] border border-[#E2E8F0] dark:border-[#1E293B] text-[#475569] dark:text-[#94A3B8]'
+                }`}
+              >
+                {t('posts.filter.all_tags')}
+              </button>
+              {allDistinctTagsWithCounts.map((tg) => (
+                <button
+                  key={tg.name}
+                  type="button"
+                  onClick={() =>
+                    setSelectedTag(selectedTag === tg.name ? 'ALL' : tg.name)
+                  }
+                  className={`px-2.5 py-1 rounded-md text-xs font-mono-tabular transition-colors ${
+                    selectedTag === tg.name
+                      ? 'bg-[#0F172A] dark:bg-[#F8FAFC] text-white dark:text-[#0F172A] font-semibold'
+                      : 'bg-[#F8FAFC] dark:bg-[#0B111E] border border-[#E2E8F0] dark:border-[#1E293B] text-[#475569] dark:text-[#94A3B8] hover:border-[#1E40AF]'
+                  }`}
+                >
+                  #{tg.name} ({toPersianDigits(tg.count)})
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* 4. Dynamic Archival Fields Section */}
+        <div className="p-3.5">
+          <button
+            type="button"
+            onClick={() => toggleFilterAccordionSection('fields')}
+            className="w-full flex items-center justify-between text-right text-xs font-semibold text-[#0F172A] dark:text-[#F8FAFC]"
+          >
+            <span className="flex items-center gap-1.5">
+              <span>{t('posts.filter.fields_heading')}</span>
+              {dynamicFilterActiveCount > 0 && (
+                <span className="px-1.5 py-0.2 rounded-full bg-[#1E40AF] text-white text-[10px] font-mono-tabular">
+                  {toPersianDigits(dynamicFilterActiveCount)}
+                </span>
+              )}
+            </span>
+            <ChevronDown
+              className={`w-4 h-4 text-[#64748B] transition-transform ${
+                openFilterSections.fields ? 'rotate-180' : ''
+              }`}
+            />
+          </button>
+
+          {openFilterSections.fields && (
+            <div className="mt-3 space-y-3">
+              {filterableFields.map((fieldDef) => {
+                const distinctValues = Array.from(
+                  new Set(
+                    releasedPosts
+                      .map((p) => p.fields[fieldDef.name])
+                      .filter(
+                        (v): v is string | number =>
+                          v !== undefined && v !== null && String(v).trim() !== ''
+                      )
+                      .map((v) => String(v))
+                  )
+                );
+
+                return (
+                  <div key={fieldDef.id} className="space-y-1">
+                    <label className="block text-[11px] font-medium text-[#64748B] dark:text-[#94A3B8]">
+                      {fieldDef.label}
+                    </label>
+                    {distinctValues.length > 0 && distinctValues.length <= 8 ? (
+                      <select
+                        value={dynamicFilters[fieldDef.name] || 'ALL'}
+                        onChange={(e) =>
+                          setDynamicFilters((prev) => ({
+                            ...prev,
+                            [fieldDef.name]: e.target.value,
+                          }))
+                        }
+                        className="w-full px-2.5 py-1.5 rounded-md border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-xs"
+                      >
+                        <option value="ALL">
+                          {t('posts.filter.all_field_values', { label: fieldDef.label })}
+                        </option>
+                        {distinctValues.map((val) => (
+                          <option key={val} value={val}>
+                            {toPersianDigits(val)}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input
+                        type="text"
+                        value={dynamicFilters[fieldDef.name] || ''}
+                        onChange={(e) =>
+                          setDynamicFilters((prev) => ({
+                            ...prev,
+                            [fieldDef.name]: e.target.value,
+                          }))
+                        }
+                        placeholder={t('posts.filter.search_field_placeholder', {
+                          label: fieldDef.label,
+                        })}
+                        className="w-full px-2.5 py-1.5 rounded-md border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-xs"
                       />
-                    </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
 
-                    <div className="flex flex-wrap items-center gap-1.5 text-xs text-[#78716C] dark:text-[#A8A29E] font-sans-ui">
-                      <span className="px-2 py-0.5 rounded bg-[#9A3412]/10 text-[#9A3412] dark:text-[#FB923C] font-semibold">
-                        {String(post.fields.type || post.tags[0] || 'تک‌نگاری')}
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 sm:py-6">
+      <div
+        className={`${
+          isFilterMenuOpen && !isHeroSearchActive
+            ? 'lg:flex lg:items-start lg:gap-7'
+            : ''
+        }`}
+      >
+        <div className="flex-1 min-w-0 space-y-6">
+          {/* ==========================================================================
+              SECTIONS 1 & 2 OF FIRST SCROLL:
+              Compact Editorial Hero Banner + Logical Search Box
+             ========================================================================== */}
+          <section className="relative overflow-hidden rounded-2xl border border-[#CBD5E1] dark:border-[#1E293B] bg-[#F1F5F9] dark:bg-[#111A2E] px-5 py-6 sm:px-8 sm:py-7 shadow-xs">
+            {/* Cool Persian Blue & Sky Blue Mesh Gradient + Subtle Amber Glow */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 opacity-75 dark:opacity-35"
+              style={{
+                background:
+                  'radial-gradient(circle at 86% 18%, rgba(30, 64, 175, 0.14) 0%, transparent 50%), radial-gradient(circle at 14% 82%, rgba(2, 132, 199, 0.12) 0%, transparent 55%), radial-gradient(circle at 52% 48%, rgba(217, 119, 6, 0.06) 0%, transparent 62%)',
+              }}
+            />
+
+            {/* Bespoke SVG Architectural Line-Art Watermark (Persian Blue & Sky Blue) */}
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 600 220"
+              className="pointer-events-none absolute left-0 top-0 h-full w-auto opacity-15 dark:opacity-15 text-[#1E40AF] dark:text-[#38BDF8]"
+              fill="none"
+            >
+              <circle cx="95" cy="110" r="88" stroke="currentColor" strokeWidth="1" />
+              <circle
+                cx="95"
+                cy="110"
+                r="62"
+                stroke="#0284C7"
+                strokeWidth="0.9"
+                strokeDasharray="4 4"
+              />
+              <polygon
+                points="95,22 157,58 157,162 95,198 33,162 33,58"
+                stroke="currentColor"
+                strokeWidth="0.9"
+              />
+              <polygon
+                points="95,48 139,110 95,172 51,110"
+                stroke="#0284C7"
+                strokeWidth="0.9"
+              />
+              <line x1="0" y1="110" x2="260" y2="110" stroke="currentColor" strokeWidth="0.6" />
+              <line x1="95" y1="0" x2="95" y2="220" stroke="currentColor" strokeWidth="0.6" />
+            </svg>
+
+            <div className="relative z-10 max-w-4xl mx-auto space-y-5">
+              {/* SECTION 1: Hero Identity & Quick Stats */}
+              <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-2 text-[11px] font-mono-tabular uppercase tracking-wider text-[#1E40AF] dark:text-[#38BDF8] font-sans-ui">
+                    <Compass className="w-3.5 h-3.5" />
+                    <span>{t('posts.hero.badge')}</span>
+                  </div>
+                  <h1 className="text-2xl sm:text-3xl lg:text-4xl font-serif-display font-black text-[#0F172A] dark:text-[#F8FAFC] leading-tight">
+                    {t('posts.hero.title')}
+                  </h1>
+                  <p className="text-xs sm:text-sm font-serif-prose text-[#475569] dark:text-[#94A3B8] max-w-2xl leading-relaxed">
+                    {t('posts.hero.subtitle')}
+                  </p>
+                </div>
+
+                {/* Compact Live Archival Counter Pills */}
+                <div className="flex items-center gap-2 shrink-0 font-sans-ui text-xs">
+                  <div className="px-3 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC]/85 dark:bg-[#0B111E]/85">
+                    <span className="font-mono-tabular font-bold text-[#0F172A] dark:text-[#F8FAFC]">
+                      {toPersianDigits(releasedPosts.length)}
+                    </span>{' '}
+                    <span className="text-[#64748B] dark:text-[#94A3B8]">
+                      {t('posts.hero.stat_posts')}
+                    </span>
+                  </div>
+                  <div className="px-3 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC]/85 dark:bg-[#0B111E]/85">
+                    <span className="font-mono-tabular font-bold text-[#1E40AF] dark:text-[#38BDF8]">
+                      {toPersianDigits(allDistinctTagsWithCounts.length)}
+                    </span>{' '}
+                    <span className="text-[#64748B] dark:text-[#94A3B8]">
+                      {t('posts.hero.stat_tags')}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* SECTION 2: Fluent All-Inside-Searchbox Logical Search Experience */}
+              <div className="space-y-2.5">
+                <div
+                  onClick={() => heroSearchInputRef.current?.focus()}
+                  className="cursor-text min-h-[52px] px-3.5 py-2 rounded-xl border-2 border-[#CBD5E1] dark:border-[#1E293B] focus-within:border-[#1E40AF] bg-[#F8FAFC] dark:bg-[#0B111E] shadow-sm transition-all flex flex-wrap items-center gap-1.5"
+                >
+                  <Search className="w-5 h-5 text-[#1E40AF] dark:text-[#38BDF8] shrink-0 ml-1" />
+
+                  {/* Fluent Inline Committed Chips & Logical Operators directly inside the Searchbox */}
+                  {inlineSearchSplit.committedClauses.map((clause, idx) => (
+                    <React.Fragment key={clause.id}>
+                      {idx > 0 && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleToggleJoinOperator(idx);
+                          }}
+                          title={t('posts.search.toggle_operator_tooltip')}
+                          className={`px-1.5 py-0.5 rounded text-[11px] font-sans-ui font-bold transition-colors whitespace-nowrap shrink-0 ${
+                            clause.joinWithPrev === 'OR'
+                              ? 'bg-[#0284C7]/15 text-[#0284C7] dark:bg-[#38BDF8]/20 dark:text-[#38BDF8] border border-[#0284C7]/30'
+                              : 'bg-[#E2E8F0] dark:bg-[#1E293B] text-[#475569] dark:text-[#CBD5E1] border border-[#CBD5E1] dark:border-[#334155]'
+                          }`}
+                        >
+                          {clause.joinWithPrev === 'OR'
+                            ? t('posts.search.op_or')
+                            : t('posts.search.op_and')}
+                        </button>
+                      )}
+
+                      <span
+                        onClick={(e) => e.stopPropagation()}
+                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-xs font-sans-ui transition-colors whitespace-nowrap shrink-0 ${
+                          clause.negated
+                            ? 'border-[#DC2626]/35 bg-[#DC2626]/10 text-[#DC2626] dark:text-[#F87171]'
+                            : clause.isExact
+                            ? 'border-[#1E40AF]/45 bg-[#1E40AF]/12 text-[#1E40AF] dark:text-[#38BDF8] dark:border-[#38BDF8]/40'
+                            : 'border-[#CBD5E1] dark:border-[#1E293B] bg-[#F1F5F9] dark:bg-[#111A2E] text-[#0F172A] dark:text-[#F1F5F9]'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleCycleClauseMode(idx)}
+                          title={t('posts.search.cycle_clause_tooltip')}
+                          className="inline-flex items-center gap-1 font-semibold hover:underline"
+                        >
+                          {clause.negated && (
+                            <span className="text-[10px] font-mono-tabular opacity-85">
+                              {t('posts.search.not_prefix')}
+                            </span>
+                          )}
+                          <span>{clause.isExact ? `«${clause.text}»` : clause.text}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveClauseChip(idx)}
+                          title={t('common.delete')}
+                          className="opacity-60 hover:opacity-100 p-0.5 rounded hover:bg-black/5 dark:hover:bg-white/10"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
                       </span>
-                      {post.fields.subSubtitle && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span className="font-serif-display font-semibold text-[#57534E] dark:text-[#A8A29E] truncate max-w-[180px]">
-                            {String(post.fields.subSubtitle)}
-                          </span>
-                        </>
-                      )}
-                      {mediaPlateCount > 0 && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span className="font-mono-tabular">{mediaPlateCount} صفحه تصویری</span>
-                        </>
-                      )}
-                    </div>
+                    </React.Fragment>
+                  ))}
 
-                    <h3 className="text-2xl font-serif-display font-bold text-[#0C0A09] dark:text-[#FAF8F5] group-hover:text-[#9A3412] dark:group-hover:text-[#FB923C] transition-colors leading-snug">
-                      {post.title}
-                    </h3>
+                  {/* Active Pending Operator Pill */}
+                  {inlineSearchSplit.trailingJoinOp && (
+                    <span className="px-1.5 py-0.5 rounded text-[11px] font-sans-ui font-bold bg-[#1E40AF]/15 text-[#1E40AF] dark:text-[#38BDF8] border border-[#1E40AF]/30 whitespace-nowrap shrink-0">
+                      {inlineSearchSplit.trailingJoinOp === 'OR'
+                        ? t('posts.search.op_or')
+                        : t('posts.search.op_and')}
+                    </span>
+                  )}
+                  {inlineSearchSplit.trailingNegation && (
+                    <span className="px-1.5 py-0.5 rounded text-[11px] font-sans-ui font-bold bg-[#DC2626]/15 text-[#DC2626] dark:text-[#F87171] border border-[#DC2626]/30 whitespace-nowrap shrink-0">
+                      {t('posts.search.op_not')}
+                    </span>
+                  )}
 
-                    {post.fields.subtitle && (
-                      <p className="font-serif-display font-medium text-sm text-[#44403C] dark:text-[#D6D3D1] line-clamp-2 leading-relaxed">
-                        {String(post.fields.subtitle)}
-                      </p>
+                  {/* Seamless Inline Text Input */}
+                  <input
+                    ref={heroSearchInputRef}
+                    type="text"
+                    value={inlineSearchSplit.draftInput}
+                    onChange={(e) =>
+                      setHeroSearchQuery(inlineSearchSplit.committedText + e.target.value)
+                    }
+                    onKeyDown={(e) => {
+                      if (
+                        e.key === 'Backspace' &&
+                        inlineSearchSplit.draftInput === '' &&
+                        heroSearchQuery.length > 0
+                      ) {
+                        e.preventDefault();
+                        setHeroSearchQuery(heroSearchQuery.trimEnd());
+                      }
+                    }}
+                    placeholder={
+                      inlineSearchSplit.committedClauses.length === 0
+                        ? t('posts.search.placeholder')
+                        : t('posts.search.placeholder_continue')
+                    }
+                    className="flex-1 min-w-[180px] py-1.5 px-1 bg-transparent text-sm sm:text-base font-sans-ui text-[#0F172A] dark:text-[#F8FAFC] placeholder:text-[#64748B] focus:outline-none"
+                    aria-label={t('posts.search.aria_label')}
+                  />
+
+                  {/* Trailing Live Counter, Clear Button & '?' Search Rules Dialog Trigger */}
+                  <div
+                    onClick={(e) => e.stopPropagation()}
+                    className="flex items-center gap-1.5 shrink-0 font-sans-ui mr-auto"
+                  >
+                    {isHeroSearchActive && (
+                      <>
+                        <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#1E40AF]/12 dark:bg-[#38BDF8]/15 text-[#1E40AF] dark:text-[#38BDF8] text-xs font-mono-tabular font-semibold whitespace-nowrap">
+                          {t('posts.search.results_count', {
+                            count: realtimeSearchResults.totalCount,
+                          })}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setHeroSearchQuery('');
+                            heroSearchInputRef.current?.focus();
+                          }}
+                          title={t('posts.search.clear_tooltip')}
+                          className="p-1 rounded-lg text-[#64748B] hover:text-[#0F172A] dark:hover:text-white hover:bg-[#E2E8F0] dark:hover:bg-[#1E293B] transition-colors"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </>
                     )}
 
-                    <p className="font-serif-prose text-sm text-[#57534E] dark:text-[#A8A29E] line-clamp-3 leading-relaxed">
-                      {String(post.fields.abstract || post.fields.description || '')}
-                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setIsSearchHelpDialogOpen(true)}
+                      title={t('posts.search.help_title')}
+                      aria-label={t('posts.search.help_title')}
+                      className="w-7 h-7 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9] dark:bg-[#111A2E] hover:border-[#1E40AF] text-[#475569] dark:text-[#94A3B8] hover:text-[#1E40AF] dark:hover:text-[#38BDF8] inline-flex items-center justify-center transition-colors shrink-0"
+                    >
+                      <HelpCircle className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
 
-                    {post.tags.length > 0 && (
-                      <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                        {post.tags.slice(0, 4).map((t) => (
-                          <span
-                            key={t}
-                            className="text-[11px] font-mono-tabular text-[#78716C]"
+                {/* '?' HANDY & SIMPLE SEARCH RULES DIALOG */}
+                {isSearchHelpDialogOpen && (
+                  <div
+                    dir="rtl"
+                    onClick={() => setIsSearchHelpDialogOpen(false)}
+                    className="fixed inset-0 z-50 bg-black/45 backdrop-blur-[1px] flex items-center justify-center p-4 font-sans-ui"
+                  >
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      className="w-full max-w-lg rounded-2xl border border-[#CBD5E1] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-[#0F172A] dark:text-[#F8FAFC] shadow-2xl overflow-hidden"
+                    >
+                      <div className="px-5 py-4 border-b border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9] dark:bg-[#111A2E] flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <HelpCircle className="w-4 h-4 text-[#1E40AF] dark:text-[#38BDF8]" />
+                          <h3 className="text-sm sm:text-base font-serif-display font-bold">
+                            {t('posts.search.help_title')}
+                          </h3>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setIsSearchHelpDialogOpen(false)}
+                          className="p-1 rounded-md text-[#64748B] hover:text-[#0F172A] dark:hover:text-white"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+
+                      <div className="p-5 space-y-3 text-xs leading-relaxed">
+                        <p className="text-[#475569] dark:text-[#94A3B8]">
+                          {t('posts.search.help_intro')}
+                        </p>
+
+                        <div className="space-y-2">
+                          <div className="p-3 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/65 dark:bg-[#111A2E] flex items-center justify-between gap-3">
+                            <div className="space-y-0.5">
+                              <div className="font-bold text-[#1E40AF] dark:text-[#38BDF8]">
+                                {t('posts.search.rule_exact_title')}
+                              </div>
+                              <div className="text-[#475569] dark:text-[#94A3B8]">
+                                {t('posts.search.rule_exact_desc')}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setHeroSearchQuery(`${t('posts.search.sample_exact')} `);
+                                setIsSearchHelpDialogOpen(false);
+                                heroSearchInputRef.current?.focus();
+                              }}
+                              className="px-2.5 py-1.5 rounded-lg border border-[#CBD5E1] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] hover:border-[#1E40AF] font-mono-tabular text-[11px] shrink-0"
+                            >
+                              {t('posts.search.sample_exact')}
+                            </button>
+                          </div>
+
+                          <div className="p-3 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/65 dark:bg-[#111A2E] flex items-center justify-between gap-3">
+                            <div className="space-y-0.5">
+                              <div className="font-bold text-[#0F172A] dark:text-[#F8FAFC]">
+                                {t('posts.search.rule_and_title')}
+                              </div>
+                              <div className="text-[#475569] dark:text-[#94A3B8]">
+                                {t('posts.search.rule_and_desc')}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setHeroSearchQuery(`${t('posts.search.sample_and')} `);
+                                setIsSearchHelpDialogOpen(false);
+                                heroSearchInputRef.current?.focus();
+                              }}
+                              className="px-2.5 py-1.5 rounded-lg border border-[#CBD5E1] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] hover:border-[#1E40AF] font-mono-tabular text-[11px] shrink-0"
+                            >
+                              {t('posts.search.sample_and')}
+                            </button>
+                          </div>
+
+                          <div className="p-3 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/65 dark:bg-[#111A2E] flex items-center justify-between gap-3">
+                            <div className="space-y-0.5">
+                              <div className="font-bold text-[#0284C7] dark:text-[#38BDF8]">
+                                {t('posts.search.rule_or_title')}
+                              </div>
+                              <div className="text-[#475569] dark:text-[#94A3B8]">
+                                {t('posts.search.rule_or_desc')}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setHeroSearchQuery(`${t('posts.search.sample_or')} `);
+                                setIsSearchHelpDialogOpen(false);
+                                heroSearchInputRef.current?.focus();
+                              }}
+                              className="px-2.5 py-1.5 rounded-lg border border-[#CBD5E1] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] hover:border-[#1E40AF] font-mono-tabular text-[11px] shrink-0"
+                            >
+                              {t('posts.search.sample_or')}
+                            </button>
+                          </div>
+
+                          <div className="p-3 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/65 dark:bg-[#111A2E] flex items-center justify-between gap-3">
+                            <div className="space-y-0.5">
+                              <div className="font-bold text-[#DC2626] dark:text-[#F87171]">
+                                {t('posts.search.rule_not_title')}
+                              </div>
+                              <div className="text-[#475569] dark:text-[#94A3B8]">
+                                {t('posts.search.rule_not_desc')}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setHeroSearchQuery(`${t('posts.search.sample_not')} `);
+                                setIsSearchHelpDialogOpen(false);
+                                heroSearchInputRef.current?.focus();
+                              }}
+                              className="px-2.5 py-1.5 rounded-lg border border-[#CBD5E1] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] hover:border-[#1E40AF] font-mono-tabular text-[11px] shrink-0"
+                            >
+                              {t('posts.search.sample_not')}
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="px-5 py-3 border-t border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9] dark:bg-[#111A2E] flex items-center justify-between text-[11px] text-[#64748B]">
+                        <span>{t('posts.search.shortcut_hint')}</span>
+                        <button
+                          type="button"
+                          onClick={() => setIsSearchHelpDialogOpen(false)}
+                          className="px-3.5 py-1.5 rounded-lg bg-[#1E40AF] text-white font-semibold hover:bg-[#1E3A8A] transition-colors"
+                        >
+                          {t('posts.search.got_it')}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Quick Interactive Search Prompts OR Active Realtime Breakdown Strip */}
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-sans-ui">
+                  {!isHeroSearchActive ? (
+                    <div className="flex flex-wrap items-center gap-2 text-[#475569] dark:text-[#94A3B8]">
+                      <span className="text-[11px] text-[#64748B]">
+                        {t('posts.search.quick_explore')}
+                      </span>
+                      {allDistinctTypesWithCounts.slice(0, 2).map((tp) => (
+                        <button
+                          key={`suggest-type-${tp.name}`}
+                          type="button"
+                          onClick={() => setHeroSearchQuery(`${tp.name} `)}
+                          className="px-2.5 py-0.5 rounded-md border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC]/80 dark:bg-[#0B111E]/80 hover:border-[#1E40AF] hover:text-[#1E40AF] dark:hover:text-[#38BDF8] transition-colors whitespace-nowrap shrink-0"
+                        >
+                          {t('posts.search.type_prefix', { name: tp.name })}
+                        </button>
+                      ))}
+                      {allDistinctTagsWithCounts.slice(0, 4).map((tg) => (
+                        <button
+                          key={`suggest-tag-${tg.name}`}
+                          type="button"
+                          onClick={() =>
+                            onOpenTag ? onOpenTag(tg.name) : setHeroSearchQuery(`${tg.name} `)
+                          }
+                          className="px-2.5 py-0.5 rounded-md border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC]/80 dark:bg-[#0B111E]/80 hover:border-[#1E40AF] hover:text-[#1E40AF] dark:hover:text-[#38BDF8] transition-colors font-mono-tabular whitespace-nowrap shrink-0"
+                        >
+                          #{tg.name}
+                        </button>
+                      ))}
+                      {onOpenTagsDirectory && (
+                        <button
+                          type="button"
+                          onClick={onOpenTagsDirectory}
+                          className="px-2.5 py-0.5 rounded-md border border-[#1E40AF]/35 bg-[#1E40AF]/10 text-[#1E40AF] dark:text-[#38BDF8] hover:bg-[#1E40AF] hover:text-white transition-colors font-medium whitespace-nowrap shrink-0 inline-flex items-center gap-1"
+                        >
+                          <Hash className="w-3 h-3" />
+                          <span>{t('posts.search.tags_glossary')}</span>
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="w-full flex flex-wrap items-center justify-between gap-3 pt-0.5">
+                      <div className="flex flex-wrap items-center gap-3 text-xs text-[#475569] dark:text-[#94A3B8]">
+                        <span>
+                          {t('posts.search.breakdown_for')}{' '}
+                          <strong className="text-[#1E40AF] dark:text-[#38BDF8]">
+                            «{heroSearchQuery}»
+                          </strong>
+                          :
+                        </span>
+                        <span className="font-mono-tabular">
+                          {t('posts.search.cat_tags_short', {
+                            count: realtimeSearchResults.matchedTags.length,
+                          })}
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-mono-tabular">
+                          {t('posts.search.cat_types_short', {
+                            count: realtimeSearchResults.matchedTypes.length,
+                          })}
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-mono-tabular">
+                          {t('posts.search.cat_titles_short', {
+                            count: realtimeSearchResults.matchedTitlePosts.length,
+                          })}
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-mono-tabular">
+                          {t('posts.search.cat_content_short', {
+                            count: realtimeSearchResults.matchedContentPosts.length,
+                          })}
+                        </span>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => setHeroSearchQuery('')}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-[#1E40AF] dark:text-[#38BDF8] hover:underline whitespace-nowrap shrink-0"
+                      >
+                        <span>{t('posts.search.back_to_list')}</span>
+                        <ArrowLeft className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {/* ==========================================================================
+              CONDITIONAL VIEWPORT BELOW HERO SEARCH
+             ========================================================================== */}
+          {isHeroSearchActive ? (
+            <section className="space-y-8 pt-1 pb-12 font-sans-ui">
+              {realtimeSearchResults.totalCount === 0 ? (
+                <div className="py-16 px-6 text-center rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/60 dark:bg-[#111A2E]/60 space-y-4">
+                  <Search className="w-8 h-8 text-[#1E40AF] dark:text-[#38BDF8] mx-auto opacity-75" />
+                  <div className="space-y-1">
+                    <h2 className="text-lg font-serif-display font-bold text-[#0F172A] dark:text-[#F8FAFC]">
+                      {t('posts.search.no_results_title', { query: heroSearchQuery })}
+                    </h2>
+                    <p className="text-xs text-[#64748B] max-w-md mx-auto">
+                      {t('posts.search.no_results_desc')}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setHeroSearchQuery('')}
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#1E40AF] text-white text-xs font-medium hover:bg-[#1E3A8A] transition-colors"
+                  >
+                    <ArrowRight className="w-3.5 h-3.5" />
+                    <span>{t('posts.search.back_home')}</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-8">
+                  {/* CATEGORY 1: TAGS */}
+                  <div className="rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/65 dark:bg-[#111A2E] p-5 space-y-4">
+                    <div className="flex items-center justify-between border-b border-[#E2E8F0] dark:border-[#1E293B] pb-3">
+                      <div className="flex items-center gap-2">
+                        <Hash className="w-4 h-4 text-[#1E40AF] dark:text-[#38BDF8]" />
+                        <h2 className="text-sm font-serif-display font-bold text-[#0F172A] dark:text-[#F8FAFC]">
+                          {t('posts.search.cat_tags')}
+                        </h2>
+                      </div>
+                      <span className="text-xs font-mono-tabular text-[#64748B]">
+                        {t('posts.search.tags_count_badge', {
+                          count: realtimeSearchResults.matchedTags.length,
+                        })}
+                      </span>
+                    </div>
+
+                    {realtimeSearchResults.matchedTags.length === 0 ? (
+                      <p className="text-xs text-[#64748B]">
+                        {t('posts.search.no_tag_match', { query: heroSearchQuery })}
+                      </p>
+                    ) : (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                        {realtimeSearchResults.matchedTags.map((tagItem) => (
+                          <div
+                            key={tagItem.name}
+                            className="p-3.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] hover:border-[#1E40AF] transition-colors flex flex-col justify-between gap-2.5"
                           >
-                            #{t}
-                          </span>
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-sm font-mono-tabular font-semibold text-[#0F172A] dark:text-[#F8FAFC]">
+                                #{highlightMatchedTerms(tagItem.name, parsedHeroQuery.positiveTerms)}
+                              </span>
+                              <span className="text-[11px] font-mono-tabular text-[#64748B]">
+                                {t('posts.count.monographs', { count: tagItem.count })}
+                              </span>
+                            </div>
+
+                            {tagItem.posts.length > 0 && (
+                              <div className="space-y-1 border-t border-[#E2E8F0]/70 dark:border-[#1E293B] pt-2">
+                                {tagItem.posts.slice(0, 2).map((p) => (
+                                  <button
+                                    key={p.id}
+                                    type="button"
+                                    onClick={() => onOpenPost(p.id)}
+                                    className="w-full text-right text-xs text-[#475569] dark:text-[#94A3B8] hover:text-[#1E40AF] dark:hover:text-[#38BDF8] truncate block"
+                                  >
+                                    • {p.title}
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+
+                            <div className="pt-1 flex flex-wrap items-center justify-between gap-2">
+                              {onOpenTag && (
+                                <button
+                                  type="button"
+                                  onClick={() => onOpenTag(tagItem.name)}
+                                  className="text-xs font-semibold text-[#1E40AF] dark:text-[#38BDF8] inline-flex items-center gap-1 hover:underline"
+                                >
+                                  <span>
+                                    {t('posts.search.open_tag_article', { tag: tagItem.name })}
+                                  </span>
+                                  <ArrowLeft className="w-3 h-3" />
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => handleSelectTagFromHeroSearch(tagItem.name)}
+                                className="text-[11px] font-medium text-[#475569] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-white hover:underline"
+                              >
+                                {t('posts.search.filter_in_archive')}
+                              </button>
+                            </div>
+                          </div>
                         ))}
                       </div>
                     )}
                   </div>
 
-                  <div className="pt-4 mt-4 flex items-center justify-between text-xs text-[#78716C] font-sans-ui">
-                    <span>{post.authorName}</span>
-                    <span className="font-mono-tabular">
-                      {formatDateShort(
-                        String(post.fields.issueDate || post.publishedAt || post.updatedAt)
-                      )}
-                    </span>
+                  {/* CATEGORY 2: TYPES */}
+                  <div className="rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/65 dark:bg-[#111A2E] p-5 space-y-4">
+                    <div className="flex items-center justify-between border-b border-[#E2E8F0] dark:border-[#1E293B] pb-3">
+                      <div className="flex items-center gap-2">
+                        <Layers className="w-4 h-4 text-[#1E40AF] dark:text-[#38BDF8]" />
+                        <h2 className="text-sm font-serif-display font-bold text-[#0F172A] dark:text-[#F8FAFC]">
+                          {t('posts.search.cat_types')}
+                        </h2>
+                      </div>
+                      <span className="text-xs font-mono-tabular text-[#64748B]">
+                        {t('posts.search.types_count_badge', {
+                          count: realtimeSearchResults.matchedTypes.length,
+                        })}
+                      </span>
+                    </div>
+
+                    {realtimeSearchResults.matchedTypes.length === 0 ? (
+                      <p className="text-xs text-[#64748B]">
+                        {t('posts.search.no_type_match', { query: heroSearchQuery })}
+                      </p>
+                    ) : (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                        {realtimeSearchResults.matchedTypes.map((typeItem) => (
+                          <div
+                            key={typeItem.name}
+                            className="p-3.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] hover:border-[#1E40AF] transition-colors flex flex-col justify-between gap-2.5"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-sm font-serif-display font-bold text-[#0F172A] dark:text-[#F8FAFC]">
+                                {highlightMatchedTerms(typeItem.name, parsedHeroQuery.positiveTerms)}
+                              </span>
+                              <span className="text-[11px] font-mono-tabular text-[#64748B]">
+                                {t('posts.count.monographs', { count: typeItem.count })}
+                              </span>
+                            </div>
+
+                            {typeItem.posts.length > 0 && (
+                              <div className="space-y-1 border-t border-[#E2E8F0]/70 dark:border-[#1E293B] pt-2">
+                                {typeItem.posts.slice(0, 2).map((p) => (
+                                  <button
+                                    key={p.id}
+                                    type="button"
+                                    onClick={() => onOpenPost(p.id)}
+                                    className="w-full text-right text-xs text-[#475569] dark:text-[#94A3B8] hover:text-[#1E40AF] dark:hover:text-[#38BDF8] truncate block"
+                                  >
+                                    • {p.title}
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+
+                            <button
+                              type="button"
+                              onClick={() => handleSelectTypeFromHeroSearch(typeItem.name)}
+                              className="pt-1 text-xs font-medium text-[#1E40AF] dark:text-[#38BDF8] inline-flex items-center gap-1 hover:underline self-start"
+                            >
+                              <span>
+                                {t('posts.search.show_all_of_type', { type: typeItem.name })}
+                              </span>
+                              <ArrowLeft className="w-3 h-3" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
-                </article>
-              );
-            })}
-          </div>
+
+                  {/* CATEGORY 3: POST TITLES, SUBTITLES & SUB-SUBTITLES */}
+                  <div className="rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/65 dark:bg-[#111A2E] p-5 space-y-4">
+                    <div className="flex items-center justify-between border-b border-[#E2E8F0] dark:border-[#1E293B] pb-3">
+                      <div className="flex items-center gap-2">
+                        <BookOpen className="w-4 h-4 text-[#1E40AF] dark:text-[#38BDF8]" />
+                        <h2 className="text-sm font-serif-display font-bold text-[#0F172A] dark:text-[#F8FAFC]">
+                          {t('posts.search.cat_titles')}
+                        </h2>
+                      </div>
+                      <span className="text-xs font-mono-tabular text-[#64748B]">
+                        {t('posts.count.monographs', {
+                          count: realtimeSearchResults.matchedTitlePosts.length,
+                        })}
+                      </span>
+                    </div>
+
+                    {realtimeSearchResults.matchedTitlePosts.length === 0 ? (
+                      <p className="text-xs text-[#64748B]">
+                        {t('posts.search.no_title_match', { query: heroSearchQuery })}
+                      </p>
+                    ) : (
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        {realtimeSearchResults.matchedTitlePosts.map(
+                          ({ post, inTitle, inSubtitle, inSubSubtitle }) => (
+                            <article
+                              key={post.id}
+                              onClick={() => onOpenPost(post.id)}
+                              className="group cursor-pointer p-4 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] hover:border-[#1E40AF] transition-colors flex gap-4 items-start"
+                            >
+                              <div className="w-20 h-20 rounded-md overflow-hidden border border-[#E2E8F0] dark:border-[#1E293B] bg-[#E2E8F0] dark:bg-[#1E293B] shrink-0">
+                                <ImageWithFallback
+                                  src={post.coverImage || ''}
+                                  alt={post.title}
+                                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                                />
+                              </div>
+
+                              <div className="flex-1 min-w-0 space-y-1.5">
+                                <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#64748B]">
+                                  <span className="text-[#1E40AF] dark:text-[#38BDF8] font-semibold">
+                                    {String(
+                                      post.fields.type ||
+                                        post.tags[0] ||
+                                        t('post.default_type')
+                                    )}
+                                  </span>
+                                  {inTitle && (
+                                    <>
+                                      <span aria-hidden="true">·</span>
+                                      <span className="text-[#0284C7] dark:text-[#38BDF8] font-medium">
+                                        {t('posts.search.match_in_title')}
+                                      </span>
+                                    </>
+                                  )}
+                                  {inSubtitle && (
+                                    <>
+                                      <span aria-hidden="true">·</span>
+                                      <span className="text-[#0284C7] dark:text-[#38BDF8] font-medium">
+                                        {t('posts.search.match_in_subtitle')}
+                                      </span>
+                                    </>
+                                  )}
+                                  {inSubSubtitle && (
+                                    <>
+                                      <span aria-hidden="true">·</span>
+                                      <span className="text-[#0284C7] dark:text-[#38BDF8] font-medium">
+                                        {t('posts.search.match_in_subsubtitle')}
+                                      </span>
+                                    </>
+                                  )}
+                                </div>
+
+                                {post.fields.subSubtitle && (
+                                  <div className="text-xs font-serif-display font-semibold text-[#475569] dark:text-[#94A3B8]">
+                                    {highlightMatchedTerms(
+                                      String(post.fields.subSubtitle),
+                                      parsedHeroQuery.positiveTerms
+                                    )}
+                                  </div>
+                                )}
+
+                                <h3 className="text-base font-serif-display font-bold text-[#0F172A] dark:text-[#F8FAFC] group-hover:text-[#1E40AF] dark:group-hover:text-[#38BDF8] transition-colors leading-snug">
+                                  {highlightMatchedTerms(
+                                    post.title,
+                                    parsedHeroQuery.positiveTerms
+                                  )}
+                                </h3>
+
+                                {post.fields.subtitle && (
+                                  <p className="text-xs font-serif-prose text-[#334155] dark:text-[#CBD5E1] leading-relaxed line-clamp-2">
+                                    {highlightMatchedTerms(
+                                      String(post.fields.subtitle),
+                                      parsedHeroQuery.positiveTerms
+                                    )}
+                                  </p>
+                                )}
+                              </div>
+                            </article>
+                          )
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* CATEGORY 4: POST CONTENT & ARCHIVAL BODY MATCHES */}
+                  <div className="rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/65 dark:bg-[#111A2E] p-5 space-y-4">
+                    <div className="flex items-center justify-between border-b border-[#E2E8F0] dark:border-[#1E293B] pb-3">
+                      <div className="flex items-center gap-2">
+                        <FileText className="w-4 h-4 text-[#1E40AF] dark:text-[#38BDF8]" />
+                        <h2 className="text-sm font-serif-display font-bold text-[#0F172A] dark:text-[#F8FAFC]">
+                          {t('posts.search.cat_content')}
+                        </h2>
+                      </div>
+                      <span className="text-xs font-mono-tabular text-[#64748B]">
+                        {t('posts.count.monographs', {
+                          count: realtimeSearchResults.matchedContentPosts.length,
+                        })}
+                      </span>
+                    </div>
+
+                    {realtimeSearchResults.matchedContentPosts.length === 0 ? (
+                      <p className="text-xs text-[#64748B]">
+                        {t('posts.search.no_content_match', { query: heroSearchQuery })}
+                      </p>
+                    ) : (
+                      <div className="space-y-3">
+                        {realtimeSearchResults.matchedContentPosts.map(({ post, snippets }) => (
+                          <article
+                            key={post.id}
+                            onClick={() => onOpenPost(post.id)}
+                            className="group cursor-pointer p-4 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] hover:border-[#1E40AF] transition-colors space-y-2.5"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="text-xs font-semibold text-[#1E40AF] dark:text-[#38BDF8]">
+                                  {String(
+                                    post.fields.type ||
+                                      post.tags[0] ||
+                                      t('post.default_type')
+                                  )}
+                                </span>
+                                <span aria-hidden="true" className="text-[#64748B]">·</span>
+                                <h3 className="text-base font-serif-display font-bold text-[#0F172A] dark:text-[#F8FAFC] group-hover:text-[#1E40AF] dark:group-hover:text-[#38BDF8] transition-colors">
+                                  {highlightMatchedTerms(
+                                    post.title,
+                                    parsedHeroQuery.positiveTerms
+                                  )}
+                                </h3>
+                              </div>
+
+                              <span className="text-xs text-[#1E40AF] dark:text-[#38BDF8] font-medium inline-flex items-center gap-1">
+                                <span>{t('posts.card.read')}</span>
+                                <ArrowLeft className="w-3.5 h-3.5" />
+                              </span>
+                            </div>
+
+                            <div className="space-y-2 pt-1">
+                              {snippets.map((snip, idx) => (
+                                <div
+                                  key={idx}
+                                  className="p-2.5 rounded-md border border-[#E2E8F0]/80 dark:border-[#1E293B] bg-[#F1F5F9]/60 dark:bg-[#111A2E] text-xs font-serif-prose text-[#1E293B] dark:text-[#E2E8F0] leading-relaxed"
+                                >
+                                  <span className="font-sans-ui font-semibold text-[11px] text-[#64748B] dark:text-[#94A3B8] ml-2">
+                                    [{snip.sourceLabel}]:
+                                  </span>
+                                  <span>{snip.excerptBefore}</span>
+                                  <mark className="bg-[#1E40AF]/15 dark:bg-[#38BDF8]/25 text-[#1E40AF] dark:text-[#38BDF8] px-1 rounded font-semibold">
+                                    {snip.matchedText}
+                                  </mark>
+                                  <span>{snip.excerptAfter}</span>
+                                </div>
+                              ))}
+                            </div>
+                          </article>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+            </section>
+          ) : (
+            /* ==========================================================================
+               SECTION 3 OF FIRST SCROLL (DEFAULT VIEW)
+               ========================================================================== */
+            <section ref={archiveSectionRef} className="space-y-6 pb-10">
+              {/* CONTINUE READING & READ-LATER QUEUE SHELF */}
+              {(continueReadingItems.length > 0 || readLaterQueueItems.length > 0) && (
+                <div className="rounded-xl border border-[#CBD5E1] dark:border-[#1E293B] bg-[#F1F5F9]/85 dark:bg-[#111A2E] p-5 space-y-5 font-sans-ui">
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E8F0] dark:border-[#1E293B] pb-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <PlayCircle className="w-4 h-4 text-[#1E40AF] dark:text-[#38BDF8]" />
+                      <h2 className="text-sm sm:text-base font-serif-display font-bold text-[#0F172A] dark:text-[#F8FAFC]">
+                        {t('posts.shelf.title')}
+                      </h2>
+                      <span className="px-2 py-0.5 rounded-full bg-[#1E40AF]/12 text-[#1E40AF] dark:text-[#38BDF8] text-[11px] font-mono-tabular font-semibold">
+                        {t('posts.shelf.summary_badge', {
+                          reading: continueReadingItems.length,
+                          readLater: readLaterQueueItems.length,
+                        })}
+                      </span>
+                    </div>
+
+                    {onOpenHistoryDrawer && (
+                      <button
+                        type="button"
+                        onClick={onOpenHistoryDrawer}
+                        className="inline-flex items-center gap-1.5 text-xs font-medium text-[#1E40AF] dark:text-[#38BDF8] hover:underline whitespace-nowrap shrink-0"
+                      >
+                        <Bookmark className="w-3.5 h-3.5" />
+                        <span>{t('posts.shelf.manage_library')}</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Part A: Continue Reading Cards */}
+                  {continueReadingItems.length > 0 && (
+                    <div className="space-y-2.5">
+                      <div className="text-xs font-semibold text-[#475569] dark:text-[#94A3B8] flex items-center gap-1.5">
+                        <PlayCircle className="w-3.5 h-3.5 text-[#1E40AF] dark:text-[#38BDF8]" />
+                        <span>{t('posts.section.continue_reading')}:</span>
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                        {continueReadingItems.map(({ entry, post }) => {
+                          const resumePct = Math.min(
+                            99,
+                            Math.max(5, Math.round(entry.lastScrollPct || entry.maxScrollPct || 10))
+                          );
+                          const isSavedReadLater = Boolean(
+                            entry.isReadLater || visitorProfile?.readLaterPostIds?.includes(post.id)
+                          );
+                          const dwellMinutes = Math.max(
+                            1,
+                            Math.round((entry.totalDwellSeconds || 0) / 60)
+                          );
+
+                          return (
+                            <div
+                              key={`cont-${post.id}`}
+                              className="p-3.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] hover:border-[#1E40AF] transition-colors flex flex-col justify-between gap-3"
+                            >
+                              <div className="flex items-start justify-between gap-2.5">
+                                <div className="space-y-1 min-w-0">
+                                  <div className="flex items-center gap-1.5 text-[11px] text-[#64748B]">
+                                    <span className="text-[#1E40AF] dark:text-[#38BDF8] font-semibold">
+                                      {String(
+                                        post.fields.type ||
+                                          post.tags[0] ||
+                                          t('post.default_type')
+                                      )}
+                                    </span>
+                                    <span aria-hidden="true">·</span>
+                                    <span className="font-mono-tabular text-[#0284C7] dark:text-[#38BDF8] font-semibold">
+                                      {t('posts.section.reading_progress', {
+                                        percent: resumePct,
+                                      })}
+                                    </span>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => onOpenPost(post.id, true)}
+                                    className="text-right text-sm sm:text-base font-serif-display font-bold text-[#0F172A] dark:text-[#F8FAFC] hover:text-[#1E40AF] dark:hover:text-[#38BDF8] transition-colors line-clamp-1"
+                                  >
+                                    {post.title}
+                                  </button>
+                                </div>
+
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onToggleReadLaterPost?.(post.id);
+                                  }}
+                                  title={
+                                    isSavedReadLater
+                                      ? t('post.action.saved_read_later')
+                                      : t('post.action.read_later')
+                                  }
+                                  className={`p-1.5 rounded border transition-colors shrink-0 ${
+                                    isSavedReadLater
+                                      ? 'border-[#D97706] bg-[#D97706]/12 text-[#D97706] dark:text-[#F59E0B]'
+                                      : 'border-[#E2E8F0] dark:border-[#1E293B] text-[#64748B] hover:border-[#D97706] hover:text-[#D97706]'
+                                  }`}
+                                >
+                                  <Bookmark
+                                    className={`w-3.5 h-3.5 ${isSavedReadLater ? 'fill-current' : ''}`}
+                                  />
+                                </button>
+                              </div>
+
+                              {/* Progress Bar + Resume CTA */}
+                              <div className="space-y-2">
+                                <div className="h-1.5 w-full rounded-full bg-[#E2E8F0] dark:bg-[#1E293B] overflow-hidden">
+                                  <div
+                                    style={{ width: `${resumePct}%` }}
+                                    className="h-full rounded-full bg-[#1E40AF] dark:bg-[#38BDF8]"
+                                  />
+                                </div>
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-[11px] font-mono-tabular text-[#64748B]">
+                                    {t('posts.shelf.dwell_minutes', { minutes: dwellMinutes })}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => onOpenPost(post.id, true)}
+                                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-[#1E40AF] hover:bg-[#1E3A8A] text-white text-xs font-semibold transition-colors shadow-2xs"
+                                  >
+                                    <PlayCircle className="w-3.5 h-3.5" />
+                                    <span>
+                                      {t('posts.section.resume_from', { percent: resumePct })}
+                                    </span>
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Part B: Read-Later Queue Cards */}
+                  {readLaterQueueItems.length > 0 && (
+                    <div className="space-y-2.5 pt-1">
+                      <div className="text-xs font-semibold text-[#475569] dark:text-[#94A3B8] flex items-center gap-1.5">
+                        <Bookmark className="w-3.5 h-3.5 text-[#D97706] dark:text-[#F59E0B] fill-current" />
+                        <span>
+                          {t('posts.shelf.read_later_count', {
+                            count: readLaterQueueItems.length,
+                          })}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                        {readLaterQueueItems.map((post) => {
+                          const histEntry = visitorProfile?.readingHistory?.find(
+                            (h) => h.postId === post.id
+                          );
+                          const progressPct = Math.round(
+                            histEntry?.lastScrollPct || histEntry?.maxScrollPct || 0
+                          );
+                          return (
+                            <div
+                              key={`rl-${post.id}`}
+                              onClick={() => onOpenPost(post.id, progressPct >= 5)}
+                              className="group cursor-pointer p-3 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] hover:border-[#1E40AF] transition-colors flex items-center justify-between gap-3"
+                            >
+                              <div className="min-w-0 space-y-1">
+                                <div className="text-sm font-serif-display font-bold text-[#0F172A] dark:text-[#F8FAFC] group-hover:text-[#1E40AF] dark:group-hover:text-[#38BDF8] truncate">
+                                  {post.title}
+                                </div>
+                                <div className="flex items-center gap-2 text-[11px] text-[#64748B]">
+                                  <span>
+                                    {String(
+                                      post.fields.type ||
+                                        post.tags[0] ||
+                                        t('post.default_type')
+                                    )}
+                                  </span>
+                                  {progressPct > 0 && (
+                                    <>
+                                      <span aria-hidden="true">·</span>
+                                      <span className="font-mono-tabular text-[#1E40AF] dark:text-[#38BDF8] font-semibold">
+                                        {t('posts.section.resume_from', {
+                                          percent: progressPct,
+                                        })}
+                                      </span>
+                                    </>
+                                  )}
+                                </div>
+                              </div>
+
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onToggleReadLaterPost?.(post.id);
+                                  }}
+                                  title={t('post.action.saved_read_later')}
+                                  className="p-1.5 rounded border border-[#D97706] bg-[#D97706]/12 text-[#D97706] dark:text-[#F59E0B] hover:bg-[#D97706] hover:text-white transition-colors"
+                                >
+                                  <Bookmark className="w-3.5 h-3.5 fill-current" />
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* PERSONALIZED RECOMMENDATIONS SECTION ON /posts */}
+              {recommendedItems.length > 0 && (
+                <div className="rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/70 dark:bg-[#111A2E]/85 p-5 space-y-4 font-sans-ui">
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E8F0] dark:border-[#1E293B] pb-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Sparkles className="w-4 h-4 text-[#1E40AF] dark:text-[#38BDF8]" />
+                      <h2 className="text-sm sm:text-base font-serif-display font-bold text-[#0F172A] dark:text-[#F8FAFC]">
+                        {hasPersonalHistory
+                          ? t('posts.section.recommended')
+                          : t('posts.section.recommended_starter')}
+                      </h2>
+                    </div>
+
+                    {onOpenHistoryDrawer && (
+                      <button
+                        type="button"
+                        onClick={onOpenHistoryDrawer}
+                        className="inline-flex items-center gap-1.5 text-xs font-medium text-[#1E40AF] dark:text-[#38BDF8] hover:underline whitespace-nowrap shrink-0"
+                      >
+                        <BookOpen className="w-3.5 h-3.5" />
+                        <span>
+                          {t('posts.section.view_history_count', {
+                            count: visitorProfile?.readingHistory?.length || 0,
+                          })}
+                        </span>
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    {recommendedItems.map(({ post, reasons, isLiked, maxScrollPct }) => {
+                      const totalLikes =
+                        (visitorProfile?.postLikeCounts?.[post.id] || 0) +
+                        (isLiked && !visitorProfile?.postLikeCounts?.[post.id] ? 1 : 0);
+                      const isReadLater = Boolean(
+                        visitorProfile?.readLaterPostIds?.includes(post.id)
+                      );
+
+                      return (
+                        <article
+                          key={`rec-${post.id}`}
+                          onClick={() => {
+                            trackVisitorEvent({
+                              category: 'POST_ENGAGEMENT',
+                              action: 'post_recommendation_click',
+                              targetId: post.id,
+                              metadata: { source: 'posts_index_rail' },
+                            });
+                            onOpenPost(post.id, maxScrollPct >= 5);
+                          }}
+                          className="group cursor-pointer p-3.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] hover:border-[#1E40AF] transition-colors flex flex-col justify-between gap-3"
+                        >
+                          <div className="space-y-2">
+                            <div className="flex items-center justify-between gap-2 text-[11px]">
+                              <span className="text-[#0284C7] dark:text-[#38BDF8] font-medium truncate">
+                                {reasons[0]}
+                              </span>
+
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onToggleReadLaterPost?.(post.id);
+                                  }}
+                                  title={
+                                    isReadLater
+                                      ? t('post.action.saved_read_later')
+                                      : t('post.action.read_later')
+                                  }
+                                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[11px] transition-colors ${
+                                    isReadLater
+                                      ? 'border-[#D97706] bg-[#D97706]/12 text-[#D97706] dark:text-[#F59E0B] font-semibold'
+                                      : 'border-[#E2E8F0] dark:border-[#1E293B] text-[#64748B] hover:border-[#D97706] hover:text-[#D97706]'
+                                  }`}
+                                >
+                                  <Bookmark
+                                    className={`w-3 h-3 ${isReadLater ? 'fill-current' : ''}`}
+                                  />
+                                  <span>
+                                    {isReadLater
+                                      ? t('post.action.saved_short')
+                                      : t('post.action.read_later')}
+                                  </span>
+                                </button>
+
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onToggleLikePost?.(post.id);
+                                  }}
+                                  title={t('post.action.like')}
+                                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[11px] font-mono-tabular transition-colors shrink-0 ${
+                                    isLiked
+                                      ? 'border-[#1E40AF] bg-[#1E40AF]/12 text-[#1E40AF] dark:text-[#38BDF8] font-semibold'
+                                      : 'border-[#E2E8F0] dark:border-[#1E293B] text-[#64748B] hover:border-[#1E40AF] hover:text-[#1E40AF]'
+                                  }`}
+                                >
+                                  <Heart
+                                    className={`w-3 h-3 ${isLiked ? 'fill-current' : ''}`}
+                                  />
+                                  <span>
+                                    {totalLikes > 0
+                                      ? toPersianDigits(totalLikes)
+                                      : t('post.action.like')}
+                                  </span>
+                                </button>
+                              </div>
+                            </div>
+
+                            <h3 className="text-base font-serif-display font-bold text-[#0F172A] dark:text-[#F8FAFC] group-hover:text-[#1E40AF] dark:group-hover:text-[#38BDF8] transition-colors leading-snug">
+                              {post.title}
+                            </h3>
+
+                            <p className="text-xs font-serif-prose text-[#475569] dark:text-[#94A3B8] line-clamp-2 leading-relaxed">
+                              {String(post.fields.subtitle || post.fields.abstract || '')}
+                            </p>
+                          </div>
+
+                          <div className="pt-2 border-t border-[#E2E8F0]/70 dark:border-[#1E293B] flex items-center justify-between gap-2 text-[11px] text-[#64748B]">
+                            <div className="flex items-center gap-1.5 truncate">
+                              <span className="text-[#1E40AF] dark:text-[#38BDF8] font-medium">
+                                {String(
+                                  post.fields.type ||
+                                    post.tags[0] ||
+                                    t('post.default_type')
+                                )}
+                              </span>
+                              {maxScrollPct > 0 && (
+                                <>
+                                  <span aria-hidden="true">·</span>
+                                  <span className="font-mono-tabular text-[#0284C7] dark:text-[#38BDF8]">
+                                    {t('posts.section.reading_progress', {
+                                      percent: maxScrollPct,
+                                    })}
+                                  </span>
+                                </>
+                              )}
+                            </div>
+                            <span className="text-[#1E40AF] dark:text-[#38BDF8] font-medium inline-flex items-center gap-1 shrink-0">
+                              <span>
+                                {maxScrollPct >= 5
+                                  ? t('posts.section.continue_reading')
+                                  : t('posts.card.read')}
+                              </span>
+                              <ArrowLeft className="w-3 h-3" />
+                            </span>
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* STICKY SECTION HEADER with Filter Trigger Button & Applied Filters Badge */}
+              <div className="sticky top-0 z-30 -mx-2 px-2 py-3 bg-[#F8FAFC]/95 dark:bg-[#0B111E]/95 backdrop-blur-md border-b border-[#E2E8F0] dark:border-[#1E293B] flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-baseline gap-2.5">
+                  <h2 className="text-lg sm:text-xl font-serif-display font-semibold text-[#0F172A] dark:text-[#F8FAFC]">
+                    {hasActiveFilters
+                      ? t('posts.archive.filtered_title')
+                      : t('posts.section.all_posts')}
+                  </h2>
+                  <span className="text-xs text-[#64748B] font-mono-tabular">
+                    {t('posts.archive.showing_count', {
+                      shown: filteredPosts.length,
+                      total: releasedPosts.length,
+                    })}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-2 font-sans-ui">
+                  {hasActiveFilters && (
+                    <button
+                      type="button"
+                      onClick={resetAllFilters}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-[#1E40AF] dark:text-[#38BDF8] hover:bg-[#1E40AF]/10 transition-colors whitespace-nowrap shrink-0"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>{t('common.reset')}</span>
+                    </button>
+                  )}
+
+                  {/* Global Knowledge Graph Toggle */}
+                  <button
+                    type="button"
+                    onClick={() => setShowGlobalGraph((v) => !v)}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                      showGlobalGraph
+                        ? 'border-[#1E40AF] bg-[#1E40AF] text-white'
+                        : 'border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9] dark:bg-[#111A2E] text-[#0F172A] dark:text-[#F1F5F9] hover:border-[#1E40AF]'
+                    }`}
+                  >
+                    <Share2 className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">
+                      {showGlobalGraph
+                        ? t('posts.filter.hide_graph')
+                        : t('posts.filter.show_graph')}
+                    </span>
+                  </button>
+
+                  {/* Filter Trigger Button with Badge of Applied Filters */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const nextOpen = !isFilterMenuOpen;
+                      setIsFilterMenuOpen(nextOpen);
+                      if (nextOpen) {
+                        trackVisitorEvent({
+                          category: 'FEATURE_USE',
+                          action: 'filter_menu_open',
+                          metadata: { activeFilterCount },
+                        });
+                      }
+                    }}
+                    className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg border text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
+                      isFilterMenuOpen || hasActiveFilters
+                        ? 'border-[#1E40AF] bg-[#1E40AF] text-white shadow-xs'
+                        : 'border-[#CBD5E1] dark:border-[#1E293B] bg-[#F1F5F9] dark:bg-[#111A2E] text-[#0F172A] dark:text-[#F1F5F9] hover:border-[#1E40AF]'
+                    }`}
+                  >
+                    <SlidersHorizontal className="w-3.5 h-3.5" />
+                    <span>{t('posts.filter.button')}</span>
+                    {activeFilterCount > 0 && (
+                      <span
+                        className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono-tabular font-bold leading-none ${
+                          isFilterMenuOpen || hasActiveFilters
+                            ? 'bg-white text-[#1E40AF]'
+                            : 'bg-[#1E40AF] text-white'
+                        }`}
+                      >
+                        {toPersianDigits(activeFilterCount)}
+                      </span>
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              {/* OPTIONAL GLOBAL KNOWLEDGE GRAPH */}
+              {showGlobalGraph && (
+                <div className="pt-1">
+                  <KnowledgeGraphView
+                    posts={releasedPosts}
+                    onNavigatePost={onOpenPost}
+                    onNavigateTag={onOpenTag}
+                    visitorProfile={visitorProfile}
+                    heightClass="h-[460px]"
+                  />
+                </div>
+              )}
+
+              {/* MONOGRAPH CARDS GRID */}
+              {filteredPosts.length === 0 ? (
+                <div className="py-16 text-center rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/40 dark:bg-[#111A2E]/40 space-y-3 font-sans-ui">
+                  <BookOpen className="w-7 h-7 text-[#64748B] mx-auto opacity-60" />
+                  <div className="text-base font-serif-display font-medium">
+                    {t('posts.empty.title')}
+                  </div>
+                  <p className="text-xs text-[#64748B] max-w-md mx-auto">
+                    {t('posts.empty.desc')}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={resetAllFilters}
+                    className="px-4 py-2 rounded-md bg-[#1E40AF] text-white text-xs font-medium hover:bg-[#1E3A8A]"
+                  >
+                    {t('common.clear_all')}
+                  </button>
+                </div>
+              ) : (
+                <div
+                  className={`grid grid-cols-1 md:grid-cols-2 ${
+                    isFilterMenuOpen ? 'lg:grid-cols-2 xl:grid-cols-3' : 'lg:grid-cols-3'
+                  } gap-7`}
+                >
+                  {filteredPosts.map((post) => {
+                    const mediaGroupBlock = post.contentBlocks.find(
+                      (b) => b.type === 'media-group'
+                    );
+                    const mediaPlateCount = mediaGroupBlock?.mediaItems?.length || 0;
+
+                    return (
+                      <article
+                        key={post.id}
+                        onClick={() => onOpenPost(post.id)}
+                        className="group cursor-pointer flex flex-col justify-between border-b border-[#E2E8F0] dark:border-[#1E293B] pb-6"
+                      >
+                        <div className="space-y-3">
+                          <div className="aspect-[16/10] w-full overflow-hidden rounded-md border border-[#E2E8F0] dark:border-[#1E293B] bg-[#E2E8F0] dark:bg-[#1E293B]">
+                            <ImageWithFallback
+                              src={post.coverImage || ''}
+                              alt={post.title}
+                              className="w-full h-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.02]"
+                            />
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-1.5 text-xs text-[#64748B] dark:text-[#94A3B8] font-sans-ui">
+                            <span className="text-[#1E40AF] dark:text-[#38BDF8] font-semibold">
+                              {String(
+                                post.fields.type ||
+                                  post.tags[0] ||
+                                  t('post.default_type')
+                              )}
+                            </span>
+                            {post.fields.subSubtitle && (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <span className="font-serif-display font-semibold text-[#475569] dark:text-[#94A3B8] truncate max-w-[180px]">
+                                  {String(post.fields.subSubtitle)}
+                                </span>
+                              </>
+                            )}
+                            {mediaPlateCount > 0 && (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <span className="font-mono-tabular">
+                                  {t('posts.card.media_plates', { count: mediaPlateCount })}
+                                </span>
+                              </>
+                            )}
+                          </div>
+
+                          <h3 className="text-xl sm:text-2xl font-serif-display font-bold text-[#0F172A] dark:text-[#F8FAFC] group-hover:text-[#1E40AF] dark:group-hover:text-[#38BDF8] transition-colors leading-snug">
+                            {post.title}
+                          </h3>
+
+                          {post.fields.subtitle && (
+                            <p className="font-serif-display font-medium text-sm text-[#334155] dark:text-[#CBD5E1] line-clamp-2 leading-relaxed">
+                              {String(post.fields.subtitle)}
+                            </p>
+                          )}
+
+                          <p className="font-serif-prose text-sm text-[#475569] dark:text-[#94A3B8] line-clamp-3 leading-relaxed">
+                            {String(post.fields.abstract || post.fields.description || '')}
+                          </p>
+
+                          {post.tags.length > 0 && (
+                            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                              {post.tags.slice(0, 4).map((tName) => (
+                                <button
+                                  key={tName}
+                                  type="button"
+                                  onClick={(e) => {
+                                    if (onOpenTag) {
+                                      e.stopPropagation();
+                                      onOpenTag(tName);
+                                    }
+                                  }}
+                                  className="text-[11px] font-mono-tabular text-[#64748B] hover:text-[#1E40AF] dark:hover:text-[#38BDF8] hover:underline transition-colors"
+                                >
+                                  #{tName}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="pt-4 mt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-[#64748B] font-sans-ui">
+                          <div className="flex items-center gap-2">
+                            <span>{post.authorName}</span>
+                            <span aria-hidden="true">·</span>
+                            <span className="font-mono-tabular">
+                              {formatDateShort(
+                                String(
+                                  post.fields.issueDate || post.publishedAt || post.updatedAt
+                                )
+                              )}
+                            </span>
+                          </div>
+
+                          <div className="flex items-center gap-1.5">
+                            {(() => {
+                              const histEntry = visitorProfile?.readingHistory?.find(
+                                (h) => h.postId === post.id
+                              );
+                              const resumePct = Math.round(
+                                histEntry?.lastScrollPct || histEntry?.maxScrollPct || 0
+                              );
+                              if (resumePct > 0 && resumePct < 98) {
+                                return (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      onOpenPost(post.id, true);
+                                    }}
+                                    title={t('posts.section.continue_reading')}
+                                    className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[#1E40AF]/40 bg-[#1E40AF]/10 text-[#1E40AF] dark:text-[#38BDF8] hover:bg-[#1E40AF] hover:text-white text-[11px] font-mono-tabular font-semibold transition-colors"
+                                  >
+                                    <PlayCircle className="w-3 h-3" />
+                                    <span>
+                                      {t('posts.card.resume_short', { percent: resumePct })}
+                                    </span>
+                                  </button>
+                                );
+                              }
+                              return null;
+                            })()}
+
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onToggleReadLaterPost?.(post.id);
+                              }}
+                              title={
+                                visitorProfile?.readLaterPostIds?.includes(post.id)
+                                  ? t('post.action.saved_read_later')
+                                  : t('post.action.read_later')
+                              }
+                              className={`inline-flex items-center gap-1 px-2 py-1 rounded border text-[11px] transition-colors ${
+                                visitorProfile?.readLaterPostIds?.includes(post.id)
+                                  ? 'border-[#D97706] bg-[#D97706]/12 text-[#D97706] dark:text-[#F59E0B] font-semibold'
+                                  : 'border-[#E2E8F0] dark:border-[#1E293B] text-[#64748B] hover:border-[#D97706] hover:text-[#D97706]'
+                              }`}
+                            >
+                              <Bookmark
+                                className={`w-3 h-3 ${
+                                  visitorProfile?.readLaterPostIds?.includes(post.id)
+                                    ? 'fill-current'
+                                    : ''
+                                }`}
+                              />
+                              <span>
+                                {visitorProfile?.readLaterPostIds?.includes(post.id)
+                                  ? t('post.action.saved_short')
+                                  : t('post.action.read_later')}
+                              </span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onToggleLikePost?.(post.id);
+                              }}
+                              title={t('post.action.like')}
+                              className={`inline-flex items-center gap-1 px-2 py-1 rounded border text-[11px] font-mono-tabular transition-colors ${
+                                visitorProfile?.likedPostIds?.includes(post.id)
+                                  ? 'border-[#1E40AF] bg-[#1E40AF]/12 text-[#1E40AF] dark:text-[#38BDF8] font-semibold'
+                                  : 'border-[#E2E8F0] dark:border-[#1E293B] text-[#64748B] hover:border-[#1E40AF] hover:text-[#1E40AF]'
+                              }`}
+                            >
+                              <Heart
+                                className={`w-3 h-3 ${
+                                  visitorProfile?.likedPostIds?.includes(post.id)
+                                    ? 'fill-current'
+                                    : ''
+                                }`}
+                              />
+                              <span>
+                                {visitorProfile?.postLikeCounts?.[post.id]
+                                  ? toPersianDigits(visitorProfile.postLikeCounts[post.id])
+                                  : visitorProfile?.likedPostIds?.includes(post.id)
+                                  ? toPersianDigits(1)
+                                  : t('post.action.like')}
+                              </span>
+                            </button>
+                          </div>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          )}
+        </div>
+
+        {/* RESPONSIVE FILTER MENU FORMS */}
+        {isFilterMenuOpen && !isHeroSearchActive && (
+          <>
+            <aside className="hidden lg:block w-80 xl:w-84 shrink-0 sticky top-4 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] shadow-sm overflow-hidden font-sans-ui">
+              {renderCollapsibleFilterMenuContent(false)}
+            </aside>
+
+            <aside
+              aria-label={t('posts.filter.drawer_title')}
+              className="hidden md:flex lg:hidden fixed top-0 bottom-0 left-0 z-40 w-80 flex-col border-r border-[#CBD5E1] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] shadow-2xl font-sans-ui"
+            >
+              {renderCollapsibleFilterMenuContent(false)}
+            </aside>
+
+            <div className="md:hidden fixed inset-x-0 bottom-0 z-50 flex flex-col max-h-[80vh] rounded-t-2xl border-t border-[#CBD5E1] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] shadow-[0_-12px_32px_rgba(15,23,42,0.18)] font-sans-ui">
+              <div
+                onClick={() => setIsFilterMenuOpen(false)}
+                className="pt-2.5 pb-1 flex justify-center cursor-pointer shrink-0 bg-[#F1F5F9] dark:bg-[#111A2E] rounded-t-2xl"
+              >
+                <span className="w-10 h-1 rounded-full bg-[#CBD5E1] dark:bg-[#334155]" />
+              </div>
+              {renderCollapsibleFilterMenuContent(true)}
+            </div>
+          </>
         )}
-      </section>
+      </div>
     </div>
   );
 };
@@ -534,9 +2725,25 @@ interface GuestPostDetailProps {
   allPosts: PostRecord[];
   fieldDefinitions: FieldDefinition[];
   canEdit: boolean;
+  visitorProfile?: VisitorProfile | null;
+  autoResumeOnMount?: boolean;
+  onToggleLikePost?: (postId: string) => void;
+  onToggleReadLaterPost?: (postId: string) => void;
+  onCreateReaderNote?: (postId: string, selectedText: string, noteText: string) => void;
+  onUpdateReaderNote?: (noteId: string, noteText: string) => void;
+  onDeleteReaderNote?: (noteId: string) => void;
+  onOpenNotesDrawer?: () => void;
+  onRecordReadingProgress?: (
+    postId: string,
+    dwellSecondsDelta: number,
+    scrollPct: number,
+    incrementView?: boolean
+  ) => void;
+  onUpdateVisitorPreferences?: (prefs: Partial<VisitorPreferences>) => void;
   onBack: () => void;
   onNavigatePost: (postId: string) => void;
   onEditPost: (postId: string) => void;
+  onOpenTag?: (tagName: string) => void;
 }
 
 export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
@@ -544,21 +2751,259 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
   allPosts,
   fieldDefinitions,
   canEdit,
+  visitorProfile,
+  autoResumeOnMount = false,
+  onToggleLikePost,
+  onToggleReadLaterPost,
+  onCreateReaderNote,
+  onUpdateReaderNote,
+  onDeleteReaderNote,
+  onOpenNotesDrawer,
+  onRecordReadingProgress,
+  onUpdateVisitorPreferences,
   onBack,
   onNavigatePost,
   onEditPost,
+  onOpenTag,
 }) => {
-  const [readerDirection, setReaderDirection] = useState<TextDirection>(post.direction || 'RTL');
-  const [readerJustify, setReaderJustify] = useState<boolean>(post.justifyParagraphs);
+  const [readerDirection, setReaderDirection] = useState<TextDirection>(
+    visitorProfile?.preferences?.readerDirection || post.direction || 'RTL'
+  );
+  const [readerJustify, setReaderJustify] = useState<boolean>(
+    visitorProfile?.preferences?.readerJustify !== undefined
+      ? visitorProfile.preferences.readerJustify
+      : post.justifyParagraphs
+  );
   const [moreMenuOpen, setMoreMenuOpen] = useState<boolean>(false);
   const [scrollProgress, setScrollProgress] = useState<number>(0);
   const [vaultAssets, setVaultAssets] = useState<MediaAssetRecord[]>([]);
+  const [resumeBannerDismissed, setResumeBannerDismissed] = useState<boolean>(false);
+
+  const [activeHeadingId, setActiveHeadingId] = useState<string | null>(null);
+  const [hoveredOutlineId, setHoveredOutlineId] = useState<string | null>(null);
+  const [outlineSheetOpen, setOutlineSheetOpen] = useState<boolean>(false);
+  const [highlightedBlockId, setHighlightedBlockId] = useState<string | null>(null);
+  const highlightTimeoutRef = useRef<number | null>(null);
+
+  const [selectionMenu, setSelectionMenu] = useState<{
+    text: string;
+    x: number;
+    y: number;
+    showNoteInput: boolean;
+    noteDraft: string;
+  } | null>(null);
+  const articleProseRef = useRef<HTMLDivElement | null>(null);
+
+  const currentScrollRef = useRef<number>(0);
+  const hasUserScrolledRef = useRef<boolean>(false);
+  const recordProgressRef = useRef(onRecordReadingProgress);
+  recordProgressRef.current = onRecordReadingProgress;
+
+  const outlineHeadings = useMemo(() => {
+    return (post.contentBlocks || [])
+      .filter((b) => b.type === 'h1' || b.type === 'h2' || b.type === 'h3')
+      .map((b) => ({
+        id: b.id,
+        level: (b.type === 'h1' ? 1 : b.type === 'h2' ? 2 : 3) as 1 | 2 | 3,
+        type: b.type as 'h1' | 'h2' | 'h3',
+        text: stripOutlineMarkdown(b.content) || t('post.outline.untitled_section'),
+      }));
+  }, [post.contentBlocks]);
+
+  const triggerBlockHighlight = (blockId: string) => {
+    if (highlightTimeoutRef.current) {
+      window.clearTimeout(highlightTimeoutRef.current);
+    }
+    setHighlightedBlockId(blockId);
+    highlightTimeoutRef.current = window.setTimeout(() => {
+      setHighlightedBlockId(null);
+      highlightTimeoutRef.current = null;
+    }, 2600);
+  };
 
   useEffect(() => {
-    setReaderDirection(post.direction || 'RTL');
-    setReaderJustify(post.justifyParagraphs);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, [post.id, post.direction, post.justifyParagraphs]);
+    return () => {
+      if (highlightTimeoutRef.current) {
+        window.clearTimeout(highlightTimeoutRef.current);
+      }
+    };
+  }, []);
+
+  const handleScrollToOutlineHeading = (blockId: string) => {
+    const el = document.getElementById(`folio-block-${blockId}`);
+    if (el) {
+      const rect = el.getBoundingClientRect();
+      const targetTop = Math.max(0, window.scrollY + rect.top - 108);
+      window.scrollTo({ top: targetTop, behavior: 'smooth' });
+      setActiveHeadingId(blockId);
+      triggerBlockHighlight(blockId);
+      setOutlineSheetOpen(false);
+      trackVisitorEvent({
+        category: 'FEATURE_USE',
+        action: 'post_outline_navigate',
+        targetId: blockId,
+        metadata: { postId: post.id },
+      });
+    }
+  };
+
+  const existingHistoryEntry = useMemo(
+    () => (visitorProfile?.readingHistory || []).find((h) => h.postId === post.id) || null,
+    [visitorProfile?.readingHistory, post.id]
+  );
+
+  const savedScrollPct = useMemo(
+    () =>
+      Math.round(
+        existingHistoryEntry?.lastScrollPct || existingHistoryEntry?.maxScrollPct || 0
+      ),
+    [existingHistoryEntry]
+  );
+
+  const handleResumeReadingScroll = (targetPct?: number) => {
+    const pctToUse = targetPct ?? savedScrollPct;
+    if (pctToUse <= 0) return;
+    const docHeight =
+      document.documentElement.scrollHeight - document.documentElement.clientHeight;
+    if (docHeight <= 0) return;
+
+    const targetY = (pctToUse / 100) * docHeight;
+    const focalDocumentY = targetY + window.innerHeight * 0.28;
+
+    let closestBlockId: string | null = null;
+    let closestDistance = Number.POSITIVE_INFINITY;
+    let closestBlockScrollTop: number | null = null;
+
+    for (const blk of post.contentBlocks || []) {
+      const el = document.getElementById(`folio-block-${blk.id}`);
+      if (!el) continue;
+      const rect = el.getBoundingClientRect();
+      const elDocTop = window.scrollY + rect.top;
+      const elDocCenter = elDocTop + rect.height / 2;
+      const dist = Math.abs(elDocCenter - focalDocumentY);
+      if (dist < closestDistance) {
+        closestDistance = dist;
+        closestBlockId = blk.id;
+        closestBlockScrollTop = Math.max(0, elDocTop - 120);
+      }
+    }
+
+    window.scrollTo({
+      top: closestBlockScrollTop !== null ? closestBlockScrollTop : targetY,
+      behavior: 'smooth',
+    });
+
+    if (closestBlockId) {
+      triggerBlockHighlight(closestBlockId);
+    }
+
+    currentScrollRef.current = pctToUse;
+    hasUserScrolledRef.current = true;
+    setResumeBannerDismissed(true);
+  };
+
+  const postReaderNotes = useMemo(
+    () => (visitorProfile?.notes || []).filter((n) => n.postId === post.id),
+    [visitorProfile?.notes, post.id]
+  );
+
+  const handleProseTextSelection = () => {
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed) {
+      return;
+    }
+    const rawText = sel.toString().trim();
+    if (rawText.length < 2 || rawText.length > 1000) {
+      return;
+    }
+    if (
+      articleProseRef.current &&
+      sel.anchorNode &&
+      !articleProseRef.current.contains(sel.anchorNode)
+    ) {
+      return;
+    }
+    try {
+      const range = sel.getRangeAt(0);
+      const rect = range.getBoundingClientRect();
+      if (rect.width === 0 && rect.height === 0) return;
+
+      const clampedX = Math.min(
+        window.innerWidth - 180,
+        Math.max(180, rect.left + rect.width / 2)
+      );
+      const clampedY = Math.max(70, rect.top);
+
+      setSelectionMenu((prev) => ({
+        text: rawText,
+        x: clampedX,
+        y: clampedY,
+        showNoteInput: prev?.text === rawText ? prev.showNoteInput : false,
+        noteDraft: prev?.text === rawText ? prev.noteDraft : '',
+      }));
+    } catch {
+      // ignore selection range errors
+    }
+  };
+
+  useEffect(() => {
+    setReaderDirection(
+      visitorProfile?.preferences?.readerDirection || post.direction || 'RTL'
+    );
+    setReaderJustify(
+      visitorProfile?.preferences?.readerJustify !== undefined
+        ? visitorProfile.preferences.readerJustify
+        : post.justifyParagraphs
+    );
+    setResumeBannerDismissed(false);
+    setOutlineSheetOpen(false);
+    setHighlightedBlockId(null);
+    hasUserScrolledRef.current = false;
+    currentScrollRef.current = 0;
+
+    if (outlineHeadings.length > 0) {
+      setActiveHeadingId(outlineHeadings[0].id);
+    } else {
+      setActiveHeadingId(null);
+    }
+
+    if (autoResumeOnMount && savedScrollPct >= 5) {
+      const timer = window.setTimeout(() => {
+        handleResumeReadingScroll(savedScrollPct);
+      }, 180);
+      return () => window.clearTimeout(timer);
+    } else {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, [
+    post.id,
+    post.direction,
+    post.justifyParagraphs,
+    visitorProfile?.preferences?.readerDirection,
+    visitorProfile?.preferences?.readerJustify,
+    autoResumeOnMount,
+  ]);
+
+  useEffect(() => {
+    recordProgressRef.current?.(post.id, 0, 0, true);
+
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        const scrollToReport = hasUserScrolledRef.current
+          ? Math.round(currentScrollRef.current)
+          : 0;
+        recordProgressRef.current?.(post.id, 6, scrollToReport, false);
+      }
+    }, 6000);
+
+    return () => {
+      window.clearInterval(interval);
+      const scrollToReport = hasUserScrolledRef.current
+        ? Math.round(currentScrollRef.current)
+        : 0;
+      recordProgressRef.current?.(post.id, 2, scrollToReport, false);
+    };
+  }, [post.id]);
 
   useEffect(() => {
     apiFetch('/api/files')
@@ -574,16 +3019,48 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
       if (docHeight <= 0) {
         setScrollProgress(0);
       } else {
-        setScrollProgress(Math.min(100, Math.max(0, (window.scrollY / docHeight) * 100)));
+        const pct = Math.min(100, Math.max(0, (window.scrollY / docHeight) * 100));
+        setScrollProgress(pct);
+        if (window.scrollY > 40) {
+          currentScrollRef.current = pct;
+          hasUserScrolledRef.current = true;
+        }
+      }
+
+      if (outlineHeadings.length > 0) {
+        let currentActive = outlineHeadings[0].id;
+        for (const h of outlineHeadings) {
+          const el = document.getElementById(`folio-block-${h.id}`);
+          if (el) {
+            const rect = el.getBoundingClientRect();
+            if (rect.top <= 170) {
+              currentActive = h.id;
+            }
+          }
+        }
+        setActiveHeadingId(currentActive);
       }
     };
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
-  }, []);
+  }, [outlineHeadings]);
 
-  const relatedPosts = allPosts
-    .filter((p) => p.id !== post.id && p.status === 'RELEASED')
-    .slice(0, 2);
+  const recommendedFooterItems = useMemo(
+    () =>
+      computeRecommendedPosts(allPosts, visitorProfile || null, {
+        excludePostId: post.id,
+        limit: 3,
+      }),
+    [allPosts, visitorProfile, post.id]
+  );
+
+  const isPostLiked = Boolean(visitorProfile?.likedPostIds?.includes(post.id));
+  const isPostReadLater = Boolean(
+    visitorProfile?.readLaterPostIds?.includes(post.id) || existingHistoryEntry?.isReadLater
+  );
+  const postLikesCount =
+    (visitorProfile?.postLikeCounts?.[post.id] || 0) +
+    (isPostLiked && !visitorProfile?.postLikeCounts?.[post.id] ? 1 : 0);
 
   return (
     <div
@@ -596,70 +3073,147 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
       <div className="fixed top-0 left-0 right-0 z-40 h-0.5 bg-transparent pointer-events-none">
         <div
           style={{ width: `${scrollProgress}%` }}
-          className="h-full bg-[#9A3412] transition-all duration-75"
+          className="h-full bg-[#1E40AF] dark:bg-[#38BDF8] transition-all duration-75"
         />
       </div>
 
-      {/* Reader Utility Ribbon (Back + More Viewing Options Menu) */}
-      <div className="border-b border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6]/60 dark:bg-[#1C1917]/70 px-6 py-2.5">
+      {/* Reader Utility Ribbon */}
+      <div className="border-b border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/75 dark:bg-[#111A2E]/75 px-6 py-2.5">
         <div className="max-w-4xl mx-auto flex flex-wrap items-center justify-between gap-4 font-sans-ui">
           <button
             type="button"
             onClick={onBack}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-[#57534E] dark:text-[#A8A29E] hover:text-[#1C1917] dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-[#475569] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
           >
             <ArrowRight className="w-3.5 h-3.5" />
-            <span>بازگشت به فهرست رساله‌ها</span>
+            <span>{t('post.back_to_posts')}</span>
           </button>
 
-          {/* Reader Viewing Options in More (⋯) Menu */}
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {savedScrollPct >= 5 && savedScrollPct < 98 && (
+              <button
+                type="button"
+                onClick={() => handleResumeReadingScroll(savedScrollPct)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-[#1E40AF]/40 bg-[#1E40AF]/10 hover:bg-[#1E40AF] text-[#1E40AF] dark:text-[#38BDF8] hover:text-white text-xs font-medium transition-colors whitespace-nowrap shrink-0"
+                title={t('post.continue_reading.floating', { percent: savedScrollPct })}
+              >
+                <PlayCircle className="w-3.5 h-3.5" />
+                <span>
+                  {t('posts.section.resume_from', { percent: savedScrollPct })}
+                </span>
+              </button>
+            )}
+
+            {onOpenNotesDrawer && (
+              <button
+                type="button"
+                onClick={onOpenNotesDrawer}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] hover:border-[#1E40AF] text-xs font-medium text-[#475569] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-[#F8FAFC] transition-colors whitespace-nowrap shrink-0"
+              >
+                <Highlighter className="w-3.5 h-3.5 text-[#D97706] dark:text-[#F59E0B]" />
+                <span>{t('post.action.notes')}</span>
+                <span className="font-mono-tabular text-[11px] font-bold text-[#1E40AF] dark:text-[#38BDF8]">
+                  ({toPersianDigits(postReaderNotes.length)})
+                </span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => onToggleReadLaterPost?.(post.id)}
+              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded border text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                isPostReadLater
+                  ? 'border-[#D97706] bg-[#D97706] text-white'
+                  : 'border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-[#0F172A] dark:text-[#F1F5F9] hover:border-[#D97706]'
+              }`}
+            >
+              <Bookmark
+                className={`w-3.5 h-3.5 ${
+                  isPostReadLater ? 'fill-current' : 'text-[#D97706] dark:text-[#F59E0B]'
+                }`}
+              />
+              <span>
+                {isPostReadLater
+                  ? t('post.action.saved_read_later')
+                  : t('post.action.read_later')}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onToggleLikePost?.(post.id)}
+              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded border text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                isPostLiked
+                  ? 'border-[#1E40AF] bg-[#1E40AF] text-white'
+                  : 'border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-[#0F172A] dark:text-[#F1F5F9] hover:border-[#1E40AF]'
+              }`}
+            >
+              <Heart
+                className={`w-3.5 h-3.5 ${
+                  isPostLiked ? 'fill-current' : 'text-[#1E40AF] dark:text-[#38BDF8]'
+                }`}
+              />
+              <span>
+                {isPostLiked ? t('post.action.liked') : t('post.action.like')}
+              </span>
+              {postLikesCount > 0 && (
+                <span className="font-mono-tabular text-[11px] opacity-90">
+                  ({toPersianDigits(postLikesCount)})
+                </span>
+              )}
+            </button>
+
             <div className="relative" onClick={(e) => e.stopPropagation()}>
               <button
                 type="button"
                 onClick={() => setMoreMenuOpen((v) => !v)}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#141210] text-xs font-medium text-[#1C1917] dark:text-[#F5F2EB] hover:border-[#9A3412] transition-colors"
-                title="تنظیمات مطالعه (جهت متن، تراز)"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-xs font-medium text-[#0F172A] dark:text-[#F1F5F9] hover:border-[#1E40AF] transition-colors"
               >
-                <MoreHorizontal className="w-3.5 h-3.5 text-[#9A3412]" />
-                <span>تنظیمات مطالعه</span>
+                <MoreHorizontal className="w-3.5 h-3.5 text-[#1E40AF] dark:text-[#38BDF8]" />
+                <span>{t('post.reading_options.title')}</span>
               </button>
 
               {moreMenuOpen && (
-                <div className="absolute left-0 top-full mt-1.5 z-50 w-56 rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#1C1917] shadow-2xl p-1.5 text-xs space-y-1">
-                  <div className="px-2 py-1 text-[10px] font-mono-tabular uppercase tracking-wider text-[#78716C]">
-                    شخصی‌سازی شیوه نمایش
-                  </div>
+                <div className="absolute left-0 top-full mt-1.5 z-50 w-60 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#111A2E] shadow-2xl p-1.5 text-xs space-y-1">
                   <button
                     type="button"
-                    onClick={() =>
-                      setReaderDirection((prev) => (prev === 'RTL' ? 'LTR' : 'RTL'))
-                    }
-                    className="w-full px-2.5 py-2 rounded hover:bg-[#EBE6DF] dark:hover:bg-[#262320] flex items-center justify-between"
+                    onClick={() => {
+                      const nextDir: TextDirection =
+                        readerDirection === 'RTL' ? 'LTR' : 'RTL';
+                      setReaderDirection(nextDir);
+                      onUpdateVisitorPreferences?.({ readerDirection: nextDir });
+                    }}
+                    className="w-full px-2.5 py-2 rounded hover:bg-[#E2E8F0] dark:hover:bg-[#1E293B] flex items-center justify-between"
                   >
                     <span className="flex items-center gap-2">
-                      <Languages className="w-3.5 h-3.5 text-[#9A3412]" />
-                      <span>جهت چینش متن</span>
+                      <Languages className="w-3.5 h-3.5 text-[#1E40AF] dark:text-[#38BDF8]" />
+                      <span>{t('tags.detail.text_direction')}</span>
                     </span>
-                    <span className="font-mono-tabular font-semibold text-[#9A3412] dark:text-[#FB923C]">
-                      {readerDirection === 'RTL' ? 'راست‌به‌چپ (RTL)' : 'چپ‌به‌راست (LTR)'}
+                    <span className="font-mono-tabular font-semibold text-[#1E40AF] dark:text-[#38BDF8]">
+                      {readerDirection === 'RTL'
+                        ? t('post.reading_options.rtl')
+                        : t('post.reading_options.ltr')}
                     </span>
                   </button>
                   <button
                     type="button"
-                    onClick={() => setReaderJustify((prev) => !prev)}
-                    className="w-full px-2.5 py-2 rounded hover:bg-[#EBE6DF] dark:hover:bg-[#262320] flex items-center justify-between"
+                    onClick={() => {
+                      const nextJustify = !readerJustify;
+                      setReaderJustify(nextJustify);
+                      onUpdateVisitorPreferences?.({ readerJustify: nextJustify });
+                    }}
+                    className="w-full px-2.5 py-2 rounded hover:bg-[#E2E8F0] dark:hover:bg-[#1E293B] flex items-center justify-between"
                   >
                     <span className="flex items-center gap-2">
                       {readerJustify ? (
-                        <AlignJustify className="w-3.5 h-3.5 text-[#9A3412]" />
+                        <AlignJustify className="w-3.5 h-3.5 text-[#1E40AF] dark:text-[#38BDF8]" />
                       ) : (
-                        <AlignLeft className="w-3.5 h-3.5 text-[#78716C]" />
+                        <AlignLeft className="w-3.5 h-3.5 text-[#64748B]" />
                       )}
-                      <span>تراز پاراگراف‌ها</span>
+                      <span>{t('post.reading_options.justify')}</span>
                     </span>
                     <span className="font-mono-tabular font-semibold">
-                      {readerJustify ? 'فعال' : 'غیرفعال'}
+                      {readerJustify ? t('common.active') : t('common.inactive')}
                     </span>
                   </button>
                 </div>
@@ -670,9 +3224,9 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
               <button
                 type="button"
                 onClick={() => onEditPost(post.id)}
-                className="px-3 py-1 rounded bg-[#9A3412] text-white text-xs font-medium hover:bg-[#7C2D12] transition-colors whitespace-nowrap shrink-0"
+                className="px-3 py-1 rounded bg-[#1E40AF] text-white text-xs font-medium hover:bg-[#1E3A8A] transition-colors whitespace-nowrap shrink-0"
               >
-                ویرایش در استودیو
+                {t('post.action.edit_in_studio')}
               </button>
             )}
           </div>
@@ -683,73 +3237,79 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
       <article className="max-w-3xl mx-auto px-6 pt-10 sm:pt-14">
         <header
           dir={readerDirection === 'RTL' ? 'rtl' : 'ltr'}
-          className="space-y-5 pb-8 border-b border-[#E7E2D8] dark:border-[#2E2A27]"
+          className="space-y-5 pb-8 border-b border-[#E2E8F0] dark:border-[#1E293B]"
         >
-          <div className="flex flex-wrap items-center gap-2 text-xs text-[#78716C] dark:text-[#A8A29E] font-sans-ui">
-            <span className="px-2.5 py-0.5 rounded bg-[#9A3412]/15 text-[#9A3412] dark:text-[#FB923C] font-semibold">
-              {String(post.fields.type || post.tags[0] || 'تک‌نگاری')}
+          <div className="flex flex-wrap items-center gap-2 text-xs text-[#64748B] dark:text-[#94A3B8] font-sans-ui">
+            <span className="px-2.5 py-0.5 rounded bg-[#1E40AF]/12 text-[#1E40AF] dark:text-[#38BDF8] font-semibold">
+              {String(post.fields.type || post.tags[0] || t('post.default_type'))}
             </span>
             {post.fields.subSubtitle && (
               <>
                 <span aria-hidden="true">·</span>
-                <span className="font-serif-display font-semibold text-[#57534E] dark:text-[#A8A29E]">
+                <span className="font-serif-display font-semibold text-[#475569] dark:text-[#94A3B8]">
                   {String(post.fields.subSubtitle)}
                 </span>
               </>
             )}
             <span aria-hidden="true">·</span>
             <span>
-              انتشار یافته در{' '}
-              {formatDateShort(
-                String(post.fields.issueDate || post.publishedAt || post.updatedAt)
-              )}
+              {t('post.published_on', {
+                date: formatDateShort(
+                  String(post.fields.issueDate || post.publishedAt || post.updatedAt)
+                ),
+              })}
             </span>
             {post.fields.readingTime && (
               <>
                 <span aria-hidden="true">·</span>
-                <span className="font-mono-tabular">{post.fields.readingTime} دقیقه مطالعه</span>
+                <span className="font-mono-tabular">
+                  {t('post.reading_time', { minutes: post.fields.readingTime })}
+                </span>
               </>
             )}
           </div>
 
-          <h1 className="text-3xl sm:text-5xl lg:text-[52px] font-serif-display font-black text-[#0C0A09] dark:text-[#FAF8F5] leading-[1.18] tracking-tight">
+          <h1 className="text-3xl sm:text-5xl lg:text-[52px] font-serif-display font-black text-[#0F172A] dark:text-[#F8FAFC] leading-[1.18] tracking-tight">
             {post.title}
           </h1>
 
           {post.fields.subtitle && (
-            <p className="text-xl sm:text-2xl font-serif-display font-bold text-[#292524] dark:text-[#E7E5E4] leading-relaxed">
+            <p className="text-xl sm:text-2xl font-serif-display font-bold text-[#1E293B] dark:text-[#E2E8F0] leading-relaxed">
               {String(post.fields.subtitle)}
             </p>
           )}
 
           {post.tags.length > 0 && (
             <div className="flex flex-wrap items-center gap-1.5 font-sans-ui">
-              {post.tags.map((t) => (
-                <span
-                  key={t}
-                  className="px-2 py-0.5 rounded bg-[#EBE6DF] dark:bg-[#262320] text-[11px] font-mono-tabular text-[#57534E] dark:text-[#A8A29E]"
+              {post.tags.map((tName) => (
+                <button
+                  key={tName}
+                  type="button"
+                  onClick={() => onOpenTag?.(tName)}
+                  title={`#${tName}`}
+                  className="px-2.5 py-0.5 rounded bg-[#E2E8F0] dark:bg-[#1E293B] hover:bg-[#1E40AF] hover:text-white text-[11px] font-mono-tabular text-[#475569] dark:text-[#94A3B8] transition-colors"
                 >
-                  #{t}
-                </span>
+                  #{tName}
+                </button>
               ))}
             </div>
           )}
 
           {(post.fields.abstract || post.fields.description) && (
-            <div className="p-4 rounded-lg border-r-2 border-[#9A3412] bg-[#F4EFE6]/75 dark:bg-[#1C1917] space-y-1">
-              <div className="text-[10px] font-mono-tabular uppercase tracking-wider text-[#9A3412] dark:text-[#FB923C] font-sans-ui">
-                چکیده رساله
+            <div className="p-4 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/75 dark:bg-[#111A2E] space-y-1">
+              <div className="text-[10px] font-mono-tabular uppercase tracking-wider text-[#1E40AF] dark:text-[#38BDF8] font-sans-ui">
+                {t('post.abstract_label')}
               </div>
-              <p className="text-base sm:text-lg font-serif-prose text-[#292524] dark:text-[#E7E5E4] leading-relaxed">
+              <p className="text-base sm:text-lg font-serif-prose text-[#1E293B] dark:text-[#E2E8F0] leading-relaxed">
                 {String(post.fields.abstract || post.fields.description)}
               </p>
             </div>
           )}
 
-          <dl className="pt-4 grid grid-cols-2 sm:grid-cols-4 gap-4 border-t border-[#E7E2D8] dark:border-[#2E2A27] font-sans-ui text-xs">
+          <dl className="pt-4 grid grid-cols-2 sm:grid-cols-4 gap-4 border-t border-[#E2E8F0] dark:border-[#1E293B] font-sans-ui text-xs">
             <div>
-              <dt className="text-[#78716C] dark:text-[#A8A29E]">پژوهشگر / نویسنده</dt>
-              <dd className="font-medium text-[#1C1917] dark:text-[#F5F2EB] mt-0.5">
+              <dt className="text-[#64748B] dark:text-[#94A3B8]">{t('post.author')}</dt>
+              <dd className="font-medium text-[#0F172A] dark:text-[#F8FAFC] mt-0.5">
                 {post.authorName}
               </dd>
             </div>
@@ -769,9 +3329,9 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
               )
               .map((fieldDef) => (
                 <div key={fieldDef.id}>
-                  <dt className="text-[#78716C] dark:text-[#A8A29E]">{fieldDef.label}</dt>
-                  <dd className="font-medium font-mono-tabular text-[#1C1917] dark:text-[#F5F2EB] mt-0.5">
-                    {String(post.fields[fieldDef.name])}
+                  <dt className="text-[#64748B] dark:text-[#94A3B8]">{fieldDef.label}</dt>
+                  <dd className="font-medium font-mono-tabular text-[#0F172A] dark:text-[#F8FAFC] mt-0.5">
+                    {toPersianDigits(String(post.fields[fieldDef.name]))}
                   </dd>
                 </div>
               ))}
@@ -780,7 +3340,7 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
 
         {post.coverImage && (
           <figure className="my-10">
-            <div className="overflow-hidden rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#EBE6DF] dark:bg-[#262320]">
+            <div className="overflow-hidden rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#E2E8F0] dark:bg-[#1E293B]">
               <ImageWithFallback
                 src={post.coverImage}
                 alt={post.title}
@@ -791,7 +3351,146 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
           </figure>
         )}
 
-        <div className="mt-8">
+        {/* Subtle Reader Annotation Tip Banner */}
+        <div
+          dir="rtl"
+          className="mt-4 px-3.5 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/60 dark:bg-[#111A2E]/60 flex flex-wrap items-center justify-between gap-2 font-sans-ui text-[11px] text-[#475569] dark:text-[#94A3B8]"
+        >
+          <span className="inline-flex items-center gap-1.5">
+            <Highlighter className="w-3.5 h-3.5 text-[#D97706] dark:text-[#F59E0B] shrink-0" />
+            <span>{t('post.annotation_tip')}</span>
+          </span>
+          {postReaderNotes.length > 0 && (
+            <span className="font-mono-tabular text-[#D97706] dark:text-[#F59E0B] font-semibold">
+              {t('post.annotation_active_count', { count: postReaderNotes.length })}
+            </span>
+          )}
+        </div>
+
+        {/* FLOATING TEXT SELECTION MENU */}
+        {selectionMenu && (
+          <div
+            dir="rtl"
+            style={{
+              left: `${selectionMenu.x}px`,
+              top: `${selectionMenu.y}px`,
+              transform: 'translate(-50%, calc(-100% - 10px))',
+            }}
+            onClick={(e) => e.stopPropagation()}
+            onMouseUp={(e) => e.stopPropagation()}
+            className="fixed z-50 font-sans-ui"
+          >
+            {!selectionMenu.showNoteInput ? (
+              <div className="flex items-center gap-1 p-1.5 rounded-xl border border-[#CBD5E1] dark:border-[#1E293B] bg-[#0F172A] dark:bg-[#F8FAFC] text-[#F8FAFC] dark:text-[#0F172A] shadow-2xl">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onCreateReaderNote?.(post.id, selectionMenu.text, '');
+                    window.getSelection()?.removeAllRanges();
+                    setSelectionMenu(null);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg hover:bg-white/15 dark:hover:bg-black/10 text-xs font-semibold transition-colors whitespace-nowrap"
+                >
+                  <Highlighter className="w-3.5 h-3.5 text-[#F59E0B]" />
+                  <span>{t('post.selection.highlight')}</span>
+                </button>
+
+                <span className="w-px h-4 bg-white/20 dark:bg-black/15" />
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSelectionMenu((prev) =>
+                      prev ? { ...prev, showNoteInput: true } : null
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1E40AF] hover:bg-[#1E3A8A] text-white text-xs font-semibold transition-colors whitespace-nowrap"
+                >
+                  <MessageSquareText className="w-3.5 h-3.5" />
+                  <span>{t('post.selection.add_note')}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    window.getSelection()?.removeAllRanges();
+                    setSelectionMenu(null);
+                  }}
+                  className="p-1 rounded-md opacity-70 hover:opacity-100"
+                  title={t('common.close')}
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ) : (
+              <div className="w-80 sm:w-96 p-3.5 rounded-xl border border-[#CBD5E1] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#111A2E] text-[#0F172A] dark:text-[#F8FAFC] shadow-2xl space-y-2.5">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="font-bold text-[#1E40AF] dark:text-[#38BDF8] inline-flex items-center gap-1.5">
+                    <MessageSquareText className="w-3.5 h-3.5" />
+                    <span>{t('post.selection.add_note')}</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setSelectionMenu(null)}
+                    className="p-1 rounded text-[#64748B] hover:text-[#0F172A] dark:hover:text-white"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                <div className="p-2 rounded border-r-2 border-[#D97706] bg-[#D97706]/12 text-[11px] font-serif-prose text-[#334155] dark:text-[#CBD5E1] line-clamp-2">
+                  «{selectionMenu.text}»
+                </div>
+
+                <textarea
+                  autoFocus
+                  rows={3}
+                  value={selectionMenu.noteDraft}
+                  onChange={(e) =>
+                    setSelectionMenu((prev) =>
+                      prev ? { ...prev, noteDraft: e.target.value } : null
+                    )
+                  }
+                  placeholder={t('post.selection.note_placeholder')}
+                  className="w-full p-2.5 rounded-lg border border-[#CBD5E1] dark:border-[#1E293B] bg-[#F1F5F9] dark:bg-[#0B111E] text-xs text-[#0F172A] dark:text-[#F8FAFC] leading-relaxed focus:outline-none focus:border-[#1E40AF]"
+                />
+
+                <div className="flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setSelectionMenu(null)}
+                    className="px-3 py-1.5 rounded-lg text-xs text-[#64748B] hover:text-[#0F172A]"
+                  >
+                    {t('common.cancel')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onCreateReaderNote?.(
+                        post.id,
+                        selectionMenu.text,
+                        selectionMenu.noteDraft
+                      );
+                      window.getSelection()?.removeAllRanges();
+                      setSelectionMenu(null);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#1E40AF] hover:bg-[#1E3A8A] text-white text-xs font-semibold transition-colors shadow-xs"
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                    <span>{t('post.selection.save_note')}</span>
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        <div
+          ref={articleProseRef}
+          onMouseUp={handleProseTextSelection}
+          onKeyUp={handleProseTextSelection}
+          className="mt-6"
+        >
           <BlockRenderer
             blocks={post.contentBlocks}
             allPosts={allPosts}
@@ -800,6 +3499,10 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
             justifyParagraphs={readerJustify}
             enableDropCap={true}
             vaultAssets={vaultAssets}
+            readerNotes={postReaderNotes}
+            highlightedBlockId={highlightedBlockId}
+            onUpdateReaderNote={onUpdateReaderNote}
+            onDeleteReaderNote={onDeleteReaderNote}
           />
         </div>
 
@@ -807,20 +3510,20 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
         {post.fields.resources && (
           <section
             dir={readerDirection === 'RTL' ? 'rtl' : 'ltr'}
-            className="mt-14 pt-8 border-t border-[#E7E2D8] dark:border-[#2E2A27] font-sans-ui"
+            className="mt-14 pt-8 border-t border-[#E2E8F0] dark:border-[#1E293B] font-sans-ui"
           >
-            <h2 className="text-xs font-mono-tabular uppercase tracking-wider text-[#9A3412] dark:text-[#FB923C] mb-3">
-              منابع، اسناد و مراجع کهن تاریخی
+            <h2 className="text-xs font-mono-tabular uppercase tracking-wider text-[#1E40AF] dark:text-[#38BDF8] mb-3">
+              {t('post.references_title')}
             </h2>
-            <ul className="space-y-2 text-xs text-[#57534E] dark:text-[#A8A29E] bg-[#F4EFE6]/60 dark:bg-[#1C1917] p-4 rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27]">
+            <ul className="space-y-2 text-xs text-[#475569] dark:text-[#94A3B8] bg-[#F1F5F9]/60 dark:bg-[#111A2E] p-4 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B]">
               {String(post.fields.resources)
                 .split(/\n|·/)
                 .map((r) => r.trim())
                 .filter(Boolean)
                 .map((item, idx) => (
                   <li key={idx} className="flex items-start gap-2.5">
-                    <span className="font-mono-tabular text-[#9A3412] dark:text-[#FB923C] shrink-0">
-                      [{idx + 1}]
+                    <span className="font-mono-tabular text-[#1E40AF] dark:text-[#38BDF8] shrink-0">
+                      [{toPersianDigits(idx + 1)}]
                     </span>
                     <span className="leading-relaxed">
                       {renderInlineObsidianContent(
@@ -836,45 +3539,109 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
           </section>
         )}
 
-        {/* INTERACTIVE LOCAL KNOWLEDGE GRAPH VIEW (Cytoscape.js) */}
-        <section className="mt-14 pt-10 border-t border-[#E7E2D8] dark:border-[#2E2A27]">
+        {/* INTERACTIVE LOCAL KNOWLEDGE GRAPH VIEW */}
+        <section className="mt-14 pt-10 border-t border-[#E2E8F0] dark:border-[#1E293B]">
           <KnowledgeGraphView
             posts={allPosts.filter((p) => p.status === 'RELEASED' || p.id === post.id || canEdit)}
             centerPostId={post.id}
             onNavigatePost={onNavigatePost}
-            heightClass="h-[380px]"
+            onNavigateTag={onOpenTag}
+            visitorProfile={visitorProfile}
+            heightClass="h-[420px]"
           />
         </section>
 
-        {relatedPosts.length > 0 && (
-          <section className="mt-14 pt-10 border-t border-[#E7E2D8] dark:border-[#2E2A27] font-sans-ui">
-            <h2 className="text-lg font-serif-display font-semibold text-[#1C1917] dark:text-[#F5F2EB] mb-6">
-              سایر رساله‌ها و اسناد مرتبط در بایگانی
-            </h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-              {relatedPosts.map((rel) => (
+        {/* PERSONALIZED ARTICLE FOOTER RECOMMENDATIONS */}
+        {recommendedFooterItems.length > 0 && (
+          <section className="mt-14 pt-10 border-t border-[#E2E8F0] dark:border-[#1E293B] font-sans-ui space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-[#1E40AF] dark:text-[#38BDF8]" />
+                <h2 className="text-lg font-serif-display font-semibold text-[#0F172A] dark:text-[#F8FAFC]">
+                  {t('post.related_posts')}
+                </h2>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
+              {recommendedFooterItems.map(({ post: rel, reasons, isLiked }) => (
                 <div
                   key={rel.id}
-                  onClick={() => onNavigatePost(rel.id)}
-                  className="group cursor-pointer p-4 rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6]/50 dark:bg-[#1C1917] hover:border-[#9A3412] transition-colors flex flex-col justify-between"
+                  onClick={() => {
+                    trackVisitorEvent({
+                      category: 'POST_ENGAGEMENT',
+                      action: 'post_recommendation_click',
+                      targetId: rel.id,
+                      metadata: { source: 'article_footer', fromPostId: post.id },
+                    });
+                    onNavigatePost(rel.id);
+                  }}
+                  className="group cursor-pointer p-4 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/55 dark:bg-[#111A2E] hover:border-[#1E40AF] transition-colors flex flex-col justify-between gap-3"
                 >
-                  <div>
-                    <div className="text-xs text-[#78716C] mb-1">
-                      <span className="text-[#9A3412] dark:text-[#FB923C] font-medium">
-                        {String(rel.fields.type || rel.tags[0] || 'تک‌نگاری')}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-1 text-[11px]">
+                      <span className="text-[#0284C7] dark:text-[#38BDF8] font-medium truncate">
+                        {reasons[0]}
+                      </span>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onToggleReadLaterPost?.(rel.id);
+                          }}
+                          className={`p-1 rounded border transition-colors shrink-0 ${
+                            visitorProfile?.readLaterPostIds?.includes(rel.id)
+                              ? 'border-[#D97706] bg-[#D97706]/12 text-[#D97706] dark:text-[#F59E0B]'
+                              : 'border-[#E2E8F0] dark:border-[#1E293B] text-[#64748B] hover:text-[#D97706]'
+                          }`}
+                          title={t('post.action.read_later')}
+                        >
+                          <Bookmark
+                            className={`w-3 h-3 ${
+                              visitorProfile?.readLaterPostIds?.includes(rel.id)
+                                ? 'fill-current'
+                                : ''
+                            }`}
+                          />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onToggleLikePost?.(rel.id);
+                          }}
+                          className={`p-1 rounded border transition-colors shrink-0 ${
+                            isLiked
+                              ? 'border-[#1E40AF] bg-[#1E40AF]/12 text-[#1E40AF] dark:text-[#38BDF8]'
+                              : 'border-[#E2E8F0] dark:border-[#1E293B] text-[#64748B] hover:text-[#1E40AF]'
+                          }`}
+                          title={t('post.action.like')}
+                        >
+                          <Heart className={`w-3 h-3 ${isLiked ? 'fill-current' : ''}`} />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="text-xs text-[#64748B]">
+                      <span className="text-[#1E40AF] dark:text-[#38BDF8] font-medium">
+                        {String(rel.fields.type || rel.tags[0] || t('post.default_type'))}
                       </span>
                       <span aria-hidden="true"> · </span>
                       <span>{formatDateShort(rel.publishedAt || rel.updatedAt)}</span>
                     </div>
-                    <h3 className="text-lg font-serif-display font-semibold group-hover:text-[#9A3412] transition-colors">
+
+                    <h3 className="text-base font-serif-display font-bold group-hover:text-[#1E40AF] dark:group-hover:text-[#38BDF8] transition-colors leading-snug">
                       {rel.title}
                     </h3>
-                    <p className="text-xs text-[#57534E] dark:text-[#A8A29E] line-clamp-2 mt-1">
+
+                    <p className="text-xs text-[#475569] dark:text-[#94A3B8] line-clamp-2">
                       {String(rel.fields.abstract || rel.fields.description || '')}
                     </p>
                   </div>
-                  <div className="mt-3 text-xs font-medium text-[#9A3412] inline-flex items-center gap-1">
-                    <span>مطالعه رساله</span>
+
+                  <div className="pt-2 border-t border-[#E2E8F0]/70 dark:border-[#1E293B] text-xs font-medium text-[#1E40AF] dark:text-[#38BDF8] inline-flex items-center gap-1">
+                    <span>{t('posts.card.read')}</span>
                     <ArrowLeft className="w-3 h-3" />
                   </div>
                 </div>
@@ -883,6 +3650,218 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
           </section>
         )}
       </article>
+
+      {/* ==========================================================================
+          1. DESKTOP VERTICAL MINIMAP OF OUTLINE (H1-H3 Hierarchical Lines)
+         ========================================================================== */}
+      {outlineHeadings.length > 0 && (
+        <aside
+          dir="rtl"
+          aria-label={t('post.outline.title')}
+          className="hidden lg:flex fixed right-5 xl:right-8 top-1/2 -translate-y-1/2 z-30 flex-col items-start gap-1 py-3 px-2.5 rounded-2xl border border-[#E2E8F0]/80 dark:border-[#1E293B]/80 bg-[#F8FAFC]/85 dark:bg-[#0B111E]/85 backdrop-blur-md shadow-sm font-sans-ui"
+        >
+          <div className="text-[9px] font-mono-tabular text-[#64748B] dark:text-[#94A3B8] pb-1 mb-0.5 border-b border-[#E2E8F0] dark:border-[#1E293B] w-full text-center select-none">
+            {t('post.outline.title')}
+          </div>
+
+          {outlineHeadings.map((item) => {
+            const isActive = activeHeadingId === item.id;
+            const isHovered = hoveredOutlineId === item.id;
+
+            const lineWidthClass =
+              item.level === 1
+                ? isActive
+                  ? 'w-8 h-[3px]'
+                  : 'w-6 h-[2.5px]'
+                : item.level === 2
+                ? isActive
+                  ? 'w-6 h-[2.5px] mr-2'
+                  : 'w-4 h-[2px] mr-2'
+                : isActive
+                ? 'w-4 h-[2px] mr-4'
+                : 'w-3 h-[2px] mr-4';
+
+            const lineColorClass = isActive
+              ? 'bg-[#1E40AF] dark:bg-[#38BDF8]'
+              : isHovered
+              ? 'bg-[#0F172A] dark:bg-[#F8FAFC]'
+              : 'bg-[#94A3B8]/75 dark:bg-[#475569]';
+
+            return (
+              <div
+                key={item.id}
+                className="relative flex items-center w-full"
+                onMouseEnter={() => setHoveredOutlineId(item.id)}
+                onMouseLeave={() =>
+                  setHoveredOutlineId((prev) => (prev === item.id ? null : prev))
+                }
+              >
+                <button
+                  type="button"
+                  onClick={() => handleScrollToOutlineHeading(item.id)}
+                  aria-label={item.text}
+                  className="py-1.5 px-1 flex items-center justify-start w-full group focus:outline-none"
+                >
+                  <span
+                    className={`block rounded-full transition-all duration-200 ${lineWidthClass} ${lineColorClass}`}
+                  />
+                </button>
+
+                {isHovered && (
+                  <div
+                    role="tooltip"
+                    onClick={() => handleScrollToOutlineHeading(item.id)}
+                    className="cursor-pointer absolute right-full mr-3 top-1/2 -translate-y-1/2 z-50 w-max max-w-[260px] sm:max-w-[300px] px-3 py-2 rounded-xl border border-[#CBD5E1] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#111A2E] shadow-xl flex items-center gap-2 text-right"
+                  >
+                    <span className="px-1.5 py-0.5 rounded bg-[#1E40AF]/12 text-[#1E40AF] dark:text-[#38BDF8] text-[10px] font-mono-tabular font-bold shrink-0">
+                      {toPersianDigits(item.type.toUpperCase())}
+                    </span>
+                    <span
+                      className={`text-xs leading-snug truncate ${
+                        item.level === 1
+                          ? 'font-serif-display font-bold text-[#0F172A] dark:text-[#F8FAFC]'
+                          : item.level === 2
+                          ? 'font-semibold text-[#1E293B] dark:text-[#E2E8F0]'
+                          : 'font-normal text-[#475569] dark:text-[#94A3B8]'
+                      }`}
+                    >
+                      {item.text}
+                    </span>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </aside>
+      )}
+
+      {/* ==========================================================================
+          2. TABLET & MOBILE FLOATING OUTLINE BUTTON + HIERARCHICAL TEXT SHEET
+         ========================================================================== */}
+      {outlineHeadings.length > 0 && (
+        <>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setOutlineSheetOpen(true);
+            }}
+            className="lg:hidden fixed bottom-6 right-5 z-40 inline-flex items-center gap-2 px-3.5 py-2.5 rounded-full border border-[#CBD5E1] dark:border-[#1E293B] bg-[#0F172A] dark:bg-[#F8FAFC] text-[#F8FAFC] dark:text-[#0F172A] text-xs font-sans-ui font-semibold shadow-xl hover:bg-[#1E40AF] dark:hover:bg-[#38BDF8] dark:hover:text-[#0B111E] transition-colors"
+            title={t('post.outline.mobile_button')}
+          >
+            <List className="w-4 h-4 text-[#38BDF8] dark:text-[#1E40AF]" />
+            <span>{t('post.outline.title')}</span>
+            <span className="px-1.5 py-0.5 rounded-full bg-white/15 dark:bg-black/10 text-[10px] font-mono-tabular">
+              {toPersianDigits(outlineHeadings.length)}
+            </span>
+          </button>
+
+          {outlineSheetOpen && (
+            <div
+              dir="rtl"
+              onClick={() => setOutlineSheetOpen(false)}
+              className="lg:hidden fixed inset-0 z-50 bg-black/40 backdrop-blur-[1px] flex flex-col justify-end font-sans-ui"
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="w-full max-h-[75vh] rounded-t-2xl border-t border-[#CBD5E1] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] shadow-2xl flex flex-col overflow-hidden"
+              >
+                <div
+                  onClick={() => setOutlineSheetOpen(false)}
+                  className="pt-2.5 pb-1 flex justify-center cursor-pointer shrink-0 bg-[#F1F5F9] dark:bg-[#111A2E]"
+                >
+                  <span className="w-10 h-1 rounded-full bg-[#CBD5E1] dark:bg-[#334155]" />
+                </div>
+
+                <div className="px-5 py-3 border-b border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9] dark:bg-[#111A2E] flex items-center justify-between gap-2 shrink-0">
+                  <div className="flex items-center gap-2">
+                    <List className="w-4 h-4 text-[#1E40AF] dark:text-[#38BDF8]" />
+                    <span className="text-sm font-serif-display font-bold text-[#0F172A] dark:text-[#F8FAFC]">
+                      {t('post.outline.mobile_button')}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setOutlineSheetOpen(false)}
+                    className="p-1 rounded-md text-[#64748B] hover:text-[#0F172A] dark:hover:text-white"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="p-4 overflow-y-auto divide-y divide-[#E2E8F0]/60 dark:divide-[#1E293B]/60">
+                  {outlineHeadings.map((item) => {
+                    const isActive = activeHeadingId === item.id;
+                    const indentClass =
+                      item.level === 1
+                        ? 'pr-1 font-serif-display font-bold text-sm'
+                        : item.level === 2
+                        ? 'pr-5 font-semibold text-xs'
+                        : 'pr-9 font-normal text-xs text-[#475569] dark:text-[#94A3B8]';
+
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => handleScrollToOutlineHeading(item.id)}
+                        className={`w-full py-2.5 px-2 text-right flex items-center justify-between gap-3 rounded-lg transition-colors ${indentClass} ${
+                          isActive
+                            ? 'bg-[#1E40AF]/10 text-[#1E40AF] dark:text-[#38BDF8]'
+                            : 'text-[#0F172A] dark:text-[#F8FAFC] hover:bg-[#F1F5F9] dark:hover:bg-[#111A2E]'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                              isActive
+                                ? 'bg-[#1E40AF] dark:bg-[#38BDF8]'
+                                : 'bg-[#CBD5E1] dark:bg-[#334155]'
+                            }`}
+                          />
+                          <span className="truncate">{item.text}</span>
+                        </div>
+                        <span className="text-[10px] font-mono-tabular text-[#64748B] shrink-0">
+                          {toPersianDigits(item.type.toUpperCase())}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+
+      {/* ==========================================================================
+          3. FLOATING BOTTOM CONTINUE READING BUTTON
+         ========================================================================== */}
+      {savedScrollPct >= 5 && savedScrollPct < 95 && !resumeBannerDismissed && (
+        <div
+          dir="rtl"
+          className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 flex items-center gap-1.5 p-1.5 pl-2.5 rounded-full border border-[#1E40AF]/45 bg-[#0F172A]/95 dark:bg-[#F8FAFC]/95 text-[#F8FAFC] dark:text-[#0F172A] shadow-[0_12px_32px_rgba(15,23,42,0.28)] backdrop-blur-md font-sans-ui"
+        >
+          <button
+            type="button"
+            onClick={() => handleResumeReadingScroll(savedScrollPct)}
+            className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#1E40AF] hover:bg-[#1E3A8A] text-white text-xs font-semibold transition-colors whitespace-nowrap"
+          >
+            <PlayCircle className="w-4 h-4 shrink-0" />
+            <span>
+              {t('post.continue_reading.floating', { percent: savedScrollPct })}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setResumeBannerDismissed(true)}
+            className="p-1 rounded-full opacity-75 hover:opacity-100 transition-opacity"
+            title={t('common.close')}
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
     </div>
   );
 };

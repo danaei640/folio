@@ -1,6 +1,0 @@
-{
-  "summary":  "Implementation plan for redesigning the Folio Plate.js editor into a fluid, borderless Notion + Obsidian Live Preview document canvas featuring slash commands, real-time Markdown autoformatting, a floating text selection toolbar, hover left-gutter block handles, and a collapsible Notion-style page properties header.",
-  "updatedAt":  "2026-11-10T10:05:26.752792618Z",
-  "requestFeedback":  true,
-  "userFacing":  true
-}

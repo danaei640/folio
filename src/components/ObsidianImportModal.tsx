@@ -22,6 +22,7 @@ import {
   isVideoMedia,
   uploadMediaFileToMinio,
 } from '../lib/utils';
+import { t, toPersianDigits } from '../lib/i18n';
 
 interface ObsidianImportModalProps {
   isOpen: boolean;
@@ -40,90 +41,83 @@ interface StagedFolderFile {
   publicUrl?: string;
 }
 
-const SAMPLE_OBSIDIAN_MARKDOWN = `---
-title: "کاروانسراهای کویر و هندسه هدایت نور طبیعی"
-subtitle: "مطالعات نورسنجی طاق‌ها و ایوان‌های سنگی و مقرنس‌کاری‌های کویری"
-type: "رساله پژوهشی"
-subSubtitle: "بررسی میدانی شماره ۱۶ · حفاظت و مرمت بناهای تاریخی"
-abstract: "وارد شده از پوشه مخزن ابسیدین شامل ۶ لوح تصویری متوالی معماری و اسناد آرشیوی، فراداده‌های YAML، کادرهای یادداشت، آکوستیک KaTeX و پیوندهای ویکی‌لینک."
-resources: "استاندارد آرشیوی ISO 11799 · [[معماری سکوت: هندسه نور، سایه و مقرنس در کویر مرکزی]] · [[کیمیای سفال و سرامیک زرین‌فام نیشابور و کاشان]]"
+const buildSampleObsidianMarkdown = () => `---
+title: "${t('obsidian.sample.title')}"
+subtitle: "${t('obsidian.sample.subtitle')}"
+type: "${t('obsidian.sample.type')}"
+subSubtitle: "${t('obsidian.sample.subsubtitle')}"
+abstract: "${t('obsidian.sample.abstract')}"
+resources: "${t('obsidian.sample.resources')}"
 readingTime: 8
 issueDate: "2026-11-10"
 issueNumber: 16
-tags: ["رساله پژوهشی", "مخزن اسناد ابسیدین", "معماری و هندسه"]
+tags: ["${t('obsidian.sample.tag1')}", "${t('obsidian.sample.tag2')}", "${t('obsidian.sample.tag3')}"]
 ---
 
-# کاروانسراهای کویر و هندسه هدایت نور طبیعی
+# ${t('obsidian.sample.title')}
 
-در بازخوانی و مقایسه فضاهای مطالعه و کتابت کهن، **نور غیرمستقیم و هدایت‌شده** نقشی محوری دارد. روزن‌های عمیق سنگی و پنجره‌های مشبک چوبی، پرتوهای تیز خورشید کویر را پیش از برخورد با سطح کاغذ مهار کرده و بر طاق‌های گچی می‌گسترانند. برای مقایسه داده‌ها به [[معماری سکوت: هندسه نور، سایه و مقرنس در کویر مرکزی]] و [[کیمیای سفال و سرامیک زرین‌فام نیشابور و کاشان]] رجوع کنید.
+${t('obsidian.sample.p1')}
 
-> [!NOTE] ترکیب خودکار نگارخانه از پوشه ابسیدین
-> ۶ فایل پیوست متوالی ابسیدین در هنگام بارگذاری پوشه شناسایی شده، با هش SHA-256 در مخزن MinIO ادغام و در یک شبکه ۴تایی همراه با نشانگر سرریز **+۲** و لایت‌باکس تنظیم شده‌اند.
+> [!NOTE] ${t('obsidian.sample.callout_title')}
+> ${t('obsidian.sample.callout_body')}
 
-![[attachments/01-courtyard-colonnade.jpg|لوح ۱ — رواق و ستون‌های سنگی در نیمروز کویر]]
-![[attachments/02-stoneware-vessels.jpg|لوح ۲ — سفالینه‌های زرین‌فام دست‌ساز بر روی چوب کهنسال]]
-![[attachments/03-botanical-herbarium.jpg|لوح ۳ — نسخه خطی و برگ‌های گیاهی بر کاغذ کتان سمرقندی]]
-![[attachments/04-monograph-spread.jpg|لوح ۴ — رساله‌های صحافی‌شده با جلد چرمی سوخت بر سنگ]]
-![[attachments/05-cedar-reading-alcove.jpg|لوح ۵ — نور ملایم پنجره‌های مشبک ارسی در گوشه مطالعه]]
-![[attachments/06-limestone-shadow-study.jpg|لوح ۶ — تحلیل سایه‌روشن در ایوان مقرنس‌کاری‌شده]]
+![[attachments/01-courtyard-colonnade.jpg|${t('obsidian.sample.cap1')}]]
+![[attachments/02-stoneware-vessels.jpg|${t('obsidian.sample.cap2')}]]
+![[attachments/03-botanical-herbarium.jpg|${t('obsidian.sample.cap3')}]]
+![[attachments/04-monograph-spread.jpg|${t('obsidian.sample.cap4')}]]
+![[attachments/05-cedar-reading-alcove.jpg|${t('obsidian.sample.cap5')}]]
+![[attachments/06-limestone-shadow-study.jpg|${t('obsidian.sample.cap6')}]]
 
-## تنظیم روشنایی و ضریب نور روز (Daylight Factor)
+## ${t('obsidian.sample.h2')}
 
-در مخازن نسخ خطی و تالارهای مطالعه، کارشناسان حفاظت میان آسایش بصری پژوهشگر و جلوگیری از آسیب پرتو فرابنفش توازن برقرار می‌کنند:
+${t('obsidian.sample.p2')}
 
 $$
 DF = \\frac{E_{\\text{indoor}}}{E_{\\text{outdoor}}} \\cdot 100\\% \\approx 2.4\\%
 $$
 
-| مکان تالار مطالعه | مصالح و پوشش روزنه | میانگین ضریب نور روز | شدت روشنایی پیشنهادی |
+| ${t('obsidian.sample.th1')} | ${t('obsidian.sample.th2')} | ${t('obsidian.sample.th3')} | ${t('obsidian.sample.th4')} |
 | --- | --- | --- | --- |
-| شبستان مسجد جامع نایین | تیغه‌های سنگی و آجر ختایی | ۲.۸٪ | ۱۸۰ لوکس |
-| کتابخانه کوشک صفوی | پنجره مشبک اُرسی با چوب گردو | ۱.۹٪ | ۱۴۰ لوکس |
-| مخزن اسناد تاریخی ری | نورگیر سقفی هورنو با شیشه مات | ۳.۲٪ | ۲۱۰ لوکس |
-
-\`\`\`mermaid
-graph LR
-  A[پوشه ابسیدین .md + ضمائم] -->|هش SHA-256| B(حذف داده‌های تکراری MinIO)
-  B --> C[نگارخانه مشبک ۴تایی +۲]
-  C --> D[رساله منتشرشده در فولیو]
-\`\`\`
+| ${t('obsidian.sample.tr1_c1')} | ${t('obsidian.sample.tr1_c2')} | ۲.۸٪ | ۱۸۰ |
+| ${t('obsidian.sample.tr2_c1')} | ${t('obsidian.sample.tr2_c2')} | ۱.۹٪ | ۱۴۰ |
+| ${t('obsidian.sample.tr3_c1')} | ${t('obsidian.sample.tr3_c2')} | ۳.۲٪ | ۲۱۰ |
 `;
 
 const SAMPLE_VAULT_ATTACHMENTS = [
   {
     relativePath: '05-Monastic-Scriptoria/attachments/01-courtyard-colonnade.jpg',
     name: '01-courtyard-colonnade.jpg',
-    publicUrl: '/src/assets/images/editorial_archival_architecture_1794299346633.jpg',
+    publicUrl: '/src/assets/images/persian_blue_archival_dome_1794840012968.jpg',
     size: 184320,
   },
   {
     relativePath: '05-Monastic-Scriptoria/attachments/02-stoneware-vessels.jpg',
     name: '02-stoneware-vessels.jpg',
-    publicUrl: '/src/assets/images/editorial_ceramic_studio_1794299348172.jpg',
+    publicUrl: '/src/assets/images/persian_cobalt_ceramics_studio_1794840013944.jpg',
     size: 162400,
   },
   {
     relativePath: '05-Monastic-Scriptoria/attachments/03-botanical-herbarium.jpg',
     name: '03-botanical-herbarium.jpg',
-    publicUrl: '/src/assets/images/editorial_botanical_herbarium_1794299349663.jpg',
+    publicUrl: '/src/assets/images/lapis_lazuli_manuscript_folio_1794840017369.jpg',
     size: 195100,
   },
   {
     relativePath: '05-Monastic-Scriptoria/attachments/04-monograph-spread.jpg',
     name: '04-monograph-spread.jpg',
-    publicUrl: '/src/assets/images/editorial_library_monograph_1794299350507.jpg',
+    publicUrl: '/src/assets/images/cool_editorial_library_archive_1794840018426.jpg',
     size: 178900,
   },
   {
     relativePath: '05-Monastic-Scriptoria/attachments/05-cedar-reading-alcove.jpg',
     name: '05-cedar-reading-alcove.jpg',
-    publicUrl: '/src/assets/images/editorial_minimalist_interior_1794299351804.jpg',
+    publicUrl: '/src/assets/images/persian_blue_archival_dome_1794840012968.jpg',
     size: 159200,
   },
   {
     relativePath: '05-Monastic-Scriptoria/attachments/06-limestone-shadow-study.jpg',
     name: '06-limestone-shadow-study.jpg',
-    publicUrl: '/src/assets/images/editorial_archival_architecture_1794299346633.jpg',
+    publicUrl: '/src/assets/images/persian_cobalt_ceramics_studio_1794840013944.jpg',
     size: 184320,
   },
 ];
@@ -165,7 +159,6 @@ export const ObsidianImportModal: React.FC<ObsidianImportModalProps> = ({
       if (i === 0 && relPath.includes('/')) {
         detectedFolder = relPath.split('/')[0];
       }
-      // Skip hidden OS or .obsidian config files
       const pathParts = relPath.split('/');
       if (pathParts.some((part: string) => part.startsWith('.'))) continue;
 
@@ -203,7 +196,7 @@ export const ObsidianImportModal: React.FC<ObsidianImportModalProps> = ({
     }
 
     if (!collected.some((c) => c.isMarkdown)) {
-      setError('No .md Markdown file was found in the selected folder.');
+      setError(t('obsidian.error_no_md'));
       return;
     }
 
@@ -215,14 +208,15 @@ export const ObsidianImportModal: React.FC<ObsidianImportModalProps> = ({
     setError(null);
     setFolderName('05-Monastic-Scriptoria');
     setImportLog([]);
+    const sampleMd = buildSampleObsidianMarkdown();
     setStagedFiles([
       {
         relativePath: '05-Monastic-Scriptoria/Monastic Scriptoria & Light.md',
         name: 'Monastic Scriptoria & Light.md',
-        size: SAMPLE_OBSIDIAN_MARKDOWN.length,
+        size: sampleMd.length,
         mimeType: 'text/markdown',
         isMarkdown: true,
-        textContent: SAMPLE_OBSIDIAN_MARKDOWN,
+        textContent: sampleMd,
       },
       ...SAMPLE_VAULT_ATTACHMENTS.map((att) => ({
         relativePath: att.relativePath,
@@ -238,7 +232,7 @@ export const ObsidianImportModal: React.FC<ObsidianImportModalProps> = ({
   const executeObsidianImport = async () => {
     const mdFile = stagedFiles.find((f) => f.isMarkdown);
     if (!mdFile || !mdFile.textContent) {
-      setError('Please select an Obsidian folder containing a .md file first.');
+      setError(t('obsidian.error_select_first'));
       return;
     }
 
@@ -256,7 +250,6 @@ export const ObsidianImportModal: React.FC<ObsidianImportModalProps> = ({
         caption?: string;
       }[] = [];
 
-      // 1. Stream each attachment (image, video, audio) into MinIO object storage with SHA-256 deduplication
       for (const media of mediaFiles) {
         if (media.fileObject) {
           const uploaded = await uploadMediaFileToMinio(media.fileObject, {
@@ -282,8 +275,8 @@ export const ObsidianImportModal: React.FC<ObsidianImportModalProps> = ({
             });
             logs.push(
               uploaded.deduplicated
-                ? `Deduplicated ${media.name} via SHA-256 (${uploaded.asset.sha256Hash.slice(0, 10)}…)`
-                : `Stored ${media.name} (${formatBytes(media.size)}) in MinIO bucket`
+                ? t('obsidian.log_dedup', { name: media.name })
+                : t('obsidian.log_stored', { name: media.name, size: formatBytes(media.size) })
             );
             setImportLog([...logs]);
           }
@@ -302,31 +295,32 @@ export const ObsidianImportModal: React.FC<ObsidianImportModalProps> = ({
             usageContext: 'media-group',
             caption: media.name,
           });
-          logs.push(`Linked vault attachment ${media.name} via SHA-256 deduplication`);
+          logs.push(t('obsidian.log_linked', { name: media.name }));
         }
       }
 
       setImportLog([...logs]);
 
-      // 2. Parse Obsidian Markdown + YAML frontmatter + auto-group consecutive media into 4-cell Media Group
       const parsed = parseObsidianMarkdown(
         mdFile.textContent,
         mdFile.name,
         resolvedAttachments
       );
 
-      // Map frontmatter + inline properties into canonical post metadata & dynamic fields
       const abstractVal =
         typeof parsed.frontmatter.abstract === 'string'
           ? parsed.frontmatter.abstract
           : typeof parsed.frontmatter.description === 'string'
           ? parsed.frontmatter.description
-          : `Imported from Obsidian folder "${folderName}" with ${mediaFiles.length} linked attachments.`;
+          : t('obsidian.default_abstract', {
+              folder: folderName,
+              count: mediaFiles.length,
+            });
 
       const typeVal =
         typeof parsed.frontmatter.type === 'string'
           ? parsed.frontmatter.type
-          : parsed.tags[0] || 'Monograph';
+          : parsed.tags[0] || t('app.new_post.default_type');
 
       const subSubtitleVal =
         typeof parsed.frontmatter.subSubtitle === 'string'
@@ -373,11 +367,10 @@ export const ObsidianImportModal: React.FC<ObsidianImportModalProps> = ({
       const mergedTags = Array.from(
         new Set([
           ...(typeVal ? [typeVal] : []),
-          ...(parsed.tags.length > 0 ? parsed.tags : ['Obsidian Vault']),
+          ...(parsed.tags.length > 0 ? parsed.tags : [t('obsidian.sample.tag2')]),
         ])
       );
 
-      // 3. Create Post in Database linked to MinIO assets
       const createRes = await apiFetch('/api/posts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -398,13 +391,13 @@ export const ObsidianImportModal: React.FC<ObsidianImportModalProps> = ({
 
       if (!createRes.ok) {
         const errData = await createRes.json();
-        throw new Error(errData.error || 'Failed to save imported Obsidian post');
+        throw new Error(errData.error || t('obsidian.error_save'));
       }
 
       const { post } = await createRes.json();
       onImportComplete(post);
     } catch (err: any) {
-      setError(err.message || 'Error importing Obsidian folder');
+      setError(err.message || t('obsidian.error_save'));
     } finally {
       setIsImporting(false);
     }
@@ -415,27 +408,28 @@ export const ObsidianImportModal: React.FC<ObsidianImportModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4"
+      dir="rtl"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-2xl rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#1C1917] shadow-2xl overflow-hidden font-sans-ui"
+        className="w-full max-w-2xl rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] shadow-2xl overflow-hidden font-sans-ui"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6] dark:bg-[#141210]">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9] dark:bg-[#111A2E]">
           <div>
-            <h2 className="text-lg font-serif-display font-bold text-[#0C0A09] dark:text-[#FAF8F5]">
-              درون‌ریزی پوشه مخزن اسناد ابسیدین (Obsidian Vault)
+            <h2 className="text-lg font-serif-display font-bold text-[#0F172A] dark:text-[#F1F5F9]">
+              {t('obsidian.modal.title')}
             </h2>
-            <p className="text-xs text-[#78716C] dark:text-[#A8A29E]">
-              خواندن یادداشت <code className="font-mono-tabular">.md</code> و پیوست‌های رسانه‌ای به مخزن MinIO همراه با اعتبارسنجی SHA-256 و تشکیل خودکار نگارخانه ۴بخشی
+            <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+              {t('obsidian.modal.subtitle')}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-md text-[#78716C] hover:text-[#1C1917] dark:hover:text-white"
+            className="p-1.5 rounded-md text-[#64748B] hover:text-[#0F172A] dark:hover:text-white"
           >
             <X className="w-4 h-4" />
           </button>
@@ -443,7 +437,6 @@ export const ObsidianImportModal: React.FC<ObsidianImportModalProps> = ({
 
         {/* Modal Body */}
         <div className="p-6 space-y-5 max-h-[75vh] overflow-y-auto">
-          {/* Hidden Directory Input */}
           <input
             ref={folderInputRef}
             type="file"
@@ -455,47 +448,48 @@ export const ObsidianImportModal: React.FC<ObsidianImportModalProps> = ({
             className="hidden"
           />
 
-          {/* Selection Actions */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <button
               type="button"
               onClick={() => folderInputRef.current?.click()}
-              className="flex flex-col items-start p-4 rounded-lg border border-dashed border-[#9A3412]/50 bg-[#F4EFE6]/60 dark:bg-[#262320]/50 hover:bg-[#F4EFE6] dark:hover:bg-[#262320] transition-colors text-right"
+              className="flex flex-col items-start p-4 rounded-xl border border-dashed border-[#1E40AF]/40 dark:border-[#38BDF8]/40 bg-[#F1F5F9]/70 dark:bg-[#111A2E]/70 hover:bg-[#F1F5F9] dark:hover:bg-[#1E293B] transition-colors text-right"
             >
-              <div className="flex items-center gap-2 text-xs font-semibold text-[#9A3412] dark:text-[#FB923C] mb-1">
+              <div className="flex items-center gap-2 text-xs font-semibold text-[#1E40AF] dark:text-[#38BDF8] mb-1">
                 <FolderUp className="w-4 h-4" />
-                <span>انتخاب پوشه محلی ابسیدین از رایانه</span>
+                <span>{t('obsidian.select_folder_btn')}</span>
               </div>
-              <p className="text-xs text-[#78716C] dark:text-[#A8A29E] leading-relaxed">
-                انتخاب پوشه‌ای شامل فایل مارک‌داون و پوشه ضمائم (تصاویر، ویدیوها یا صوت‌ها).
+              <p className="text-xs text-[#64748B] dark:text-[#94A3B8] leading-relaxed">
+                {t('obsidian.select_folder_desc')}
               </p>
             </button>
 
             <button
               type="button"
               onClick={handleLoadSampleVault}
-              className="flex flex-col items-start p-4 rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6]/60 dark:bg-[#262320]/50 hover:border-[#9A3412] transition-colors text-right"
+              className="flex flex-col items-start p-4 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/70 dark:bg-[#111A2E]/70 hover:border-[#1E40AF] dark:hover:border-[#38BDF8] transition-colors text-right"
             >
-              <div className="flex items-center gap-2 text-xs font-semibold text-[#1C1917] dark:text-[#F5F2EB] mb-1">
-                <Sparkles className="w-4 h-4 text-[#9A3412]" />
-                <span>بارگذاری نمونه پوشه ابسیدین (۶ لوح تصویری)</span>
+              <div className="flex items-center gap-2 text-xs font-semibold text-[#0F172A] dark:text-[#F1F5F9] mb-1">
+                <Sparkles className="w-4 h-4 text-[#D97706] dark:text-[#F59E0B]" />
+                <span>{t('obsidian.load_sample_btn')}</span>
               </div>
-              <p className="text-xs text-[#78716C] dark:text-[#A8A29E] leading-relaxed">
-                بارگذاری پوشه نمونه شامل ۶ تصویر متوالی جهت آزمودن شبکه ۴تایی، برچسب +۲ و حذف داده‌های تکراری.
+              <p className="text-xs text-[#64748B] dark:text-[#94A3B8] leading-relaxed">
+                {t('obsidian.load_sample_desc')}
               </p>
             </button>
           </div>
 
-          {/* Staged Folder Summary */}
           {stagedFiles.length > 0 && (
-            <div className="rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6]/40 dark:bg-[#141210]/60 p-4 space-y-3">
-              <div className="flex items-center justify-between border-b border-[#E7E2D8] dark:border-[#2E2A27] pb-2.5">
-                <div className="flex items-center gap-2 text-xs font-semibold">
-                  <HardDrive className="w-3.5 h-3.5 text-[#9A3412]" />
-                  <span>پوشه مخزن: {folderName}</span>
+            <div className="rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/50 dark:bg-[#111A2E]/60 p-4 space-y-3">
+              <div className="flex items-center justify-between border-b border-[#E2E8F0] dark:border-[#1E293B] pb-2.5">
+                <div className="flex items-center gap-2 text-xs font-semibold text-[#0F172A] dark:text-[#F1F5F9]">
+                  <HardDrive className="w-3.5 h-3.5 text-[#1E40AF] dark:text-[#38BDF8]" />
+                  <span>{t('obsidian.folder_label', { name: folderName })}</span>
                 </div>
-                <div className="text-xs text-[#78716C] font-mono-tabular">
-                  {mdCount} یادداشت مارک‌داون · {attachmentCount} پیوست رسانه‌ای
+                <div className="text-xs text-[#64748B] dark:text-[#94A3B8] font-mono-tabular">
+                  {t('obsidian.staged_summary', {
+                    md: toPersianDigits(mdCount),
+                    media: toPersianDigits(attachmentCount),
+                  })}
                 </div>
               </div>
 
@@ -503,37 +497,33 @@ export const ObsidianImportModal: React.FC<ObsidianImportModalProps> = ({
                 {stagedFiles.map((file, idx) => (
                   <div
                     key={idx}
-                    className="flex items-center justify-between text-xs py-1 px-2 rounded bg-[#FBF9F5] dark:bg-[#1C1917] border border-[#E7E2D8]/70 dark:border-[#2E2A27]"
+                    className="flex items-center justify-between text-xs py-1 px-2.5 rounded-lg bg-[#F8FAFC] dark:bg-[#0B111E] border border-[#E2E8F0] dark:border-[#1E293B]"
                   >
                     <div className="flex items-center gap-2 truncate">
                       {file.isMarkdown ? (
-                        <FileText className="w-3.5 h-3.5 text-[#9A3412] shrink-0" />
+                        <FileText className="w-3.5 h-3.5 text-[#1E40AF] dark:text-[#38BDF8] shrink-0" />
                       ) : isVideoMedia(file.name, file.mimeType) ? (
-                        <Film className="w-3.5 h-3.5 text-[#9A3412] shrink-0" />
+                        <Film className="w-3.5 h-3.5 text-[#1E40AF] dark:text-[#38BDF8] shrink-0" />
                       ) : (
-                        <ImageIcon className="w-3.5 h-3.5 text-[#14532D] dark:text-[#4ADE80] shrink-0" />
+                        <ImageIcon className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400 shrink-0" />
                       )}
-                      <span className="font-mono-tabular truncate">{file.relativePath}</span>
+                      <span className="font-mono-tabular truncate text-[#0F172A] dark:text-[#F1F5F9]" dir="ltr">
+                        {file.relativePath}
+                      </span>
                     </div>
-                    <span className="text-[11px] font-mono-tabular text-[#78716C] shrink-0 mr-2">
+                    <span className="text-[11px] font-mono-tabular text-[#64748B] shrink-0 mr-2">
                       {formatBytes(file.size)}
                     </span>
                   </div>
                 ))}
               </div>
-
-              <div className="text-[11px] text-[#78716C] dark:text-[#A8A29E] flex flex-wrap items-center gap-x-3 gap-y-1 pt-1">
-                <span>• گروه‌بندی خودکار فایل‌های چندرسانه‌ای متوالی در شبکه ۴تایی</span>
-                <span>• ارسال جریانی باینری برای تصاویر و ویدیوها</span>
-                <span>• حذف داده‌های تکراری با الگوریتم SHA-256 در مخزن MinIO</span>
-              </div>
             </div>
           )}
 
           {importLog.length > 0 && (
-            <div className="p-3 rounded border border-[#14532D]/30 bg-[#14532D]/5 text-xs space-y-1 font-mono-tabular">
+            <div className="p-3 rounded-lg border border-emerald-600/30 bg-emerald-500/10 text-xs space-y-1 font-mono-tabular">
               {importLog.map((line, idx) => (
-                <div key={idx} className="flex items-center gap-1.5 text-[#14532D] dark:text-[#4ADE80]">
+                <div key={idx} className="flex items-center gap-1.5 text-emerald-800 dark:text-emerald-300">
                   <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                   <span>{line}</span>
                 </div>
@@ -542,36 +532,36 @@ export const ObsidianImportModal: React.FC<ObsidianImportModalProps> = ({
           )}
 
           {error && (
-            <div className="p-3 rounded border border-red-500/30 bg-red-500/10 text-xs text-red-700 dark:text-red-300">
+            <div className="p-3 rounded-lg border border-red-500/30 bg-red-500/10 text-xs text-red-700 dark:text-red-300">
               {error}
             </div>
           )}
         </div>
 
         {/* Modal Footer */}
-        <div className="flex items-center justify-end gap-3 px-6 py-3.5 border-t border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6] dark:bg-[#141210]">
+        <div className="flex items-center justify-end gap-3 px-6 py-3.5 border-t border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9] dark:bg-[#111A2E]">
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 rounded-md text-xs font-medium text-[#78716C] hover:text-[#1C1917] dark:hover:text-white transition-colors"
+            className="px-4 py-2 rounded-lg text-xs font-medium text-[#64748B] hover:text-[#0F172A] dark:hover:text-white transition-colors"
           >
-            انصراف
+            {t('common.cancel')}
           </button>
           <button
             type="button"
             disabled={stagedFiles.length === 0 || isImporting}
             onClick={executeObsidianImport}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-md text-xs font-medium bg-[#9A3412] text-white hover:bg-[#7C2D12] disabled:opacity-40 transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-medium bg-[#1E40AF] text-white hover:bg-[#1E3A8A] disabled:opacity-40 transition-colors whitespace-nowrap shrink-0"
           >
             {isImporting ? (
               <>
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                <span>در حال ذخیره‌سازی و ادغام داده‌ها…</span>
+                <span>{t('obsidian.importing_btn')}</span>
               </>
             ) : (
               <>
                 <FolderUp className="w-3.5 h-3.5" />
-                <span>درون‌ریزی پوشه و گشایش در ویرایشگر</span>
+                <span>{t('obsidian.import_open_btn')}</span>
               </>
             )}
           </button>

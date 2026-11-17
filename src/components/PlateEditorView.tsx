@@ -59,6 +59,7 @@ import type {
   PlateBlockType,
   PostFieldValueMap,
   PostRecord,
+  PostStatus,
   TagRecord,
   TextDirection,
   UserRecord,
@@ -68,6 +69,7 @@ import { MediaGroupGrid, ImageWithFallback } from './MediaGroupAndLightbox';
 import { KnowledgeGraphView } from './KnowledgeGraphView';
 import { blocksToObsidianMarkdown, parseObsidianMarkdown } from '../lib/obsidianParser';
 import { apiFetch, uploadMediaFileToMinio, isVideoMedia, formatBytes } from '../lib/utils';
+import { t, toPersianDigits } from '../lib/i18n';
 
 interface PlateEditorViewProps {
   post: PostRecord;
@@ -75,6 +77,7 @@ interface PlateEditorViewProps {
   fieldDefinitions: FieldDefinition[];
   availableTags: TagRecord[];
   currentUser: UserRecord;
+  offlineModeActive?: boolean;
   onBackToDashboard: () => void;
   onPostUpdated: (updated: PostRecord) => void;
   onNavigatePost: (postId: string) => void;
@@ -85,30 +88,27 @@ interface SlashCommandItem {
   label: string;
   description: string;
   shortcut: string;
-  category: 'بلوک‌های متنی' | 'رسانه و شبکه‌ها' | 'ابزارهای ابسیدین و پژوهشی';
+  category: string;
   icon: React.ComponentType<{ className?: string }>;
   action: (blockIndex: number) => void;
 }
 
-const CALLOUT_VARIANTS: {
+const getCalloutVariants = (): {
   variant: CalloutVariant;
   label: string;
   description: string;
-}[] = [
-  { variant: 'note', label: '[!NOTE]', description: 'مشاهده آرشیوی یا یادداشت پژوهشی' },
-  { variant: 'tip', label: '[!TIP]', description: 'توصیه کاربردی یا راهکار تحریریه' },
-  { variant: 'info', label: '[!INFO]', description: 'اطلاعات و ارجاع زمینه‌ای سند' },
-  { variant: 'success', label: '[!SUCCESS]', description: 'نتیجه تأییدشده یا دستاورد کارگاهی' },
-  { variant: 'warning', label: '[!WARNING]', description: 'هشدار یا نکته مهم احتیاطی' },
-  { variant: 'danger', label: '[!DANGER]', description: 'خطای اساسی یا محدودیت تاریخی' },
-  { variant: 'quote', label: '[!QUOTE]', description: 'نقل‌قول مستند با ذکر منبع' },
-  { variant: 'example', label: '[!EXAMPLE]', description: 'مطالعه موردی یا نمونه عینی' },
-  { variant: 'bug', label: '[!BUG]', description: 'نقص فنی یا مورد نیازمند بازنگری' },
+}[] => [
+  { variant: 'note', label: '[!NOTE]', description: t('plate.callout.note') },
+  { variant: 'tip', label: '[!TIP]', description: t('plate.callout.tip') },
+  { variant: 'info', label: '[!INFO]', description: t('plate.callout.info') },
+  { variant: 'success', label: '[!SUCCESS]', description: t('plate.callout.success') },
+  { variant: 'warning', label: '[!WARNING]', description: t('plate.callout.warning') },
+  { variant: 'danger', label: '[!DANGER]', description: t('plate.callout.danger') },
+  { variant: 'quote', label: '[!QUOTE]', description: t('plate.callout.quote') },
+  { variant: 'example', label: '[!EXAMPLE]', description: t('plate.callout.example') },
+  { variant: 'bug', label: '[!BUG]', description: t('plate.callout.bug') },
 ];
 
-/**
- * Auto-resizing borderless textarea that feels like a continuous document line
- */
 const AutoResizeTextarea: React.FC<{
   value: string;
   onChange: (val: string, e: React.ChangeEvent<HTMLTextAreaElement>) => void;
@@ -179,37 +179,37 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
   fieldDefinitions,
   availableTags,
   currentUser,
+  offlineModeActive = false,
   onBackToDashboard,
   onPostUpdated,
   onNavigatePost,
 }) => {
   const [title, setTitle] = useState(post.title);
   const [coverImage, setCoverImage] = useState<string>(post.coverImage || '');
-  const [status, setStatus] = useState<'DRAFT' | 'RELEASED'>(post.status);
-  const [direction, setDirection] = useState<TextDirection>(post.direction || 'LTR');
+  const [status, setStatus] = useState<PostStatus>(post.status);
+  const isLocalOrAdmin =
+    offlineModeActive ||
+    currentUser.id === 'usr-local-vault' ||
+    currentUser.role === 'ADMIN';
+  const [direction, setDirection] = useState<TextDirection>(post.direction || 'RTL');
   const [justifyParagraphs, setJustifyParagraphs] = useState<boolean>(post.justifyParagraphs);
   const [blocks, setBlocks] = useState<PlateBlock[]>(
     post.contentBlocks && post.contentBlocks.length > 0
       ? post.contentBlocks
-      : [{ id: `blk-${Date.now()}`, type: 'paragraph', content: '', direction: 'LTR' }]
+      : [{ id: `blk-${Date.now()}`, type: 'paragraph', content: '', direction: 'RTL' }]
   );
   const [fields, setFields] = useState<PostFieldValueMap>(
     post.fields || { description: '' }
   );
   const [selectedTags, setSelectedTags] = useState<string[]>(post.tags || []);
 
-  // Notion-Style Collapsible Properties Header state
   const [propertiesExpanded, setPropertiesExpanded] = useState<boolean>(false);
-
-  // Header "More" (⋯) Viewing Options Menu & Shortcuts Guide state
   const [moreMenuOpen, setMoreMenuOpen] = useState<boolean>(false);
   const [shortcutsGuideOpen, setShortcutsGuideOpen] = useState<boolean>(false);
 
-  // View modes: 'write' (Fluid Notion/Obsidian Canvas), 'preview' (Reader View), 'markdown' (Raw .md)
   const [editorMode, setEditorMode] = useState<'write' | 'preview' | 'markdown'>('write');
   const [rawMdDraft, setRawMdDraft] = useState<string>(post.rawMarkdown || '');
 
-  // Focus & Selection Tracking for Fluid Document Feel
   const [focusedBlockId, setFocusedBlockId] = useState<string | null>(
     post.contentBlocks?.[0]?.id || null
   );
@@ -222,11 +222,9 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
     text: string;
   } | null>(null);
 
-  // Refs to focus any block input programmatically
   const blockInputRefs = useRef<Record<string, HTMLTextAreaElement | HTMLInputElement | null>>({});
   const titleInputRef = useRef<HTMLTextAreaElement | null>(null);
 
-  // 1. Slash Command (`/`) Popover State
   const [slashMenuState, setSlashMenuState] = useState<{
     blockId: string;
     blockIndex: number;
@@ -234,14 +232,12 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
     selectedIndex: number;
   } | null>(null);
 
-  // 2. WikiLink (`[[`) Autocomplete Popover State
   const [wikiMenuState, setWikiMenuState] = useState<{
     blockId: string;
     query: string;
     selectedIndex: number;
   } | null>(null);
 
-  // 3. Obsidian Media Embed (`![[`) Autocomplete & Upload Popover State
   const [embedMenuState, setEmbedMenuState] = useState<{
     blockId: string;
     blockIndex: number;
@@ -249,35 +245,33 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
     selectedIndex: number;
   } | null>(null);
 
-  // 4. Obsidian Hashtag (`#tag`) Autocomplete Popover State
   const [tagMenuState, setTagMenuState] = useState<{
     blockId: string;
     query: string;
     selectedIndex: number;
   } | null>(null);
 
-  // 5. Obsidian Callout (`> [!`) Variant Picker Popover State
   const [calloutMenuState, setCalloutMenuState] = useState<{
     blockId: string;
     query: string;
     selectedIndex: number;
   } | null>(null);
 
-  // Auto-save & Concurrency Lock State
   const [saveState, setSaveState] = useState<'saved' | 'saving' | 'unsaved' | 'locked'>('saved');
   const [lastSavedTime, setLastSavedTime] = useState<string>(
-    new Date(post.updatedAt).toLocaleTimeString([], {
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-    })
+    toPersianDigits(
+      new Date(post.updatedAt).toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      })
+    )
   );
   const [lockHolder, setLockHolder] = useState(post.lock);
   const [isLockedByOther, setIsLockedByOther] = useState<boolean>(
     Boolean(post.lock && post.lock.userId !== currentUser.id)
   );
 
-  // MinIO Media Picker / Upload Modal State
   const [mediaModalOpen, setMediaModalOpen] = useState<boolean>(false);
   const [mediaModalTarget, setMediaModalTarget] = useState<
     | { mode: 'cover' }
@@ -292,7 +286,6 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
   const [isUploadingMedia, setIsUploadingMedia] = useState<boolean>(false);
   const fileUploadInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Load MinIO Vault Assets on mount so `![[` autocomplete and inline embeds work immediately
   const refreshVaultAssets = useCallback(async () => {
     try {
       const res = await apiFetch('/api/files');
@@ -309,7 +302,6 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
     refreshVaultAssets();
   }, [refreshVaultAssets]);
 
-  // Helper to focus a specific block at start or end
   const focusBlock = useCallback((blockId: string, cursorPos: 'start' | 'end' | number = 'end') => {
     setFocusedBlockId(blockId);
     requestAnimationFrame(() => {
@@ -327,7 +319,6 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
     });
   }, []);
 
-  // 1. Acquire / Heartbeat Document Lock on Mount
   const acquireOrHeartbeatLock = useCallback(
     async (force = false) => {
       try {
@@ -367,7 +358,6 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
     };
   }, [post.id, isLockedByOther, acquireOrHeartbeatLock]);
 
-  // 2. Debounced Auto-Save whenever content, title, fields, or formatting changes
   const isFirstRender = useRef(true);
   const saveChanges = useCallback(
     async (forceTakeover = false) => {
@@ -436,11 +426,13 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
           onPostUpdated(data.post);
           setSaveState('saved');
           setLastSavedTime(
-            new Date().toLocaleTimeString([], {
-              hour: '2-digit',
-              minute: '2-digit',
-              second: '2-digit',
-            })
+            toPersianDigits(
+              new Date().toLocaleTimeString([], {
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit',
+              })
+            )
           );
         }
       } catch {
@@ -503,9 +495,6 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
     await saveChanges(true);
   };
 
-  // ============================================================================
-  // 3. FLUID BLOCK MUTATION, AUTOFORMAT & SLASH COMMAND ENGINE
-  // ============================================================================
   const updateBlock = useCallback(
     (id: string, patch: Partial<PlateBlock>) => {
       if (isLockedByOther) return;
@@ -542,7 +531,6 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
       const targetBlock = blocks[index];
       if (!targetBlock) return;
 
-      // Strip any trailing `/command` text from the current block content
       const cleanedContent = targetBlock.content.replace(/(?:^|\s)\/[a-zA-Z0-9_-]*$/, '').trim();
 
       if (!cleanedContent && targetBlock.type === 'paragraph') {
@@ -553,12 +541,12 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
             type === 'math'
               ? 'RT_{60} = \\frac{0.161 \\cdot V}{S \\cdot \\alpha}'
               : type === 'mermaid'
-              ? 'graph LR\n  A[Obsidian Vault] -->|SHA-256| B(MinIO Storage)\n  B --> C[4-Cell Media Grid]'
+              ? 'graph LR\n  A[Obsidian] --> B(Folio)\n  B --> C[Gallery]'
               : type === 'callout'
-              ? 'Write your archival observation or note here...'
+              ? t('plate.default.callout_body')
               : '',
           calloutVariant: type === 'callout' ? 'note' : undefined,
-          calloutTitle: type === 'callout' ? 'Archival Note' : undefined,
+          calloutTitle: type === 'callout' ? t('plate.default.callout_title') : undefined,
           tableRows:
             type === 'table'
               ? [
@@ -573,9 +561,9 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
               : undefined,
           mediaUrl:
             type === 'media'
-              ? '/src/assets/images/editorial_ceramic_studio_1794299348172.jpg'
+              ? '/src/assets/images/persian_cobalt_ceramics_studio_1794840013944.jpg'
               : undefined,
-          mediaCaption: type === 'media' ? 'Fig. 1 — Archival study plate' : undefined,
+          mediaCaption: type === 'media' ? t('plate.default.media_caption') : undefined,
           mediaWidth: type === 'media' ? 90 : undefined,
           mediaAlign: type === 'media' ? 'center' : undefined,
           ...extraPatch,
@@ -606,13 +594,13 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
             type === 'math'
               ? 'RT_{60} = \\frac{0.161 \\cdot V}{S \\cdot \\alpha}'
               : type === 'mermaid'
-              ? 'graph LR\n  A[Obsidian Vault] -->|SHA-256| B(MinIO Storage)\n  B --> C[4-Cell Media Grid]'
+              ? 'graph LR\n  A[Obsidian] --> B(Folio)\n  B --> C[Gallery]'
               : type === 'callout'
-              ? 'Write your archival observation or note here...'
+              ? t('plate.default.callout_body')
               : '',
           direction,
           calloutVariant: type === 'callout' ? 'note' : undefined,
-          calloutTitle: type === 'callout' ? 'Archival Note' : undefined,
+          calloutTitle: type === 'callout' ? t('plate.default.callout_title') : undefined,
           tableRows:
             type === 'table'
               ? [
@@ -627,9 +615,9 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
               : undefined,
           mediaUrl:
             type === 'media'
-              ? '/src/assets/images/editorial_ceramic_studio_1794299348172.jpg'
+              ? '/src/assets/images/persian_cobalt_ceramics_studio_1794840013944.jpg'
               : undefined,
-          mediaCaption: type === 'media' ? 'Fig. 1 — Archival study plate' : undefined,
+          mediaCaption: type === 'media' ? t('plate.default.media_caption') : undefined,
           mediaWidth: type === 'media' ? 90 : undefined,
           mediaAlign: type === 'media' ? 'center' : undefined,
           ...extraPatch,
@@ -652,68 +640,67 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
     [blocks, closeAllAutocompleteMenus, direction, focusBlock, isLockedByOther]
   );
 
-  // Define Notion + Obsidian Slash Commands (`/`)
   const slashCommands: SlashCommandItem[] = [
     {
       id: 'paragraph',
-      label: 'پاراگراف متن',
-      description: 'متن نگارش بدنه و روایت تاریخی',
+      label: t('plate.slash.p.label'),
+      description: t('plate.slash.p.desc'),
       shortcut: 'p',
-      category: 'بلوک‌های متنی',
+      category: 'text',
       icon: Type,
       action: (idx) => transformOrInsertBlock(idx, 'paragraph'),
     },
     {
       id: 'h1',
-      label: 'تیتر بزرگ (H1)',
-      description: 'عنوان اصلی فصل یا بخش',
+      label: t('plate.slash.h1.label'),
+      description: t('plate.slash.h1.desc'),
       shortcut: '# ',
-      category: 'بلوک‌های متنی',
+      category: 'text',
       icon: Heading1,
       action: (idx) => transformOrInsertBlock(idx, 'h1'),
     },
     {
       id: 'h2',
-      label: 'تیتر بخش (H2)',
-      description: 'عنوان متوسط همراه با خط زیرین ظریف',
+      label: t('plate.slash.h2.label'),
+      description: t('plate.slash.h2.desc'),
       shortcut: '## ',
-      category: 'بلوک‌های متنی',
+      category: 'text',
       icon: Heading2,
       action: (idx) => transformOrInsertBlock(idx, 'h2'),
     },
     {
       id: 'h3',
-      label: 'زیرتیتر (H3)',
-      description: 'عنوان فرعی بندها و موضوعات',
+      label: t('plate.slash.h3.label'),
+      description: t('plate.slash.h3.desc'),
       shortcut: '### ',
-      category: 'بلوک‌های متنی',
+      category: 'text',
       icon: Heading3,
       action: (idx) => transformOrInsertBlock(idx, 'h3'),
     },
     {
       id: 'h4',
-      label: 'عنوان کوچک (H4)',
-      description: 'زیرعنوان کوچک و فرعی',
+      label: t('plate.slash.h4.label'),
+      description: t('plate.slash.h4.desc'),
       shortcut: '#### ',
-      category: 'بلوک‌های متنی',
+      category: 'text',
       icon: Heading3,
       action: (idx) => transformOrInsertBlock(idx, 'h4'),
     },
     {
       id: 'ul',
-      label: 'فهرست نشانه‌دار',
-      description: 'موارد و نکات بدون ترتیب مشخص',
+      label: t('plate.slash.ul.label'),
+      description: t('plate.slash.ul.desc'),
       shortcut: '- ',
-      category: 'بلوک‌های متنی',
+      category: 'text',
       icon: List,
       action: (idx) => transformOrInsertBlock(idx, 'ul'),
     },
     {
       id: 'todo',
-      label: 'فهرست وظایف و چک‌لیست',
-      description: 'چک‌لیست پژوهشی با امکان ثبت انجام کار',
+      label: t('plate.slash.todo.label'),
+      description: t('plate.slash.todo.desc'),
       shortcut: '- [ ] ',
-      category: 'بلوک‌های متنی',
+      category: 'text',
       icon: CheckSquare,
       action: (idx) =>
         transformOrInsertBlock(idx, 'ul', {
@@ -722,37 +709,37 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
     },
     {
       id: 'ol',
-      label: 'فهرست شماره‌دار',
-      description: 'فهرست ترتیبی با ارقام منظم',
+      label: t('plate.slash.ol.label'),
+      description: t('plate.slash.ol.desc'),
       shortcut: '1. ',
-      category: 'بلوک‌های متنی',
+      category: 'text',
       icon: ListOrdered,
       action: (idx) => transformOrInsertBlock(idx, 'ol'),
     },
     {
       id: 'blockquote',
-      label: 'نقل‌قول برجسته',
-      description: 'نقل‌قول تحریریه با قلم درشت و خط کناری',
+      label: t('plate.slash.quote.label'),
+      description: t('plate.slash.quote.desc'),
       shortcut: '> ',
-      category: 'بلوک‌های متنی',
+      category: 'text',
       icon: Quote,
       action: (idx) => transformOrInsertBlock(idx, 'blockquote'),
     },
     {
       id: 'divider',
-      label: 'جداکننده افقی بخش‌ها',
-      description: 'خط افقی ظریف میان بندها و گفتارها',
+      label: t('plate.slash.divider.label'),
+      description: t('plate.slash.divider.desc'),
       shortcut: '---',
-      category: 'بلوک‌های متنی',
+      category: 'text',
       icon: Minus,
       action: (idx) => transformOrInsertBlock(idx, 'divider'),
     },
     {
       id: 'media-group',
-      label: 'نگارخانه چندرسانه‌ای (شبکه ۴بخشی)',
-      description: 'ترکیب خودکار تصاویر با نمایش +N و لایت‌باکس',
+      label: t('plate.slash.grid.label'),
+      description: t('plate.slash.grid.desc'),
       shortcut: '/grid',
-      category: 'رسانه و شبکه‌ها',
+      category: 'media',
       icon: Grid,
       action: (idx) => {
         closeAllAutocompleteMenus();
@@ -761,28 +748,28 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
     },
     {
       id: 'media',
-      label: 'تصویر یا ویدیوی تکی',
-      description: 'بارگذاری یا انتخاب از مخزن اسناد MinIO',
+      label: t('plate.slash.media.label'),
+      description: t('plate.slash.media.desc'),
       shortcut: '![[',
-      category: 'رسانه و شبکه‌ها',
+      category: 'media',
       icon: Film,
       action: (idx) => transformOrInsertBlock(idx, 'media'),
     },
     {
       id: 'callout',
-      label: 'کادر یادداشت ابسیدین (Callout)',
-      description: 'کادر تأکیدی ([!NOTE]، [!TIP]، [!WARNING]، [!EXAMPLE])',
+      label: t('plate.slash.callout.label'),
+      description: t('plate.slash.callout.desc'),
       shortcut: '> [!note]',
-      category: 'ابزارهای ابسیدین و پژوهشی',
+      category: 'obsidian',
       icon: BookOpen,
       action: (idx) => transformOrInsertBlock(idx, 'callout'),
     },
     {
       id: 'wikilink',
-      label: 'پیوند ویکی‌لینک به رساله دیگر',
-      description: 'ارجاع به اثر دیگر با کارت پیش‌نمایش شناور',
+      label: t('plate.slash.wiki.label'),
+      description: t('plate.slash.wiki.desc'),
       shortcut: '[[',
-      category: 'ابزارهای ابسیدین و پژوهشی',
+      category: 'obsidian',
       icon: Link2,
       action: (idx) => {
         const blk = blocks[idx];
@@ -793,41 +780,43 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
     },
     {
       id: 'table',
-      label: 'جدول داده‌های آرشیوی',
-      description: 'سطرها و ستون‌های منظم داده‌های تطبیقی',
+      label: t('plate.slash.table.label'),
+      description: t('plate.slash.table.desc'),
       shortcut: '| col |',
-      category: 'ابزارهای ابسیدین و پژوهشی',
+      category: 'obsidian',
       icon: TableIcon,
       action: (idx) => transformOrInsertBlock(idx, 'table'),
     },
     {
       id: 'math',
-      label: 'فرمول ریاضی KaTeX',
-      description: 'نمایش معادلات ریاضی و روابط هندسی',
+      label: t('plate.slash.math.label'),
+      description: t('plate.slash.math.desc'),
       shortcut: '$$',
-      category: 'ابزارهای ابسیدین و پژوهشی',
+      category: 'obsidian',
       icon: Sigma,
       action: (idx) => transformOrInsertBlock(idx, 'math'),
     },
     {
       id: 'mermaid',
-      label: 'نمودار ساختاری Mermaid',
-      description: 'رسم فلوچارت، روابط و دیاگرام برداری',
+      label: t('plate.slash.mermaid.label'),
+      description: t('plate.slash.mermaid.desc'),
       shortcut: '```mermaid',
-      category: 'ابزارهای ابسیدین و پژوهشی',
+      category: 'obsidian',
       icon: GitBranch,
       action: (idx) => transformOrInsertBlock(idx, 'mermaid'),
     },
     {
       id: 'code',
-      label: 'قطعه کد و اسکریپت',
-      description: 'کادر تک‌فاصله برای ساختارها و اسناد فنی',
+      label: t('plate.slash.code.label'),
+      description: t('plate.slash.code.desc'),
       shortcut: '```',
-      category: 'ابزارهای ابسیدین و پژوهشی',
+      category: 'obsidian',
       icon: Code,
       action: (idx) => transformOrInsertBlock(idx, 'code'),
     },
   ];
+
+  const calloutVariants = getCalloutVariants();
 
   const filteredSlashCommands = slashMenuState
     ? slashCommands.filter(
@@ -854,24 +843,22 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
     : [];
 
   const filteredTags = tagMenuState
-    ? availableTags.filter((t) =>
-        t.name.toLowerCase().includes(tagMenuState.query.toLowerCase())
+    ? availableTags.filter((tagItem) =>
+        tagItem.name.toLowerCase().includes(tagMenuState.query.toLowerCase())
       )
     : [];
 
   const filteredCalloutVariants = calloutMenuState
-    ? CALLOUT_VARIANTS.filter(
+    ? calloutVariants.filter(
         (c) =>
           c.variant.includes(calloutMenuState.query.toLowerCase()) ||
           c.description.toLowerCase().includes(calloutMenuState.query.toLowerCase())
       )
     : [];
 
-  // Handle text input changes with Full Live Markdown Autoformatting + Obsidian Keyboard Triggers
   const handleBlockTextChange = (block: PlateBlock, index: number, val: string) => {
     if (isLockedByOther) return;
 
-    // 1. Live Markdown Autoformat on Space / Line triggers
     if (
       block.type === 'paragraph' ||
       block.type === 'h1' ||
@@ -908,7 +895,6 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
     }
 
     if (block.type === 'paragraph') {
-      // Callout autoformat: > [!note] Title
       if (/^>\s*\[!([a-zA-Z]+)\][-+]?\s/.test(val)) {
         const m = val.match(/^>\s*\[!([a-zA-Z]+)\][-+]?\s(.*)$/);
         const rawType = (m?.[1] || 'note').toLowerCase();
@@ -936,13 +922,11 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
         return;
       }
 
-      // Blockquote autoformat: > text (only if not typing > [!)
       if (val.startsWith('> ') && !val.startsWith('> [')) {
         updateBlock(block.id, { type: 'blockquote', content: val.slice(2) });
         return;
       }
 
-      // Task Checklist autoformat: - [ ] , * [ ] , [] , [x]
       if (/^(?:[-*+]\s+)?\[([ xX])?\]\s/.test(val)) {
         const m = val.match(/^(?:[-*+]\s+)?\[([ xX])?\]\s(.*)$/);
         const checked = (m?.[1] || '').toLowerCase() === 'x';
@@ -955,7 +939,6 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
         return;
       }
 
-      // Bullet list autoformat: - , * , +
       if ((val.startsWith('- ') || val.startsWith('* ') || val.startsWith('+ ')) && !val.startsWith('- [')) {
         updateBlock(block.id, {
           type: 'ul',
@@ -965,7 +948,6 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
         return;
       }
 
-      // Numbered list autoformat: 1.
       if (/^\d+\.\s/.test(val)) {
         const rest = val.replace(/^\d+\.\s/, '');
         updateBlock(block.id, {
@@ -976,32 +958,27 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
         return;
       }
 
-      // Horizontal Rule: --- or *** or ___
       if (val.trim() === '---' || val.trim() === '***' || val.trim() === '___') {
         transformOrInsertBlock(index, 'divider');
         return;
       }
 
-      // Math Block: $$
       if (val.trim() === '$$') {
         transformOrInsertBlock(index, 'math');
         return;
       }
 
-      // Mermaid Diagram: ```mermaid
       if (val.trim() === '```mermaid') {
         transformOrInsertBlock(index, 'mermaid');
         return;
       }
 
-      // Code Block: ```lang or ~~~
       if (/^(?:```|~~~)[a-zA-Z0-9_-]*\s$/.test(val) || val.trim() === '```' || val.trim() === '~~~') {
         const lang = val.trim().slice(3).trim() || 'typescript';
         transformOrInsertBlock(index, 'code', { language: lang });
         return;
       }
 
-      // Markdown Table row trigger: | Header 1 | Header 2 |
       if (/^\|.+\|.+\|\s*$/.test(val.trim())) {
         const headers = val
           .trim()
@@ -1019,11 +996,6 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
 
     updateBlock(block.id, { content: val });
 
-    // ============================================================================
-    // 2. OBSIDIAN & NOTION KEYBOARD TRIGGERS DETECTION
-    // ============================================================================
-
-    // Trigger A: `> [!` Callout Variant Autocomplete
     const calloutMatch = val.match(/^>\s*\[!([a-zA-Z]*)$/);
     if (calloutMatch) {
       setCalloutMenuState({
@@ -1040,7 +1012,6 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
       setCalloutMenuState(null);
     }
 
-    // Trigger B: `![[` Obsidian Media Embed Autocomplete & Upload
     const embedMatch = val.match(/!\[\[([^\]]*)$/);
     if (embedMatch) {
       setEmbedMenuState({
@@ -1057,7 +1028,6 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
       setEmbedMenuState(null);
     }
 
-    // Trigger C: `[[` WikiLink Document Autocomplete (when NOT preceded by `!`)
     const wikiMatch = val.match(/(?:^|[^!])\[\[([^\]]*)$/);
     if (wikiMatch) {
       setWikiMenuState({
@@ -1073,7 +1043,6 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
       setWikiMenuState(null);
     }
 
-    // Trigger D: `/` Slash Command Menu
     const slashMatch = val.match(/(?:^|\s)\/([a-zA-Z0-9_-]*)$/);
     if (slashMatch) {
       setSlashMenuState({
@@ -1088,7 +1057,6 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
       setSlashMenuState(null);
     }
 
-    // Trigger E: `#tag` Obsidian Hashtag Autocomplete (when typing #word without space)
     const tagMatch = val.match(/(?:^|\s)#([A-Za-z0-9_/-]+)$/);
     if (tagMatch) {
       setTagMenuState({
@@ -1102,7 +1070,6 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
     }
   };
 
-  // Handle Enter, Backspace, ArrowUp, ArrowDown, and Full Markdown Keyboard Shortcuts
   const handleBlockKeyDown = (
     e: React.KeyboardEvent<HTMLTextAreaElement>,
     block: PlateBlock,
@@ -1110,7 +1077,6 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
   ) => {
     if (isLockedByOther) return;
 
-    // 1. Callout Variant Picker Menu (`> [!`)
     if (calloutMenuState && calloutMenuState.blockId === block.id) {
       const total = Math.max(1, filteredCalloutVariants.length);
       if (e.key === 'ArrowDown') {
@@ -1148,9 +1114,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
       }
     }
 
-    // 2. Media Embed (`![[`) Autocomplete Menu
     if (embedMenuState && embedMenuState.blockId === block.id) {
-      // Index 0 is "Upload Image / Video from Computer...", followed by filteredEmbedAssets
       const totalOptions = 1 + filteredEmbedAssets.length;
       if (e.key === 'ArrowDown') {
         e.preventDefault();
@@ -1171,7 +1135,6 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
       if (e.key === 'Enter' || e.key === 'Tab') {
         e.preventDefault();
         if (embedMenuState.selectedIndex === 0) {
-          // Open file picker for direct upload & embed
           const targetBlkId = block.id;
           const targetIdx = index;
           setEmbedMenuState(null);
@@ -1195,7 +1158,6 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
       }
     }
 
-    // 3. Slash Menu (`/`)
     if (slashMenuState && slashMenuState.blockId === block.id) {
       if (e.key === 'ArrowDown') {
         e.preventDefault();
@@ -1245,7 +1207,6 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
       }
     }
 
-    // 4. WikiLink Autocomplete Menu (`[[`)
     if (wikiMenuState && wikiMenuState.blockId === block.id) {
       if (e.key === 'ArrowDown') {
         e.preventDefault();
@@ -1295,7 +1256,6 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
       }
     }
 
-    // 5. Hashtag (`#tag`) Autocomplete Menu
     if (tagMenuState && tagMenuState.blockId === block.id) {
       const total = Math.max(1, filteredTags.length);
       if (e.key === 'ArrowDown') {
@@ -1329,10 +1289,6 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
       }
     }
 
-    // 6. Full Markdown Keyboard Shortcuts:
-    // Cmd/Ctrl+B (**bold**), Cmd/Ctrl+I (*italic*), Cmd/Ctrl+E (`code`),
-    // Cmd/Ctrl+K ([link](url)), Cmd/Ctrl+M ($math$),
-    // Cmd/Ctrl+Shift+S (~~strikethrough~~), Cmd/Ctrl+Shift+H (==highlight==)
     if (e.metaKey || e.ctrlKey) {
       const target = e.currentTarget;
       const start = target.selectionStart ?? 0;
@@ -1381,7 +1337,6 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
       }
     }
 
-    // 7. Enter Key: Split block at cursor and create new paragraph below
     if (
       e.key === 'Enter' &&
       !e.shiftKey &&
@@ -1417,7 +1372,6 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
       return;
     }
 
-    // 8. Backspace at start of block: Convert non-paragraph to paragraph, or merge with previous block
     if (e.key === 'Backspace') {
       const target = e.currentTarget;
       const cursor = target.selectionStart ?? 0;
@@ -1459,7 +1413,6 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
       }
     }
 
-    // 9. ArrowUp at very start -> focus previous block
     if (e.key === 'ArrowUp') {
       const target = e.currentTarget;
       if ((target.selectionStart ?? 0) === 0 && index > 0) {
@@ -1471,7 +1424,6 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
       }
     }
 
-    // 10. ArrowDown at very end -> focus next block
     if (e.key === 'ArrowDown') {
       const target = e.currentTarget;
       if ((target.selectionEnd ?? 0) === block.content.length && index < blocks.length - 1) {
@@ -1523,7 +1475,6 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
     const caption = asset.originalName.replace(/\.[^.]+$/, '').replace(/[-_]/g, ' ');
 
     if (!cleaned && blk.type === 'paragraph') {
-      // Turn the paragraph directly into a rich media block
       updateBlock(blockId, {
         type: 'media',
         mediaUrl: asset.publicUrl,
@@ -1535,7 +1486,6 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
         content: caption,
       });
     } else {
-      // Keep text before `![[` and insert `![[url|caption]]` or a media block right below
       updateBlock(blockId, { content: cleaned });
       const newMediaId = `blk-${Math.random().toString(36).slice(2, 8)}`;
       setBlocks((prev) => {
@@ -1615,7 +1565,6 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
     setGutterMenuBlockId(null);
   };
 
-  // MinIO Media Binary Streaming Upload (Images, Videos, Audio)
   const handleUploadNewMediaToMinio = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const fileList = e.target.files;
     if (!fileList || fileList.length === 0) return;
@@ -1642,7 +1591,6 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
         }
       }
 
-      // If user uploaded from `![[` inline embed or single-block mode, apply immediately if 1 file
       if (lastUploadedAsset && fileList.length === 1 && mediaModalTarget) {
         if (mediaModalTarget.mode === 'inline-embed') {
           insertMediaEmbedIntoBlock(
@@ -1719,7 +1667,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
         id: `mitem-${a.id}-${idx}`,
         mediaAssetId: a.id,
         url: a.publicUrl,
-        caption: `Fig. ${idx + 1} — ${a.originalName.replace(/\.[^.]+$/, '').replace(/[-_]/g, ' ')}`,
+        caption: `${a.originalName.replace(/\.[^.]+$/, '').replace(/[-_]/g, ' ')}`,
         alt: a.originalName,
         originalName: a.originalName,
         sha256Hash: a.sha256Hash,
@@ -1740,102 +1688,103 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
 
   return (
     <div
-      className="min-h-screen bg-[#FBF9F5] dark:bg-[#141210] font-sans-ui pb-32"
+      className="min-h-screen bg-[#F8FAFC] dark:bg-[#0B111E] font-sans-ui pb-32"
       onClick={() => {
         if (gutterMenuBlockId) setGutterMenuBlockId(null);
         if (moreMenuOpen) setMoreMenuOpen(false);
       }}
     >
-      {/* CONCURRENCY LOCK BANNER (If locked by another editor) */}
+      {/* CONCURRENCY LOCK BANNER */}
       {isLockedByOther && lockHolder && (
         <div className="bg-[#D97706]/15 border-b border-[#D97706]/40 px-6 py-2.5 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5 text-xs text-[#9A3412] dark:text-[#FBBF24]">
+          <div className="flex items-center gap-2.5 text-xs text-[#D97706] dark:text-[#F59E0B]">
             <Lock className="w-4 h-4 shrink-0" />
             <span>
-              <strong>{lockHolder.displayName} (@{lockHolder.username})</strong> در حال ویرایش همزمان این سند است.
-              جهت حفظ یکپارچگی، سند در حالت <strong>فقط خواندنی</strong> قرار دارد.
+              {t('plate.lock.banner_text', {
+                name: lockHolder.displayName,
+                username: lockHolder.username,
+              })}
             </span>
           </div>
           <button
             type="button"
             onClick={handleForceTakeover}
-            className="inline-flex items-center gap-1.5 px-3 py-1 rounded bg-[#9A3412] text-white text-xs font-medium hover:bg-[#7C2D12] transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#1E40AF] text-white text-xs font-medium hover:bg-[#1E3A8A] transition-colors whitespace-nowrap shrink-0"
           >
             <Unlock className="w-3.5 h-3.5" />
-            <span>تصاحب و باز کردن قفل ویرایش</span>
+            <span>{t('plate.lock.takeover_btn')}</span>
           </button>
         </div>
       )}
 
       {/* MINIMAL STICKY DOCUMENT HEADER */}
-      <div className="sticky top-0 z-30 border-b border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5]/95 dark:bg-[#141210]/95 backdrop-blur-md px-6 py-2">
+      <div className="sticky top-0 z-30 border-b border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC]/95 dark:bg-[#0B111E]/95 backdrop-blur-md px-6 py-2">
         <div className="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-3">
           {/* Left: Back + Concurrency Badge + Auto-save Status */}
           <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={onBackToDashboard}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium text-[#57534E] dark:text-[#A8A29E] hover:text-[#1C1917] dark:hover:text-white hover:bg-[#EBE6DF]/60 dark:hover:bg-[#262320] transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium text-[#475569] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-white hover:bg-[#F1F5F9] dark:hover:bg-[#111A2E] transition-colors whitespace-nowrap shrink-0"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              <span>فهرست اسناد</span>
+              <span>{t('plate.header.back_to_list')}</span>
             </button>
 
-            <span className="text-[#E7E2D8] dark:text-[#2E2A27]">/</span>
+            <span className="text-[#E2E8F0] dark:text-[#1E293B]">/</span>
 
-            {/* Editor-Only Concurrency Status Badge */}
             <div
-              className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-medium border ${
+              className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-medium border ${
                 isLockedByOther
-                  ? 'border-[#D97706]/50 bg-[#D97706]/10 text-[#B45309] dark:text-[#FBBF24]'
-                  : 'border-[#14532D]/30 bg-[#14532D]/10 text-[#14532D] dark:text-[#4ADE80]'
+                  ? 'border-[#D97706]/50 bg-[#D97706]/10 text-[#D97706] dark:text-[#F59E0B]'
+                  : 'border-emerald-600/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
               }`}
             >
               <Lock className="w-2.5 h-2.5" />
               <span>
                 {isLockedByOther
-                  ? `${lockHolder?.displayName || 'همکار'} در حال ویرایش است`
-                  : `${currentUser.displayName} در حال ویرایش است`}
+                  ? t('plate.header.editing_by', { name: lockHolder?.displayName || '' })
+                  : t('plate.header.editing_by', { name: currentUser.displayName })}
               </span>
             </div>
 
-            <span className="text-[11px] text-[#78716C] font-mono-tabular hidden md:inline">
+            <span className="text-[11px] text-[#64748B] font-mono-tabular hidden md:inline">
               {saveState === 'saving'
-                ? 'در حال ذخیره‌سازی…'
+                ? t('common.saving')
                 : saveState === 'unsaved'
-                ? 'تغییرات ذخیره‌نشده…'
+                ? t('plate.header.unsaved')
                 : saveState === 'locked'
-                ? 'فقط خواندنی'
-                : `ذخیره شد · ${lastSavedTime}`}
+                ? t('plate.header.readonly')
+                : t('plate.header.saved_at', { time: lastSavedTime })}
             </span>
           </div>
 
-          {/* Center: Mode Tabs Component (Document | Reader View | Obsidian .md) + More (⋯) Viewing Options Menu */}
+          {/* Center: Mode Tabs Component + More Menu */}
           <div className="flex items-center gap-1.5">
-            <div className="flex items-center gap-1 p-0.5 rounded-md bg-[#EBE6DF]/80 dark:bg-[#262320] border border-[#E7E2D8] dark:border-[#2E2A27]">
+            <div className="flex items-center gap-1 p-0.5 rounded-lg bg-[#F1F5F9] dark:bg-[#111A2E] border border-[#E2E8F0] dark:border-[#1E293B]">
               <button
                 type="button"
                 onClick={() => setEditorMode('write')}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                   editorMode === 'write'
-                    ? 'bg-[#FBF9F5] dark:bg-[#141210] text-[#1C1917] dark:text-[#F5F2EB] shadow-2xs'
-                    : 'text-[#78716C] hover:text-[#1C1917] dark:hover:text-white'
+                    ? 'bg-[#F8FAFC] dark:bg-[#0B111E] text-[#1E40AF] dark:text-[#38BDF8] shadow-2xs'
+                    : 'text-[#64748B] hover:text-[#0F172A] dark:hover:text-white'
                 }`}
               >
                 <Edit3 className="w-3 h-3" />
-                <span>سند نگارش</span>
+                <span>{t('plate.mode.write')}</span>
               </button>
               <button
                 type="button"
                 onClick={() => setEditorMode('preview')}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                   editorMode === 'preview'
-                    ? 'bg-[#FBF9F5] dark:bg-[#141210] text-[#1C1917] dark:text-[#F5F2EB] shadow-2xs'
-                    : 'text-[#78716C] hover:text-[#1C1917] dark:hover:text-white'
+                    ? 'bg-[#F8FAFC] dark:bg-[#0B111E] text-[#1E40AF] dark:text-[#38BDF8] shadow-2xs'
+                    : 'text-[#64748B] hover:text-[#0F172A] dark:hover:text-white'
                 }`}
               >
                 <Eye className="w-3 h-3" />
-                <span>نمای مطالعه</span>
+                <span>{t('plate.mode.preview')}</span>
               </button>
               <button
                 type="button"
@@ -1843,109 +1792,96 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                   setRawMdDraft(blocksToObsidianMarkdown(title, blocks, fields, selectedTags));
                   setEditorMode('markdown');
                 }}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                   editorMode === 'markdown'
-                    ? 'bg-[#FBF9F5] dark:bg-[#141210] text-[#1C1917] dark:text-[#F5F2EB] shadow-2xs'
-                    : 'text-[#78716C] hover:text-[#1C1917] dark:hover:text-white'
+                    ? 'bg-[#F8FAFC] dark:bg-[#0B111E] text-[#1E40AF] dark:text-[#38BDF8] shadow-2xs'
+                    : 'text-[#64748B] hover:text-[#0F172A] dark:hover:text-white'
                 }`}
               >
                 <FileCode className="w-3 h-3" />
-                <span>مارک‌داون ابسیدین</span>
+                <span>{t('plate.mode.markdown')}</span>
               </button>
             </div>
 
-            {/* MORE (⋯) MENU IMMEDIATELY AFTER TABS COMPONENT FOR VIEWING OPTIONS */}
             <div className="relative" onClick={(e) => e.stopPropagation()}>
               <button
                 type="button"
                 onClick={() => setMoreMenuOpen((prev) => !prev)}
-                title="گزینه‌های نمایش و تایپوگرافی (جهت نوشتار، تراز پاراگراف‌ها، مشخصات)"
-                className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-md border text-xs font-medium transition-colors ${
+                className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border text-xs font-medium transition-colors ${
                   moreMenuOpen
-                    ? 'border-[#9A3412] bg-[#9A3412]/10 text-[#9A3412] dark:text-[#FB923C]'
-                    : 'border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6]/80 dark:bg-[#1C1917] text-[#57534E] dark:text-[#A8A29E] hover:text-[#1C1917] dark:hover:text-white'
+                    ? 'border-[#1E40AF] bg-[#1E40AF]/10 text-[#1E40AF] dark:text-[#38BDF8]'
+                    : 'border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9] dark:bg-[#111A2E] text-[#475569] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-white'
                 }`}
               >
                 <MoreHorizontal className="w-4 h-4" />
               </button>
 
               {moreMenuOpen && (
-                <div className="absolute right-0 sm:left-0 top-full mt-1.5 z-50 w-64 rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#1C1917] shadow-2xl p-1.5 font-sans-ui text-xs space-y-1">
-                  <div className="px-2.5 py-1 text-[10px] font-mono-tabular uppercase tracking-wider text-[#78716C]">
-                    گزینه‌های نمایش و تایپوگرافی
-                  </div>
-
-                  {/* Direction LTR / RTL */}
+                <div className="absolute right-0 sm:left-0 top-full mt-1.5 z-50 w-64 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] shadow-2xl p-1.5 font-sans-ui text-xs space-y-1">
                   <button
                     type="button"
                     onClick={() => setDirection((d) => (d === 'RTL' ? 'LTR' : 'RTL'))}
-                    className="w-full px-2.5 py-2 rounded-md hover:bg-[#EBE6DF] dark:hover:bg-[#262320] flex items-center justify-between transition-colors"
+                    className="w-full px-2.5 py-2 rounded-lg hover:bg-[#F1F5F9] dark:hover:bg-[#111A2E] flex items-center justify-between transition-colors"
                   >
-                    <span className="flex items-center gap-2 text-[#1C1917] dark:text-[#F5F2EB]">
-                      <Languages className="w-3.5 h-3.5 text-[#9A3412]" />
-                      <span>جهت نوشتار</span>
+                    <span className="flex items-center gap-2 text-[#0F172A] dark:text-[#F1F5F9]">
+                      <Languages className="w-3.5 h-3.5 text-[#1E40AF] dark:text-[#38BDF8]" />
+                      <span>{t('plate.menu.direction')}</span>
                     </span>
-                    <span className="font-mono-tabular px-1.5 py-0.5 rounded bg-[#EBE6DF] dark:bg-[#262320] text-[#9A3412] dark:text-[#FB923C] font-semibold">
-                      {direction === 'RTL' ? 'راست‌به‌چپ' : 'چپ‌به‌راست'}
+                    <span className="font-mono-tabular px-1.5 py-0.5 rounded bg-[#E2E8F0] dark:bg-[#1E293B] text-[#1E40AF] dark:text-[#38BDF8] font-semibold">
+                      {direction === 'RTL' ? t('reader.direction_rtl') : t('reader.direction_ltr')}
                     </span>
                   </button>
 
-                  {/* Paragraph Justify Toggle */}
                   <button
                     type="button"
                     onClick={() => setJustifyParagraphs((j) => !j)}
-                    className="w-full px-2.5 py-2 rounded-md hover:bg-[#EBE6DF] dark:hover:bg-[#262320] flex items-center justify-between transition-colors"
+                    className="w-full px-2.5 py-2 rounded-lg hover:bg-[#F1F5F9] dark:hover:bg-[#111A2E] flex items-center justify-between transition-colors"
                   >
-                    <span className="flex items-center gap-2 text-[#1C1917] dark:text-[#F5F2EB]">
+                    <span className="flex items-center gap-2 text-[#0F172A] dark:text-[#F1F5F9]">
                       {justifyParagraphs ? (
-                        <AlignJustify className="w-3.5 h-3.5 text-[#9A3412]" />
+                        <AlignJustify className="w-3.5 h-3.5 text-[#1E40AF] dark:text-[#38BDF8]" />
                       ) : (
-                        <AlignLeft className="w-3.5 h-3.5 text-[#78716C]" />
+                        <AlignLeft className="w-3.5 h-3.5 text-[#64748B]" />
                       )}
-                      <span>تراز دوطرفه پاراگراف‌ها</span>
+                      <span>{t('reader.justify_on')}</span>
                     </span>
                     <span
                       className={`font-mono-tabular px-1.5 py-0.5 rounded ${
                         justifyParagraphs
-                          ? 'bg-[#9A3412]/15 text-[#9A3412] dark:text-[#FB923C] font-semibold'
-                          : 'bg-[#EBE6DF] dark:bg-[#262320] text-[#78716C]'
+                          ? 'bg-[#1E40AF]/15 text-[#1E40AF] dark:text-[#38BDF8] font-semibold'
+                          : 'bg-[#E2E8F0] dark:bg-[#1E293B] text-[#64748B]'
                       }`}
                     >
-                      {justifyParagraphs ? 'فعال' : 'غیرفعال'}
+                      {justifyParagraphs ? 'ON' : 'OFF'}
                     </span>
                   </button>
 
-                  {/* Expand / Collapse Document Properties */}
                   <button
                     type="button"
                     onClick={() => {
                       setPropertiesExpanded((v) => !v);
                       setMoreMenuOpen(false);
                     }}
-                    className="w-full px-2.5 py-2 rounded-md hover:bg-[#EBE6DF] dark:hover:bg-[#262320] flex items-center justify-between transition-colors"
+                    className="w-full px-2.5 py-2 rounded-lg hover:bg-[#F1F5F9] dark:hover:bg-[#111A2E] flex items-center justify-between transition-colors"
                   >
-                    <span className="text-[#1C1917] dark:text-[#F5F2EB]">
-                      مشخصات و فراداده‌های سند
-                    </span>
-                    <span className="font-mono-tabular text-[#78716C]">
-                      {propertiesExpanded ? 'باز' : 'بسته'}
+                    <span className="text-[#0F172A] dark:text-[#F1F5F9]">
+                      {t('plate.menu.properties')}
                     </span>
                   </button>
 
-                  <div className="border-t border-[#E7E2D8] dark:border-[#2E2A27] my-1 pt-1">
+                  <div className="border-t border-[#E2E8F0] dark:border-[#1E293B] my-1 pt-1">
                     <button
                       type="button"
                       onClick={() => {
                         setShortcutsGuideOpen((v) => !v);
                         setMoreMenuOpen(false);
                       }}
-                      className="w-full px-2.5 py-2 rounded-md hover:bg-[#EBE6DF] dark:hover:bg-[#262320] flex items-center justify-between text-[#9A3412] dark:text-[#FB923C] font-medium"
+                      className="w-full px-2.5 py-2 rounded-lg hover:bg-[#F1F5F9] dark:hover:bg-[#111A2E] flex items-center justify-between text-[#1E40AF] dark:text-[#38BDF8] font-medium"
                     >
                       <span className="flex items-center gap-2">
                         <Keyboard className="w-3.5 h-3.5" />
-                        <span>راهنمای میانبرهای مارک‌داون و ابسیدین</span>
+                        <span>{t('plate.menu.shortcuts')}</span>
                       </span>
-                      <span className="font-mono-tabular text-[10px]">راهنما</span>
                     </button>
                   </div>
                 </div>
@@ -1959,84 +1895,130 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
               <button
                 type="button"
                 onClick={handleSimulatePeerLock}
-                title="شبیه‌سازی قفل شدن سند توسط ویراستار دیگر جهت آزمودن مدیریت همزمانی"
-                className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[#E7E2D8] dark:border-[#2E2A27] text-[11px] text-[#78716C] hover:text-[#1C1917] dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] text-[11px] text-[#64748B] hover:text-[#0F172A] dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
               >
                 <Users className="w-3 h-3 text-[#D97706]" />
-                <span className="hidden lg:inline">شبیه‌سازی قفل همکار</span>
+                <span className="hidden lg:inline">{t('plate.header.simulate_lock')}</span>
               </button>
             )}
 
             <select
               value={status}
               disabled={isLockedByOther}
-              onChange={(e) => setStatus(e.target.value as 'DRAFT' | 'RELEASED')}
-              className="px-2.5 py-1 rounded border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6] dark:bg-[#1C1917] text-xs font-medium"
+              onChange={(e) => setStatus(e.target.value as PostStatus)}
+              className="px-2.5 py-1 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9] dark:bg-[#111A2E] text-xs font-medium"
             >
-              <option value="DRAFT">پیش‌نویس</option>
-              <option value="RELEASED">منتشر شده</option>
+              <option value="DRAFT">{t('editor.status.draft')}</option>
+              {!offlineModeActive && currentUser.id !== 'usr-local-vault' && (
+                <option value="PENDING_REVIEW">{t('editor.status.pending_review')}</option>
+              )}
+              {status === 'REJECTED' && (
+                <option value="REJECTED">{t('editor.status.rejected')}</option>
+              )}
+              {(isLocalOrAdmin || status === 'RELEASED') && (
+                <option value="RELEASED">{t('editor.status.released')}</option>
+              )}
             </select>
+
+            {!isLocalOrAdmin && (status === 'DRAFT' || status === 'REJECTED') && (
+              <button
+                type="button"
+                disabled={isLockedByOther}
+                onClick={() => setStatus('PENDING_REVIEW')}
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#1E40AF] text-white text-xs font-medium hover:bg-[#1E3A8A] disabled:opacity-40 transition-colors whitespace-nowrap shrink-0"
+              >
+                <CheckCircle2 className="w-3 h-3" />
+                <span>{t('editor.action.submit_review')}</span>
+              </button>
+            )}
 
             <button
               type="button"
               disabled={isLockedByOther}
               onClick={() => saveChanges(false)}
-              className="inline-flex items-center gap-1.5 px-3 py-1 rounded bg-[#9A3412] text-white text-xs font-medium hover:bg-[#7C2D12] disabled:opacity-40 transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#1E40AF] text-white text-xs font-medium hover:bg-[#1E3A8A] disabled:opacity-40 transition-colors whitespace-nowrap shrink-0"
             >
               <Save className="w-3 h-3" />
-              <span>ذخیره سند</span>
+              <span>{t('common.save')}</span>
             </button>
           </div>
         </div>
       </div>
 
-      {/* COLLAPSIBLE MARKDOWN & OBSIDIAN KEYBOARD TRIGGERS BAR (Toggleable from More menu) */}
+      {/* EDITORIAL MODERATION STATUS & FEEDBACK BANNER */}
+      {(status === 'PENDING_REVIEW' || status === 'REJECTED' || post.reviewNote) && (
+        <div
+          className={`border-b px-6 py-2.5 text-xs ${
+            status === 'REJECTED'
+              ? 'bg-red-500/10 border-red-500/30 text-red-900 dark:text-red-200'
+              : 'bg-[#1E40AF]/10 border-[#1E40AF]/30 text-[#1E40AF] dark:text-[#38BDF8]'
+          }`}
+          dir="rtl"
+        >
+          <div className="max-w-4xl mx-auto flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <Info className="w-4 h-4 shrink-0" />
+              <span>
+                {status === 'PENDING_REVIEW'
+                  ? t('plate.moderation.pending_notice')
+                  : post.reviewNote || t('editor.status.rejected')}
+              </span>
+            </div>
+
+            {status === 'REJECTED' && !isLockedByOther && (
+              <button
+                type="button"
+                onClick={() => setStatus('PENDING_REVIEW')}
+                className="px-3 py-1 rounded-lg bg-[#1E40AF] text-white text-xs font-semibold hover:bg-[#1E3A8A] transition-colors whitespace-nowrap shrink-0"
+              >
+                {t('editor.action.submit_review')}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* COLLAPSIBLE MARKDOWN & OBSIDIAN KEYBOARD TRIGGERS BAR */}
       {shortcutsGuideOpen && (
-        <div className="border-b border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6] dark:bg-[#1C1917] px-6 py-3">
+        <div className="border-b border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9] dark:bg-[#111A2E] px-6 py-3">
           <div className="max-w-4xl mx-auto flex flex-wrap items-center justify-between gap-3 text-xs">
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 font-mono-tabular text-[11px] text-[#57534E] dark:text-[#A8A29E]">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 font-mono-tabular text-[11px] text-[#475569] dark:text-[#94A3B8]">
               <span>
-                <strong className="text-[#9A3412] dark:text-[#FB923C]">/</strong> Slash Menu
+                <strong className="text-[#1E40AF] dark:text-[#38BDF8]">/</strong> Slash Menu
               </span>
               <span>
-                <strong className="text-[#9A3412] dark:text-[#FB923C]">[[</strong> Link Post
+                <strong className="text-[#1E40AF] dark:text-[#38BDF8]">[[</strong> Link Post
               </span>
               <span>
-                <strong className="text-[#9A3412] dark:text-[#FB923C]">![[</strong> Embed Image/Video
+                <strong className="text-[#1E40AF] dark:text-[#38BDF8]">![[</strong> Embed Media
               </span>
               <span>
-                <strong className="text-[#9A3412] dark:text-[#FB923C]">#tag</strong> Tag Autocomplete
+                <strong className="text-[#1E40AF] dark:text-[#38BDF8]">#tag</strong> Tag
               </span>
               <span>
-                <strong className="text-[#9A3412] dark:text-[#FB923C]">&gt; [!</strong> Callout Picker
+                <strong className="text-[#1E40AF] dark:text-[#38BDF8]">&gt; [!</strong> Callout
               </span>
               <span>
-                <strong className="text-[#9A3412] dark:text-[#FB923C]">#..######</strong> H1–H6
+                <strong className="text-[#1E40AF] dark:text-[#38BDF8]">#..######</strong> H1–H6
               </span>
               <span>
-                <strong className="text-[#9A3412] dark:text-[#FB923C]">**B** *I* ~~S~~ ==H== `C` $M$</strong>
-              </span>
-              <span>
-                <strong className="text-[#9A3412] dark:text-[#FB923C]">Cmd+B/I/E/K/M</strong>
+                <strong className="text-[#1E40AF] dark:text-[#38BDF8]">**B** *I* ~~S~~ ==H== `C` $M$</strong>
               </span>
             </div>
             <button
               type="button"
               onClick={() => setShortcutsGuideOpen(false)}
-              className="text-xs text-[#78716C] hover:text-[#1C1917]"
+              className="text-xs text-[#64748B] hover:text-[#0F172A]"
             >
-              Dismiss
+              {t('common.close')}
             </button>
           </div>
         </div>
       )}
 
-      {/* FLOATING SELECTION FORMATTING TOOLBAR (Appears when text is highlighted inside a block) */}
+      {/* FLOATING SELECTION FORMATTING TOOLBAR */}
       {selectionRange && !isLockedByOther && editorMode === 'write' && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex flex-wrap items-center gap-1 px-3 py-1.5 rounded-lg bg-[#1C1917] text-[#F5F2EB] shadow-2xl border border-white/15 animate-in fade-in duration-150">
-          <span className="text-[11px] text-[#A8A29E] mr-1 font-mono-tabular">
-            Format:
-          </span>
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex flex-wrap items-center gap-1 px-3 py-1.5 rounded-xl bg-[#0F172A] text-[#F1F5F9] shadow-2xl border border-white/15">
           <button
             type="button"
             onMouseDown={(e) => {
@@ -2049,7 +2031,6 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
               );
             }}
             className="px-2 py-1 rounded hover:bg-white/15 text-xs font-bold"
-            title="Bold (**text** or Cmd+B)"
           >
             B
           </button>
@@ -2065,7 +2046,6 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
               );
             }}
             className="px-2 py-1 rounded hover:bg-white/15 text-xs italic font-serif-prose"
-            title="Italic (*text* or Cmd+I)"
           >
             I
           </button>
@@ -2081,7 +2061,6 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
               );
             }}
             className="px-2 py-1 rounded hover:bg-white/15 text-xs line-through"
-            title="Strikethrough (~~text~~ or Cmd+Shift+S)"
           >
             S
           </button>
@@ -2097,7 +2076,6 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
               );
             }}
             className="px-2 py-1 rounded hover:bg-white/15 text-xs text-amber-300 font-medium"
-            title="Obsidian Highlight (==text== or Cmd+Shift+H)"
           >
             ==Hi==
           </button>
@@ -2113,7 +2091,6 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
               );
             }}
             className="px-2 py-1 rounded hover:bg-white/15 text-xs font-mono-tabular"
-            title="Inline Code (`code` or Cmd+E)"
           >
             `Code`
           </button>
@@ -2129,7 +2106,6 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
               );
             }}
             className="px-2 py-1 rounded hover:bg-white/15 text-xs font-serif-display italic"
-            title="Inline KaTeX Math ($math$ or Cmd+M)"
           >
             $Math$
           </button>
@@ -2146,42 +2122,20 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                 setSelectionRange(null);
               }
             }}
-            className="px-2 py-1 rounded hover:bg-white/15 text-xs text-[#FB923C] font-medium"
-            title="Convert selection to [[WikiLink]]"
+            className="px-2 py-1 rounded hover:bg-white/15 text-xs text-[#38BDF8] font-medium"
           >
             [[WikiLink]]
           </button>
-
-          <span className="h-4 w-px bg-white/20 mx-1" />
-
-          {(['paragraph', 'h1', 'h2', 'h3', 'blockquote', 'callout'] as PlateBlockType[]).map(
-            (t) => (
-              <button
-                key={t}
-                type="button"
-                onMouseDown={(e) => {
-                  e.preventDefault();
-                  updateBlock(selectionRange.blockId, { type: t });
-                  setSelectionRange(null);
-                }}
-                className="px-2 py-1 rounded hover:bg-white/15 text-[11px] uppercase tracking-wider"
-              >
-                {t === 'paragraph' ? 'P' : t === 'blockquote' ? 'Quote' : t}
-              </button>
-            )
-          )}
         </div>
       )}
 
-      {/* ============================================================================ */}
-      {/* CENTERED FLUID DOCUMENT PAGE CANVAS (max-w-3xl)                              */}
-      {/* ============================================================================ */}
+      {/* CENTERED FLUID DOCUMENT PAGE CANVAS */}
       <div className="max-w-3xl mx-auto px-8 sm:px-14 pt-8">
         {editorMode === 'write' && (
           <div>
-            {/* 1. COVER IMAGE BANNER (Hover to Change or Remove) */}
+            {/* 1. COVER IMAGE BANNER */}
             {coverImage ? (
-              <div className="group relative mb-8 -mx-4 sm:-mx-8 rounded-lg overflow-hidden border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#EBE6DF] aspect-[21/9]">
+              <div className="group relative mb-8 -mx-4 sm:-mx-8 rounded-xl overflow-hidden border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9] dark:bg-[#111A2E] aspect-[21/9]">
                 <ImageWithFallback
                   src={coverImage}
                   alt={title}
@@ -2193,48 +2147,45 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                     <button
                       type="button"
                       onClick={() => openMediaVaultModal({ mode: 'cover' })}
-                      className="px-2.5 py-1 rounded bg-black/75 text-white text-xs font-medium hover:bg-black"
+                      className="px-2.5 py-1 rounded-lg bg-slate-950/75 text-white text-xs font-medium hover:bg-slate-950"
                     >
-                      تغییر تصویر جلد
+                      {t('plate.cover.change')}
                     </button>
                     <button
                       type="button"
                       onClick={() => setCoverImage('')}
-                      className="px-2.5 py-1 rounded bg-black/75 text-white text-xs hover:bg-red-700"
+                      className="px-2.5 py-1 rounded-lg bg-slate-950/75 text-white text-xs hover:bg-red-700"
                     >
-                      حذف جلد
+                      {t('plate.cover.remove')}
                     </button>
                   </div>
                 )}
               </div>
             ) : (
               !isLockedByOther && (
-                <div className="mb-3 flex items-center gap-4 text-xs text-[#78716C] opacity-70 hover:opacity-100 transition-opacity">
+                <div className="mb-3 flex items-center gap-4 text-xs text-[#64748B] opacity-75 hover:opacity-100 transition-opacity">
                   <button
                     type="button"
                     onClick={() => openMediaVaultModal({ mode: 'cover' })}
-                    className="inline-flex items-center gap-1.5 hover:text-[#1C1917] dark:hover:text-white"
+                    className="inline-flex items-center gap-1.5 hover:text-[#0F172A] dark:hover:text-white"
                   >
                     <ImageIcon className="w-3.5 h-3.5" />
-                    <span>افزودن لوح جلد اثر</span>
+                    <span>{t('plate.cover.add')}</span>
                   </button>
                 </div>
               )
             )}
 
-            {/* 2. CANONICAL POST METADATA HEADER: TYPE (TAG-BASED) + SUB-SUBTITLE (OPTIONAL) */}
+            {/* 2. CANONICAL POST METADATA HEADER */}
             <div
               dir={direction === 'RTL' ? 'rtl' : 'ltr'}
               className="flex flex-wrap items-center gap-2 mb-2.5 text-xs font-sans-ui"
             >
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[#9A3412]/30 bg-[#9A3412]/10 text-[#9A3412] dark:text-[#FB923C]">
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-[#1E40AF]/30 bg-[#1E40AF]/10 text-[#1E40AF] dark:text-[#38BDF8]">
                 <Hash className="w-3 h-3 shrink-0" />
-                <span className="text-[10px] font-mono-tabular uppercase tracking-wider opacity-75">
-                  قالب اثر:
-                </span>
                 <select
                   disabled={isLockedByOther}
-                  value={String(fields.type || 'رساله پژوهشی')}
+                  value={String(fields.type || t('app.new_post.default_type'))}
                   onChange={(e) => {
                     const nextType = e.target.value;
                     setFields((prev) => ({ ...prev, type: nextType }));
@@ -2242,47 +2193,29 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                       setSelectedTags((prev) => [nextType, ...prev]);
                     }
                   }}
-                  className="bg-transparent border-0 focus:outline-none font-semibold text-xs text-[#9A3412] dark:text-[#FB923C] cursor-pointer"
+                  className="bg-transparent border-0 focus:outline-none font-semibold text-xs text-[#1E40AF] dark:text-[#38BDF8] cursor-pointer"
                 >
                   {[
-                    'رساله پژوهشی',
-                    'جستار تحلیلی',
-                    'یادداشت میدانی',
-                    'مطالعه آرشیوی',
-                    'سندپژوهی',
-                    'ترجمه و تصحیح',
-                    ...availableTags
-                      .map((t) => t.name)
-                      .filter(
-                        (n) =>
-                          ![
-                            'رساله پژوهشی',
-                            'جستار تحلیلی',
-                            'یادداشت میدانی',
-                            'مطالعه آرشیوی',
-                            'سندپژوهی',
-                            'ترجمه و تصحیح',
-                            'Monograph',
-                            'Essay',
-                            'Field Note',
-                            'Case Study',
-                            'Archival Study',
-                            'Translation',
-                          ].includes(n)
-                      ),
-                  ].map((opt) => (
-                    <option key={opt} value={opt} className="bg-[#FBF9F5] dark:bg-[#1C1917] text-[#1C1917] dark:text-[#F5F2EB]">
-                      {opt}
-                    </option>
-                  ))}
+                    t('app.new_post.default_type'),
+                    ...availableTags.map((tagItem) => tagItem.name),
+                  ]
+                    .filter((val, idx, arr) => arr.indexOf(val) === idx)
+                    .map((opt) => (
+                      <option
+                        key={opt}
+                        value={opt}
+                        className="bg-[#F8FAFC] dark:bg-[#0B111E] text-[#0F172A] dark:text-[#F1F5F9]"
+                      >
+                        {opt}
+                      </option>
+                    ))}
                 </select>
               </div>
 
-              <span className="text-[#78716C]/50" aria-hidden="true">
+              <span className="text-[#64748B]/50" aria-hidden="true">
                 ·
               </span>
 
-              {/* SUB-SUBTITLE (OPTIONAL) */}
               <input
                 type="text"
                 dir={direction === 'RTL' ? 'rtl' : 'ltr'}
@@ -2291,8 +2224,8 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                 onChange={(e) =>
                   setFields((prev) => ({ ...prev, subSubtitle: e.target.value }))
                 }
-                placeholder="افزودن زیرعنوان فرعی اختیاری (مثال: سالنامه شماره ۱۴ · رساله آکوستیک کویر)…"
-                className="flex-1 min-w-[220px] bg-transparent border-0 focus:outline-none text-xs font-mono-tabular text-[#78716C] dark:text-[#A8A29E] placeholder:text-[#78716C]/45"
+                placeholder={t('plate.placeholder.subsubtitle')}
+                className="flex-1 min-w-[220px] bg-transparent border-0 focus:outline-none text-xs font-mono-tabular text-[#64748B] dark:text-[#94A3B8] placeholder:text-[#64748B]/45"
               />
             </div>
 
@@ -2313,8 +2246,8 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                   }
                 }
               }}
-              placeholder="عنوان رساله یا جستار…"
-              className="text-3xl sm:text-5xl font-serif-display font-black text-[#0C0A09] dark:text-[#FAF8F5] leading-[1.15] tracking-tight placeholder:text-[#78716C]/40 mb-2"
+              placeholder={t('plate.placeholder.title')}
+              className="text-3xl sm:text-5xl font-serif-display font-black text-[#0F172A] dark:text-[#F1F5F9] leading-[1.15] tracking-tight placeholder:text-[#64748B]/40 mb-2"
             />
 
             {/* 4. SEAMLESS SUBTITLE */}
@@ -2334,8 +2267,8 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                   if (blocks[0]) focusBlock(blocks[0].id, 'start');
                 }
               }}
-              placeholder="افزودن زیرعنوان اثر…"
-              className="text-lg sm:text-2xl font-serif-display font-bold text-[#292524] dark:text-[#E7E5E4] leading-relaxed placeholder:text-[#78716C]/40 mb-4"
+              placeholder={t('plate.placeholder.subtitle')}
+              className="text-lg sm:text-2xl font-serif-display font-bold text-[#334155] dark:text-[#CBD5E1] leading-relaxed placeholder:text-[#64748B]/40 mb-4"
             />
 
             {/* 5. INLINE TAGS BAR */}
@@ -2343,9 +2276,6 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
               dir={direction === 'RTL' ? 'rtl' : 'ltr'}
               className="flex flex-wrap items-center gap-1.5 mb-4 font-sans-ui"
             >
-              <span className="text-[11px] font-mono-tabular text-[#78716C] mr-1">
-                برچسب‌ها:
-              </span>
               {availableTags.map((tag) => {
                 const active = selectedTags.includes(tag.name);
                 return (
@@ -2356,14 +2286,14 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                     onClick={() =>
                       setSelectedTags((prev) =>
                         active
-                          ? prev.filter((t) => t !== tag.name)
+                          ? prev.filter((item) => item !== tag.name)
                           : [...prev, tag.name]
                       )
                     }
-                    className={`px-2 py-0.5 rounded text-[11px] transition-colors ${
+                    className={`px-2.5 py-0.5 rounded-md text-[11px] transition-colors ${
                       active
-                        ? 'bg-[#9A3412] text-white font-medium'
-                        : 'bg-[#EBE6DF]/80 dark:bg-[#262320] text-[#78716C] hover:text-[#1C1917] dark:hover:text-white'
+                        ? 'bg-[#1E40AF] text-white font-medium'
+                        : 'bg-[#F1F5F9] dark:bg-[#111A2E] text-[#64748B] hover:text-[#0F172A] dark:hover:text-white'
                     }`}
                   >
                     #{tag.name}
@@ -2375,11 +2305,10 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
             {/* 6. EDITORIAL ABSTRACT BLOCK */}
             <div
               dir={direction === 'RTL' ? 'rtl' : 'ltr'}
-              className="mb-4 rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6]/60 dark:bg-[#1C1917]/60 p-3.5"
+              className="mb-4 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/60 dark:bg-[#111A2E]/60 p-3.5"
             >
-              <div className="flex items-center justify-between text-[10px] font-mono-tabular uppercase tracking-wider text-[#78716C] mb-1">
-                <span>چکیده پژوهش</span>
-                <span>خلاصه و نمای کارت نشریه</span>
+              <div className="flex items-center justify-between text-[10px] font-mono-tabular uppercase tracking-wider text-[#64748B] mb-1">
+                <span>{t('reader.abstract_heading')}</span>
               </div>
               <AutoResizeTextarea
                 dir={direction === 'RTL' ? 'rtl' : 'ltr'}
@@ -2398,51 +2327,42 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                     if (blocks[0]) focusBlock(blocks[0].id, 'start');
                   }
                 }}
-                placeholder="چکیده رساله را بنویسید (ایده اصلی را خلاصه کرده و روی کارت‌های نشریه نمایش داده می‌شود)…"
-                className="text-sm font-serif-prose text-[#292524] dark:text-[#E7E5E4] leading-relaxed placeholder:text-[#78716C]/50"
+                placeholder={t('plate.placeholder.abstract')}
+                className="text-sm font-serif-prose text-[#334155] dark:text-[#CBD5E1] leading-relaxed placeholder:text-[#64748B]/50"
               />
             </div>
 
-            {/* 7. NOTION-STYLE COLLAPSIBLE PAGE PROPERTIES HEADER (All Metadata & Custom Fields) */}
-            <div className="mb-8 border-y border-[#E7E2D8] dark:border-[#2E2A27] py-2.5">
+            {/* 7. COLLAPSIBLE PAGE PROPERTIES HEADER */}
+            <div className="mb-8 border-y border-[#E2E8F0] dark:border-[#1E293B] py-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <button
                   type="button"
                   onClick={() => setPropertiesExpanded((v) => !v)}
-                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[#78716C] hover:text-[#1C1917] dark:hover:text-white transition-colors"
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[#64748B] hover:text-[#0F172A] dark:hover:text-white transition-colors"
                 >
                   {propertiesExpanded ? (
-                    <ChevronDown className="w-3.5 h-3.5 text-[#9A3412]" />
+                    <ChevronDown className="w-3.5 h-3.5 text-[#1E40AF] dark:text-[#38BDF8]" />
                   ) : (
-                    <ChevronRight className="w-3.5 h-3.5 text-[#9A3412]" />
+                    <ChevronRight className="w-3.5 h-3.5 text-[#1E40AF] dark:text-[#38BDF8]" />
                   )}
-                  <span>تمامی مشخصات و فیلدهای اختصاصی</span>
+                  <span>{t('plate.menu.properties')}</span>
                   <span aria-hidden="true">·</span>
                   <span className="font-mono-tabular">
-                    {populatedFieldCount} از {fieldDefinitions.length} فیلد تکمیل شده
+                    {toPersianDigits(populatedFieldCount)} / {toPersianDigits(fieldDefinitions.length)}
                   </span>
-                  {fields.resources && (
-                    <>
-                      <span aria-hidden="true">·</span>
-                      <span className="text-[#9A3412] dark:text-[#FB923C]">
-                        منابع پیوست شده‌اند
-                      </span>
-                    </>
-                  )}
                 </button>
 
                 <button
                   type="button"
                   onClick={() => setShortcutsGuideOpen((v) => !v)}
-                  className="text-[11px] font-mono-tabular text-[#78716C] hover:text-[#9A3412] dark:hover:text-[#FB923C] transition-colors"
+                  className="text-[11px] font-mono-tabular text-[#64748B] hover:text-[#1E40AF] dark:hover:text-[#38BDF8] transition-colors"
                 >
-                  / دستورات · [[ پیوندها · ![[ رسانه‌ها · #برچسب‌ها
+                  / · [[ · ![[ · #
                 </button>
               </div>
 
-              {/* Expanded Notion-Style Property Rows */}
               {propertiesExpanded && (
-                <div className="mt-3 pt-3 border-t border-[#E7E2D8]/60 dark:border-[#2E2A27] space-y-2 text-xs">
+                <div className="mt-3 pt-3 border-t border-[#E2E8F0]/60 dark:border-[#1E293B] space-y-2 text-xs">
                   {fieldDefinitions
                     .filter((f) => f.name !== 'description')
                     .map((fieldDef) => {
@@ -2453,13 +2373,10 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                       return (
                         <div
                           key={fieldDef.id}
-                          className="grid grid-cols-1 sm:grid-cols-12 items-start sm:items-center gap-1 sm:gap-3 py-1 rounded hover:bg-[#F4EFE6]/60 dark:hover:bg-[#1C1917]/60 px-2"
+                          className="grid grid-cols-1 sm:grid-cols-12 items-start sm:items-center gap-1 sm:gap-3 py-1 rounded-lg hover:bg-[#F1F5F9]/60 dark:hover:bg-[#111A2E]/60 px-2"
                         >
-                          <label className="sm:col-span-4 text-[#78716C] font-medium flex items-center gap-1.5">
+                          <label className="sm:col-span-4 text-[#64748B] font-medium flex items-center gap-1.5">
                             <span>{fieldDef.label}</span>
-                            <span className="text-[10px] font-mono-tabular opacity-60">
-                              {fieldDef.type.toLowerCase()}
-                            </span>
                           </label>
                           <div className="sm:col-span-8">
                             {fieldDef.name === 'abstract' ? (
@@ -2474,8 +2391,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                                     description: e.target.value,
                                   }))
                                 }
-                                placeholder="خلاصه و چکیده پژوهش..."
-                                className="w-full bg-transparent border-0 focus:outline-none focus:ring-0 text-[#1C1917] dark:text-[#F5F2EB] placeholder:text-[#78716C]/50"
+                                className="w-full bg-transparent border-0 focus:outline-none focus:ring-0 text-[#0F172A] dark:text-[#F1F5F9]"
                               />
                             ) : fieldDef.type === 'KEYWORD' &&
                               fieldDef.options &&
@@ -2497,9 +2413,9 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                                     setSelectedTags((prev) => [nextVal, ...prev]);
                                   }
                                 }}
-                                className="bg-transparent border-0 focus:outline-none text-[#1C1917] dark:text-[#F5F2EB]"
+                                className="bg-transparent border-0 focus:outline-none text-[#0F172A] dark:text-[#F1F5F9]"
                               >
-                                <option value="">Empty</option>
+                                <option value="">—</option>
                                 {fieldDef.options.map((opt) => (
                                   <option key={opt} value={opt}>
                                     {opt}
@@ -2528,12 +2444,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                                         : e.target.value,
                                   }))
                                 }
-                                placeholder={
-                                  fieldDef.name === 'subSubtitle' || fieldDef.name === 'resources'
-                                    ? 'Optional'
-                                    : 'Empty'
-                                }
-                                className="w-full bg-transparent border-0 focus:outline-none font-mono-tabular text-[#1C1917] dark:text-[#F5F2EB] placeholder:text-[#78716C]/50"
+                                className="w-full bg-transparent border-0 focus:outline-none font-mono-tabular text-[#0F172A] dark:text-[#F1F5F9]"
                               />
                             )}
                           </div>
@@ -2547,7 +2458,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
             {/* 4. CONTINUOUS BORDERLESS DOCUMENT BLOCK STREAM */}
             <div
               dir={direction === 'RTL' ? 'rtl' : 'ltr'}
-              className="space-y-3 font-serif-prose text-[17px] leading-[1.82] text-[#292524] dark:text-[#E7E5E4]"
+              className="space-y-3 font-serif-prose text-[17px] leading-[1.82] text-[#1E293B] dark:text-[#E2E8F0]"
             >
               {blocks.map((block, index) => {
                 const isFocused = focusedBlockId === block.id;
@@ -2572,7 +2483,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                     }
                     className="group relative py-0.5"
                   >
-                    {/* LEFT MARGIN HOVER GUTTER (+ and ⋮⋮ Notion-style handles) */}
+                    {/* LEFT MARGIN HOVER GUTTER */}
                     {!isLockedByOther && (
                       <div
                         dir="ltr"
@@ -2605,8 +2516,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                             });
                             setTimeout(() => focusBlock(newId, 'end'), 10);
                           }}
-                          title="Click to insert block below (/)"
-                          className="w-5 h-6 rounded flex items-center justify-center text-[#78716C] hover:text-[#1C1917] dark:hover:text-white hover:bg-[#EBE6DF] dark:hover:bg-[#262320]"
+                          className="w-5 h-6 rounded flex items-center justify-center text-[#64748B] hover:text-[#0F172A] dark:hover:text-white hover:bg-[#E2E8F0] dark:hover:bg-[#1E293B]"
                         >
                           <Plus className="w-3.5 h-3.5" />
                         </button>
@@ -2620,32 +2530,27 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                                 prev === block.id ? null : block.id
                               );
                             }}
-                            title="Block options (Turn into, Direction, Move, Delete)"
-                            className="w-5 h-6 rounded flex items-center justify-center text-[#78716C] hover:text-[#1C1917] dark:hover:text-white hover:bg-[#EBE6DF] dark:hover:bg-[#262320]"
+                            className="w-5 h-6 rounded flex items-center justify-center text-[#64748B] hover:text-[#0F172A] dark:hover:text-white hover:bg-[#E2E8F0] dark:hover:bg-[#1E293B]"
                           >
                             <GripVertical className="w-3.5 h-3.5" />
                           </button>
 
-                          {/* GUTTER BLOCK CONTEXT MENU */}
                           {isGutterMenuOpen && (
                             <div
                               onClick={(e) => e.stopPropagation()}
-                              className="absolute left-0 top-full mt-1 z-50 w-56 rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#1C1917] shadow-xl p-1.5 font-sans-ui text-xs space-y-1"
+                              className="absolute left-0 top-full mt-1 z-50 w-56 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] shadow-xl p-1.5 font-sans-ui text-xs space-y-1"
                             >
-                              <div className="px-2 py-1 text-[10px] font-mono-tabular uppercase tracking-wider text-[#78716C]">
-                                Turn Block Into
-                              </div>
                               {(
                                 [
-                                  { type: 'paragraph', label: 'Text Paragraph' },
-                                  { type: 'h1', label: 'Heading 1 (#)' },
-                                  { type: 'h2', label: 'Heading 2 (##)' },
-                                  { type: 'h3', label: 'Heading 3 (###)' },
-                                  { type: 'h4', label: 'Heading 4 (####)' },
-                                  { type: 'blockquote', label: 'Pull Quote (>)' },
-                                  { type: 'callout', label: 'Obsidian Callout' },
-                                  { type: 'ul', label: 'Bullet / Task List' },
-                                  { type: 'code', label: 'Code Block' },
+                                  { type: 'paragraph', label: t('plate.slash.p.label') },
+                                  { type: 'h1', label: t('plate.slash.h1.label') },
+                                  { type: 'h2', label: t('plate.slash.h2.label') },
+                                  { type: 'h3', label: t('plate.slash.h3.label') },
+                                  { type: 'h4', label: t('plate.slash.h4.label') },
+                                  { type: 'blockquote', label: t('plate.slash.quote.label') },
+                                  { type: 'callout', label: t('plate.slash.callout.label') },
+                                  { type: 'ul', label: t('plate.slash.ul.label') },
+                                  { type: 'code', label: t('plate.slash.code.label') },
                                 ] as const
                               ).map((opt) => (
                                 <button
@@ -2655,9 +2560,9 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                                     updateBlock(block.id, { type: opt.type });
                                     setGutterMenuBlockId(null);
                                   }}
-                                  className={`w-full text-left px-2 py-1 rounded hover:bg-[#EBE6DF] dark:hover:bg-[#262320] flex items-center justify-between ${
+                                  className={`w-full text-right px-2 py-1 rounded hover:bg-[#F1F5F9] dark:hover:bg-[#111A2E] flex items-center justify-between ${
                                     block.type === opt.type
-                                      ? 'text-[#9A3412] font-semibold'
+                                      ? 'text-[#1E40AF] dark:text-[#38BDF8] font-semibold'
                                       : ''
                                   }`}
                                 >
@@ -2665,41 +2570,11 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                                 </button>
                               ))}
 
-                              <div className="border-t border-[#E7E2D8] dark:border-[#2E2A27] my-1 pt-1">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    updateBlock(block.id, {
-                                      direction: blockDir === 'rtl' ? 'LTR' : 'RTL',
-                                    });
-                                    setGutterMenuBlockId(null);
-                                  }}
-                                  className="w-full text-left px-2 py-1 rounded hover:bg-[#EBE6DF] dark:hover:bg-[#262320] flex items-center justify-between"
-                                >
-                                  <span>Block Direction</span>
-                                  <span className="font-mono-tabular text-[#78716C]">
-                                    {blockDir.toUpperCase()}
-                                  </span>
-                                </button>
-
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    updateBlock(block.id, { justify: !shouldJustify });
-                                    setGutterMenuBlockId(null);
-                                  }}
-                                  className="w-full text-left px-2 py-1 rounded hover:bg-[#EBE6DF] dark:hover:bg-[#262320] flex items-center justify-between"
-                                >
-                                  <span>Justify Block</span>
-                                  <span className="font-mono-tabular text-[#78716C]">
-                                    {shouldJustify ? 'On' : 'Off'}
-                                  </span>
-                                </button>
-
+                              <div className="border-t border-[#E2E8F0] dark:border-[#1E293B] my-1 pt-1">
                                 <button
                                   type="button"
                                   onClick={() => duplicateBlock(index)}
-                                  className="w-full text-left px-2 py-1 rounded hover:bg-[#EBE6DF] dark:hover:bg-[#262320] flex items-center gap-2"
+                                  className="w-full text-left px-2 py-1 rounded hover:bg-[#F1F5F9] dark:hover:bg-[#111A2E] flex items-center gap-2"
                                 >
                                   <Copy className="w-3 h-3" />
                                   <span>Duplicate</span>
@@ -2710,19 +2585,17 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                                     type="button"
                                     disabled={index === 0}
                                     onClick={() => moveBlock(index, -1)}
-                                    className="flex-1 px-2 py-1 rounded hover:bg-[#EBE6DF] dark:hover:bg-[#262320] disabled:opacity-30 flex items-center justify-center gap-1"
+                                    className="flex-1 px-2 py-1 rounded hover:bg-[#F1F5F9] dark:hover:bg-[#111A2E] disabled:opacity-30 flex items-center justify-center gap-1"
                                   >
                                     <ArrowUp className="w-3 h-3" />
-                                    <span>Up</span>
                                   </button>
                                   <button
                                     type="button"
                                     disabled={index === blocks.length - 1}
                                     onClick={() => moveBlock(index, 1)}
-                                    className="flex-1 px-2 py-1 rounded hover:bg-[#EBE6DF] dark:hover:bg-[#262320] disabled:opacity-30 flex items-center justify-center gap-1"
+                                    className="flex-1 px-2 py-1 rounded hover:bg-[#F1F5F9] dark:hover:bg-[#111A2E] disabled:opacity-30 flex items-center justify-center gap-1"
                                   >
                                     <ArrowDown className="w-3 h-3" />
-                                    <span>Down</span>
                                   </button>
                                 </div>
 
@@ -2732,7 +2605,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                                   className="w-full text-left px-2 py-1 rounded hover:bg-red-500/10 text-red-600 flex items-center gap-2 mt-0.5"
                                 >
                                   <Trash2 className="w-3 h-3" />
-                                  <span>Delete Block</span>
+                                  <span>{t('common.delete')}</span>
                                 </button>
                               </div>
                             </div>
@@ -2741,11 +2614,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                       </div>
                     )}
 
-                    {/* ==================================================================== */}
-                    {/* FLUID BLOCK RENDERING BY TYPE                                        */}
-                    {/* ==================================================================== */}
-
-                    {/* A. STANDARD PROSE & HEADING BLOCKS (Live Preview when unfocused, Seamless Textarea when focused) */}
+                    {/* A. STANDARD PROSE & HEADING BLOCKS */}
                     {(block.type === 'paragraph' ||
                       block.type === 'h1' ||
                       block.type === 'h2' ||
@@ -2764,17 +2633,16 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                           block.type === 'h1'
                             ? 'pt-5 pb-1'
                             : block.type === 'h2'
-                            ? 'pt-4 pb-1 border-b border-[#E7E2D8] dark:border-[#2E2A27]'
+                            ? 'pt-4 pb-1 border-b border-[#E2E8F0] dark:border-[#1E293B]'
                             : block.type === 'h3'
                             ? 'pt-2'
                             : block.type === 'h4'
                             ? 'pt-1.5'
                             : block.type === 'blockquote'
-                            ? 'my-4 py-3 px-6 border-y border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6]/35 dark:bg-[#1C1917]/35 text-center'
+                            ? 'my-4 py-3 px-6 border-y border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/50 dark:bg-[#111A2E]/50 text-center'
                             : ''
                         }
                       >
-                        {/* Show Live Preview of formatted tokens when unfocused and non-empty */}
                         {!isFocused &&
                         block.content.trim() !== '' &&
                         /(!\[\[|!\[|\[\[|\[[^\]]+\]\(|\*\*|__|~~|==|\*|_|\$|`|\s#[a-zA-Z]|\[\^|\[[a-zA-Z0-9_-]+::)/.test(
@@ -2784,19 +2652,19 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                             dir={blockDir}
                             className={`cursor-text ${
                               block.type === 'h1'
-                                ? 'text-3xl sm:text-4xl lg:text-[40px] font-serif-display font-black text-[#0C0A09] dark:text-[#FAF8F5] tracking-tight leading-tight'
+                                ? 'text-3xl sm:text-4xl lg:text-[40px] font-serif-display font-black text-[#0F172A] dark:text-[#F1F5F9] tracking-tight leading-tight'
                                 : block.type === 'h2'
-                                ? 'text-2xl sm:text-[30px] font-serif-display font-extrabold text-[#0C0A09] dark:text-[#FAF8F5] tracking-tight leading-snug'
+                                ? 'text-2xl sm:text-[30px] font-serif-display font-extrabold text-[#0F172A] dark:text-[#F1F5F9] tracking-tight leading-snug'
                                 : block.type === 'h3'
-                                ? 'text-xl sm:text-2xl font-serif-display font-bold text-[#1C1917] dark:text-[#F5F2EB] leading-snug'
+                                ? 'text-xl sm:text-2xl font-serif-display font-bold text-[#0F172A] dark:text-[#F1F5F9] leading-snug'
                                 : block.type === 'h4'
-                                ? 'text-lg sm:text-xl font-serif-display font-bold text-[#292524] dark:text-[#E7E5E4] leading-snug'
+                                ? 'text-lg sm:text-xl font-serif-display font-bold text-[#1E293B] dark:text-[#E2E8F0] leading-snug'
                                 : block.type === 'h5'
-                                ? 'text-base font-serif-display font-semibold text-[#44403C] dark:text-[#D6D3D1] leading-snug'
+                                ? 'text-base font-serif-display font-semibold text-[#334155] dark:text-[#CBD5E1] leading-snug'
                                 : block.type === 'h6'
-                                ? 'text-sm font-serif-display font-semibold uppercase tracking-wider text-[#78716C] dark:text-[#A8A29E] leading-snug'
+                                ? 'text-sm font-serif-display font-semibold uppercase tracking-wider text-[#64748B] dark:text-[#94A3B8] leading-snug'
                                 : block.type === 'blockquote'
-                                ? 'text-xl sm:text-2xl font-serif-display italic text-[#1C1917] dark:text-[#F5F2EB]'
+                                ? 'text-xl sm:text-2xl font-serif-display italic text-[#0F172A] dark:text-[#F1F5F9]'
                                 : shouldJustify
                                 ? 'text-justify'
                                 : ''
@@ -2819,9 +2687,9 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                             value={block.content}
                             onFocus={() => setFocusedBlockId(block.id)}
                             onSelect={(e) => {
-                              const t = e.currentTarget;
-                              const s = t.selectionStart ?? 0;
-                              const end = t.selectionEnd ?? 0;
+                              const targetEl = e.currentTarget;
+                              const s = targetEl.selectionStart ?? 0;
+                              const end = targetEl.selectionEnd ?? 0;
                               if (end > s) {
                                 setSelectionRange({
                                   blockId: block.id,
@@ -2836,43 +2704,29 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                             onChange={(val) => handleBlockTextChange(block, index, val)}
                             onKeyDown={(e) => handleBlockKeyDown(e, block, index)}
                             placeholder={
-                              block.type === 'h1'
-                                ? 'Heading 1'
-                                : block.type === 'h2'
-                                ? 'Heading 2'
-                                : block.type === 'h3'
-                                ? 'Heading 3'
-                                : block.type === 'h4'
-                                ? 'Heading 4'
-                                : block.type === 'h5'
-                                ? 'Heading 5'
-                                : block.type === 'h6'
-                                ? 'Heading 6'
-                                : block.type === 'blockquote'
-                                ? 'Enter pull quote…'
-                                : isFocused || blocks.length === 1
-                                ? "Type '/' for blocks, '[[' to link post, '![[' to embed media/video, '#tag' or '# ' for headings…"
+                              isFocused || blocks.length === 1
+                                ? t('plate.placeholder.block')
                                 : ''
                             }
                             className={`${
                               block.type === 'h1'
-                                ? 'text-3xl sm:text-4xl lg:text-[40px] font-serif-display font-black text-[#0C0A09] dark:text-[#FAF8F5] tracking-tight leading-tight'
+                                ? 'text-3xl sm:text-4xl lg:text-[40px] font-serif-display font-black text-[#0F172A] dark:text-[#F1F5F9] tracking-tight leading-tight'
                                 : block.type === 'h2'
-                                ? 'text-2xl sm:text-[30px] font-serif-display font-extrabold text-[#0C0A09] dark:text-[#FAF8F5] tracking-tight leading-snug'
+                                ? 'text-2xl sm:text-[30px] font-serif-display font-extrabold text-[#0F172A] dark:text-[#F1F5F9] tracking-tight leading-snug'
                                 : block.type === 'h3'
-                                ? 'text-xl sm:text-2xl font-serif-display font-bold text-[#1C1917] dark:text-[#F5F2EB] leading-snug'
+                                ? 'text-xl sm:text-2xl font-serif-display font-bold text-[#0F172A] dark:text-[#F1F5F9] leading-snug'
                                 : block.type === 'h4'
-                                ? 'text-lg sm:text-xl font-serif-display font-bold text-[#292524] dark:text-[#E7E5E4] leading-snug'
+                                ? 'text-lg sm:text-xl font-serif-display font-bold text-[#1E293B] dark:text-[#E2E8F0] leading-snug'
                                 : block.type === 'h5'
-                                ? 'text-base font-serif-display font-semibold text-[#44403C] dark:text-[#D6D3D1] leading-snug'
+                                ? 'text-base font-serif-display font-semibold text-[#334155] dark:text-[#CBD5E1] leading-snug'
                                 : block.type === 'h6'
-                                ? 'text-sm font-serif-display font-semibold uppercase tracking-wider text-[#78716C] dark:text-[#A8A29E] leading-snug'
+                                ? 'text-sm font-serif-display font-semibold uppercase tracking-wider text-[#64748B] dark:text-[#94A3B8] leading-snug'
                                 : block.type === 'blockquote'
-                                ? 'text-xl sm:text-2xl font-serif-display italic text-[#1C1917] dark:text-[#F5F2EB] text-center'
+                                ? 'text-xl sm:text-2xl font-serif-display italic text-[#0F172A] dark:text-[#F1F5F9] text-center'
                                 : `font-serif-prose text-[17px] leading-[1.82] ${
                                     shouldJustify ? 'text-justify' : ''
                                   }`
-                            } placeholder:text-[#78716C]/45`}
+                            } placeholder:text-[#64748B]/45`}
                           />
                         )}
                       </div>
@@ -2883,7 +2737,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                       <div
                         dir={blockDir}
                         onClick={() => setFocusedBlockId(block.id)}
-                        className="my-4 p-4 sm:p-5 rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6]/85 dark:bg-[#1C1917] font-sans-ui space-y-2"
+                        className="my-4 p-4 sm:p-5 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/85 dark:bg-[#111A2E] font-sans-ui space-y-2"
                       >
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex items-center gap-2 flex-1">
@@ -2908,8 +2762,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                                   ];
                                 updateBlock(block.id, { calloutVariant: nextVariant });
                               }}
-                              title="Click to cycle callout type ([!NOTE], [!TIP], [!WARNING], [!EXAMPLE], etc.)"
-                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#9A3412]/10 text-[#9A3412] dark:text-[#FB923C] text-[11px] font-mono-tabular uppercase"
+                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#1E40AF]/10 text-[#1E40AF] dark:text-[#38BDF8] text-[11px] font-mono-tabular uppercase"
                             >
                               {block.calloutVariant === 'warning' ||
                               block.calloutVariant === 'danger' ? (
@@ -2935,8 +2788,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                               onChange={(e) =>
                                 updateBlock(block.id, { calloutTitle: e.target.value })
                               }
-                              placeholder="Callout title…"
-                              className="flex-1 bg-transparent border-0 focus:outline-none text-xs font-semibold text-[#1C1917] dark:text-[#F5F2EB]"
+                              className="flex-1 bg-transparent border-0 focus:outline-none text-xs font-semibold text-[#0F172A] dark:text-[#F1F5F9]"
                             />
                           </div>
                         </div>
@@ -2951,8 +2803,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                           onFocus={() => setFocusedBlockId(block.id)}
                           onChange={(val) => handleBlockTextChange(block, index, val)}
                           onKeyDown={(e) => handleBlockKeyDown(e, block, index)}
-                          placeholder="Write callout content… Type [[ to link another monograph or ![[ to embed media."
-                          className="text-sm text-[#292524] dark:text-[#E7E5E4] leading-relaxed"
+                          className="text-sm text-[#1E293B] dark:text-[#E2E8F0] leading-relaxed"
                         />
                       </div>
                     )}
@@ -2975,20 +2826,20 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                                     );
                                     updateBlock(block.id, { listItems: nextList });
                                   }}
-                                  className="mt-1.5 text-[#9A3412] shrink-0"
+                                  className="mt-1.5 text-[#1E40AF] dark:text-[#38BDF8] shrink-0"
                                 >
                                   {li.checked ? (
-                                    <CheckSquare className="w-4 h-4 text-[#14532D] dark:text-[#4ADE80]" />
+                                    <CheckSquare className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
                                   ) : (
-                                    <Square className="w-4 h-4 text-[#78716C]" />
+                                    <Square className="w-4 h-4 text-[#64748B]" />
                                   )}
                                 </button>
                               ) : (
-                                <span className="mt-2.5 w-1.5 h-1.5 rounded-full bg-[#78716C] shrink-0" />
+                                <span className="mt-2.5 w-1.5 h-1.5 rounded-full bg-[#64748B] shrink-0" />
                               )
                             ) : (
-                              <span className="mt-0.5 text-sm font-mono-tabular text-[#78716C] w-5 shrink-0">
-                                {lIdx + 1}.
+                              <span className="mt-0.5 text-sm font-mono-tabular text-[#64748B] w-5 shrink-0">
+                                {toPersianDigits(lIdx + 1)}.
                               </span>
                             )}
 
@@ -3068,7 +2919,6 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                                   });
                                 }
                               }}
-                              placeholder="List item (press Enter for next, Enter on empty to exit)…"
                               className={`flex-1 bg-transparent border-0 focus:outline-none font-serif-prose text-[17px] leading-relaxed ${
                                 li.checked ? 'line-through opacity-60' : ''
                               }`}
@@ -3078,7 +2928,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                       </div>
                     )}
 
-                    {/* D. SINGLE MEDIA FIGURE (Supports Images, Videos, Audio with Hover Alignment & Width Slider) */}
+                    {/* D. SINGLE MEDIA FIGURE */}
                     {block.type === 'media' && (
                       <figure
                         style={{ width: `${Math.min(100, Math.max(25, block.mediaWidth || 100))}%` }}
@@ -3091,7 +2941,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                         }`}
                       >
                         {!isLockedByOther && (
-                          <div className="absolute top-3 left-1/2 -translate-x-1/2 z-10 flex items-center gap-2 px-3 py-1.5 rounded-md bg-black/80 backdrop-blur-xs text-white text-xs font-sans-ui opacity-0 group-hover/media:opacity-100 transition-opacity whitespace-nowrap">
+                          <div className="absolute top-3 left-1/2 -translate-x-1/2 z-10 flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-950/80 backdrop-blur-xs text-white text-xs font-sans-ui opacity-0 group-hover/media:opacity-100 transition-opacity whitespace-nowrap">
                             {(['left', 'center', 'right', 'full'] as MediaAlignment[]).map(
                               (alignOpt) => (
                                 <button
@@ -3100,7 +2950,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                                   onClick={() => updateBlock(block.id, { mediaAlign: alignOpt })}
                                   className={`px-1.5 py-0.5 rounded capitalize ${
                                     (block.mediaAlign || 'center') === alignOpt
-                                      ? 'bg-[#9A3412] text-white'
+                                      ? 'bg-[#1E40AF] text-white'
                                       : 'text-white/75 hover:text-white'
                                   }`}
                                 >
@@ -3118,10 +2968,10 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                               onChange={(e) =>
                                 updateBlock(block.id, { mediaWidth: Number(e.target.value) })
                               }
-                              className="w-20 accent-[#9A3412]"
+                              className="w-20 accent-[#38BDF8]"
                             />
                             <span className="font-mono-tabular text-[11px]">
-                              {block.mediaWidth || 100}%
+                              {toPersianDigits(block.mediaWidth || 100)}٪
                             </span>
                             <span className="h-3 w-px bg-white/25" />
                             <button
@@ -3129,17 +2979,17 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                               onClick={() =>
                                 openMediaVaultModal({ mode: 'single-block', blockId: block.id })
                               }
-                              className="text-[#FB923C] hover:underline"
+                              className="text-[#38BDF8] hover:underline"
                             >
-                              Replace
+                              {t('common.edit')}
                             </button>
                           </div>
                         )}
 
-                        <div className="overflow-hidden rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#EBE6DF] dark:bg-[#262320]">
+                        <div className="overflow-hidden rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9] dark:bg-[#111A2E]">
                           <ImageWithFallback
                             src={block.mediaUrl || ''}
-                            alt={block.mediaCaption || 'Figure'}
+                            alt={block.mediaCaption || ''}
                             controls={true}
                             className="w-full h-auto object-cover"
                           />
@@ -3155,13 +3005,12 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                               content: e.target.value,
                             })
                           }
-                          placeholder="Write figure or video caption…"
-                          className="mt-2 w-full bg-transparent border-0 focus:outline-none text-xs font-serif-prose italic text-[#78716C] text-center"
+                          className="mt-2 w-full bg-transparent border-0 focus:outline-none text-xs font-serif-prose italic text-[#64748B] text-center"
                         />
                       </figure>
                     )}
 
-                    {/* E. 4-CELL MEDIA GROUP GRID WITH LIGHTBOX RAIL */}
+                    {/* E. 4-CELL MEDIA GROUP GRID */}
                     {block.type === 'media-group' && (
                       <MediaGroupGrid
                         items={block.mediaItems || []}
@@ -3187,7 +3036,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                     {/* F. INTERACTIVE EDITORIAL TABLE */}
                     {block.type === 'table' && (
                       <div className="my-6 font-sans-ui">
-                        <div className="overflow-x-auto rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27]">
+                        <div className="overflow-x-auto rounded-xl border border-[#E2E8F0] dark:border-[#1E293B]">
                           <table className="w-full border-collapse text-xs">
                             <tbody>
                               {(block.tableRows || []).map((row, rIdx) => (
@@ -3195,14 +3044,14 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                                   key={rIdx}
                                   className={
                                     rIdx === 0
-                                      ? 'bg-[#F4EFE6] dark:bg-[#1C1917] border-b border-[#E7E2D8] dark:border-[#2E2A27]'
-                                      : 'border-b border-[#E7E2D8]/60 dark:border-[#2E2A27]/60 last:border-0'
+                                      ? 'bg-[#F1F5F9] dark:bg-[#111A2E] border-b border-[#E2E8F0] dark:border-[#1E293B]'
+                                      : 'border-b border-[#E2E8F0]/60 dark:border-[#1E293B]/60 last:border-0'
                                   }
                                 >
                                   {row.map((cell, cIdx) => (
                                     <td
                                       key={cIdx}
-                                      className="p-2 border-r border-[#E7E2D8]/50 dark:border-[#2E2A27]/50 last:border-r-0"
+                                      className="p-2 border-r border-[#E2E8F0]/50 dark:border-[#1E293B]/50 last:border-r-0"
                                     >
                                       <input
                                         type="text"
@@ -3220,8 +3069,8 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                                         }}
                                         className={`w-full bg-transparent border-0 focus:outline-none ${
                                           rIdx === 0
-                                            ? 'font-semibold text-[#1C1917] dark:text-[#F5F2EB]'
-                                            : 'font-mono-tabular text-[#292524] dark:text-[#E7E5E4]'
+                                            ? 'font-semibold text-[#0F172A] dark:text-[#F1F5F9]'
+                                            : 'font-mono-tabular text-[#1E293B] dark:text-[#E2E8F0]'
                                         }`}
                                       />
                                     </td>
@@ -3232,7 +3081,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                           </table>
                         </div>
                         {!isLockedByOther && (
-                          <div className="mt-1.5 flex items-center gap-3 text-[11px] text-[#78716C] opacity-0 group-hover:opacity-100 transition-opacity">
+                          <div className="mt-1.5 flex items-center gap-3 text-[11px] text-[#64748B] opacity-0 group-hover:opacity-100 transition-opacity">
                             <button
                               type="button"
                               onClick={() => {
@@ -3244,7 +3093,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                                   ],
                                 });
                               }}
-                              className="hover:text-[#9A3412]"
+                              className="hover:text-[#1E40AF] dark:hover:text-[#38BDF8]"
                             >
                               + Row
                             </button>
@@ -3253,11 +3102,11 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                               onClick={() => {
                                 const nextRows = (block.tableRows || []).map((r, idx) => [
                                   ...r,
-                                  idx === 0 ? `Header ${r.length + 1}` : '',
+                                  idx === 0 ? `Col ${r.length + 1}` : '',
                                 ]);
                                 updateBlock(block.id, { tableRows: nextRows });
                               }}
-                              className="hover:text-[#9A3412]"
+                              className="hover:text-[#1E40AF] dark:hover:text-[#38BDF8]"
                             >
                               + Column
                             </button>
@@ -3282,12 +3131,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                           vaultAssets={vaultAssets}
                         />
                         {isFocused && !isLockedByOther && (
-                          <div className="mt-1 p-3 rounded-md border border-[#9A3412]/40 bg-[#F4EFE6] dark:bg-[#1C1917] font-sans-ui">
-                            <div className="text-[11px] font-mono-tabular text-[#78716C] mb-1">
-                              {block.type === 'math'
-                                ? 'Edit KaTeX LaTeX Expression:'
-                                : 'Edit Mermaid Flowchart Definition:'}
-                            </div>
+                          <div className="mt-1 p-3 rounded-lg border border-[#1E40AF]/40 bg-[#F1F5F9] dark:bg-[#111A2E] font-sans-ui">
                             <AutoResizeTextarea
                               inputRef={(el) => {
                                 blockInputRefs.current[block.id] = el;
@@ -3295,7 +3139,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                               value={block.content}
                               onChange={(val) => updateBlock(block.id, { content: val })}
                               onKeyDown={(e) => handleBlockKeyDown(e, block, index)}
-                              className="font-mono-tabular text-xs text-[#1C1917] dark:text-[#F5F2EB]"
+                              className="font-mono-tabular text-xs text-[#0F172A] dark:text-[#F1F5F9]"
                             />
                           </div>
                         )}
@@ -3304,17 +3148,16 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
 
                     {/* H. CODE BLOCK */}
                     {block.type === 'code' && (
-                      <div className="my-4 rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#1C1917] text-[#F5F2EB] p-4 font-mono-tabular">
-                        <div className="flex items-center justify-between text-[11px] text-[#A8A29E] mb-2">
+                      <div className="my-4 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#0F172A] text-[#F1F5F9] p-4 font-mono-tabular">
+                        <div className="flex items-center justify-between text-[11px] text-[#94A3B8] mb-2">
                           <input
                             type="text"
                             value={block.language || 'typescript'}
                             onChange={(e) =>
                               updateBlock(block.id, { language: e.target.value })
                             }
-                            className="bg-transparent border-0 focus:outline-none w-28 text-[#A8A29E]"
+                            className="bg-transparent border-0 focus:outline-none w-28 text-[#38BDF8]"
                           />
-                          <span>Code Block</span>
                         </div>
                         <AutoResizeTextarea
                           inputRef={(el) => {
@@ -3325,8 +3168,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                           onFocus={() => setFocusedBlockId(block.id)}
                           onChange={(val) => updateBlock(block.id, { content: val })}
                           onKeyDown={(e) => handleBlockKeyDown(e, block, index)}
-                          placeholder="// Enter code…"
-                          className="text-xs font-mono-tabular text-[#F5F2EB] leading-relaxed"
+                          className="text-xs font-mono-tabular text-[#F1F5F9] leading-relaxed"
                         />
                       </div>
                     )}
@@ -3334,24 +3176,16 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                     {/* I. DIVIDER BLOCK */}
                     {block.type === 'divider' && (
                       <div className="py-4">
-                        <hr className="border-t border-[#E7E2D8] dark:border-[#2E2A27]" />
+                        <hr className="border-t border-[#E2E8F0] dark:border-[#1E293B]" />
                       </div>
                     )}
 
-                    {/* ==================================================================== */}
-                    {/* FLOATING `/` SLASH COMMAND MENU ANCHORED TO THIS BLOCK               */}
-                    {/* ==================================================================== */}
+                    {/* FLOATING `/` SLASH COMMAND MENU */}
                     {slashMenuState && slashMenuState.blockId === block.id && (
                       <div
-                        dir="ltr"
-                        className="absolute left-0 top-full mt-1.5 z-50 w-80 rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#1C1917] shadow-2xl overflow-hidden font-sans-ui"
+                        dir="rtl"
+                        className="absolute left-0 top-full mt-1.5 z-50 w-80 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] shadow-2xl overflow-hidden font-sans-ui"
                       >
-                        <div className="px-3 py-2 border-b border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6] dark:bg-[#141210] flex items-center justify-between text-[11px] text-[#78716C]">
-                          <span className="font-semibold">
-                            دستورات اسلش {slashMenuState.query && `· "/${slashMenuState.query}"`}
-                          </span>
-                          <span className="font-mono-tabular">↑↓ · ↵</span>
-                        </div>
                         <div className="max-h-64 overflow-y-auto p-1.5 space-y-0.5">
                           {filteredSlashCommands.map((cmd, cIdx) => {
                             const IconComp = cmd.icon;
@@ -3366,16 +3200,16 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                                   )
                                 }
                                 onClick={() => cmd.action(index)}
-                                className={`w-full text-right px-2.5 py-2 rounded-md flex items-center justify-between gap-3 transition-colors ${
+                                className={`w-full text-right px-2.5 py-2 rounded-lg flex items-center justify-between gap-3 transition-colors ${
                                   isSelected
-                                    ? 'bg-[#9A3412] text-white'
-                                    : 'hover:bg-[#EBE6DF] dark:hover:bg-[#262320] text-[#1C1917] dark:text-[#F5F2EB]'
+                                    ? 'bg-[#1E40AF] text-white'
+                                    : 'hover:bg-[#F1F5F9] dark:hover:bg-[#111A2E] text-[#0F172A] dark:text-[#F1F5F9]'
                                 }`}
                               >
                                 <div className="flex items-center gap-2.5 min-w-0">
                                   <IconComp
                                     className={`w-4 h-4 shrink-0 ${
-                                      isSelected ? 'text-white' : 'text-[#9A3412]'
+                                      isSelected ? 'text-white' : 'text-[#1E40AF] dark:text-[#38BDF8]'
                                     }`}
                                   />
                                   <div className="truncate text-right">
@@ -3384,7 +3218,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                                     </div>
                                     <div
                                       className={`text-[11px] truncate ${
-                                        isSelected ? 'text-white/80' : 'text-[#78716C]'
+                                        isSelected ? 'text-white/80' : 'text-[#64748B]'
                                       }`}
                                     >
                                       {cmd.description}
@@ -3395,37 +3229,25 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                                   className={`text-[10px] font-mono-tabular px-1.5 py-0.5 rounded shrink-0 ${
                                     isSelected
                                       ? 'bg-white/20 text-white'
-                                      : 'bg-[#EBE6DF] dark:bg-[#262320] text-[#78716C]'
+                                      : 'bg-[#E2E8F0] dark:bg-[#1E293B] text-[#64748B]'
                                   }`}
+                                  dir="ltr"
                                 >
                                   {cmd.shortcut}
                                 </span>
                               </button>
                             );
                           })}
-                          {filteredSlashCommands.length === 0 && (
-                            <div className="py-4 text-center text-xs text-[#78716C]">
-                              موردی برای دستور "/{slashMenuState.query}" یافت نشد
-                            </div>
-                          )}
                         </div>
                       </div>
                     )}
 
-                    {/* ==================================================================== */}
-                    {/* FLOATING `![[` OBSIDIAN MEDIA EMBED & UPLOAD MENU                    */}
-                    {/* ==================================================================== */}
+                    {/* FLOATING `![[` MEDIA EMBED MENU */}
                     {embedMenuState && embedMenuState.blockId === block.id && (
                       <div
                         dir="rtl"
-                        className="absolute left-0 top-full mt-1.5 z-50 w-80 rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#1C1917] shadow-2xl overflow-hidden font-sans-ui"
+                        className="absolute left-0 top-full mt-1.5 z-50 w-80 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] shadow-2xl overflow-hidden font-sans-ui"
                       >
-                        <div className="px-3 py-2 border-b border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6] dark:bg-[#141210] flex items-center justify-between text-[11px] text-[#78716C]">
-                          <span className="font-semibold">
-                            جای‌گذاری تصویر یا ویدیو از مخزن (![[{embedMenuState.query}]])
-                          </span>
-                          <span className="font-mono-tabular">↵ درج</span>
-                        </div>
                         <div className="max-h-60 overflow-y-auto p-1.5 space-y-0.5">
                           <button
                             type="button"
@@ -3442,25 +3264,16 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                                 blockIndex: index,
                               });
                             }}
-                            className={`w-full text-right px-2.5 py-2 rounded-md flex items-center gap-2.5 transition-colors ${
+                            className={`w-full text-right px-2.5 py-2 rounded-lg flex items-center gap-2.5 transition-colors ${
                               embedMenuState.selectedIndex === 0
-                                ? 'bg-[#9A3412] text-white'
-                                : 'hover:bg-[#EBE6DF] dark:hover:bg-[#262320] text-[#9A3412] dark:text-[#FB923C]'
+                                ? 'bg-[#1E40AF] text-white'
+                                : 'hover:bg-[#F1F5F9] dark:hover:bg-[#111A2E] text-[#1E40AF] dark:text-[#38BDF8]'
                             }`}
                           >
                             <Upload className="w-4 h-4 shrink-0" />
                             <div className="truncate text-right">
                               <div className="text-xs font-semibold">
-                                بارگذاری فایل تصویر یا ویدیو…
-                              </div>
-                              <div
-                                className={`text-[10px] ${
-                                  embedMenuState.selectedIndex === 0
-                                    ? 'text-white/80'
-                                    : 'text-[#78716C]'
-                                }`}
-                              >
-                                ذخیره‌سازی در مخزن MinIO با اعتبارسنجی SHA-256
+                                {t('editor.files.upload_btn')}
                               </div>
                             </div>
                           </button>
@@ -3479,10 +3292,10 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                                   )
                                 }
                                 onClick={() => insertMediaEmbedIntoBlock(block.id, index, asset)}
-                                className={`w-full text-right px-2.5 py-1.5 rounded-md flex items-center justify-between gap-2 transition-colors ${
+                                className={`w-full text-right px-2.5 py-1.5 rounded-lg flex items-center justify-between gap-2 transition-colors ${
                                   isSelected
-                                    ? 'bg-[#9A3412] text-white'
-                                    : 'hover:bg-[#EBE6DF] dark:hover:bg-[#262320]'
+                                    ? 'bg-[#1E40AF] text-white'
+                                    : 'hover:bg-[#F1F5F9] dark:hover:bg-[#111A2E]'
                                 }`}
                               >
                                 <div className="flex items-center gap-2 min-w-0">
@@ -3491,13 +3304,13 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                                   ) : (
                                     <ImageIcon className="w-3.5 h-3.5 shrink-0" />
                                   )}
-                                  <span className="text-xs font-medium truncate">
+                                  <span className="text-xs font-medium truncate" dir="ltr">
                                     {asset.originalName}
                                   </span>
                                 </div>
                                 <span
                                   className={`text-[10px] font-mono-tabular shrink-0 ${
-                                    isSelected ? 'text-white/80' : 'text-[#78716C]'
+                                    isSelected ? 'text-white/80' : 'text-[#64748B]'
                                   }`}
                                 >
                                   {formatBytes(asset.sizeBytes)}
@@ -3509,20 +3322,12 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                       </div>
                     )}
 
-                    {/* ==================================================================== */}
-                    {/* FLOATING `[[` WIKILINK AUTOCOMPLETE MENU ANCHORED TO THIS BLOCK      */}
-                    {/* ==================================================================== */}
+                    {/* FLOATING `[[` WIKILINK AUTOCOMPLETE MENU */}
                     {wikiMenuState && wikiMenuState.blockId === block.id && (
                       <div
                         dir="rtl"
-                        className="absolute left-0 top-full mt-1.5 z-50 w-80 rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#1C1917] shadow-2xl overflow-hidden font-sans-ui"
+                        className="absolute left-0 top-full mt-1.5 z-50 w-80 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] shadow-2xl overflow-hidden font-sans-ui"
                       >
-                        <div className="px-3 py-2 border-b border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6] dark:bg-[#141210] flex items-center justify-between text-[11px] text-[#78716C]">
-                          <span className="font-semibold">
-                            پیوند به رساله داخلی ([[{wikiMenuState.query}]])
-                          </span>
-                          <span className="font-mono-tabular">↵ پیوند</span>
-                        </div>
                         <div className="max-h-56 overflow-y-auto p-1.5 space-y-0.5">
                           {filteredWikiPosts.map((target, wIdx) => {
                             const isSelected = wIdx === wikiMenuState.selectedIndex;
@@ -3536,68 +3341,49 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                                   )
                                 }
                                 onClick={() => insertWikiLinkIntoBlock(block.id, target)}
-                                className={`w-full text-right px-2.5 py-2 rounded-md transition-colors ${
+                                className={`w-full text-right px-2.5 py-2 rounded-lg transition-colors ${
                                   isSelected
-                                    ? 'bg-[#9A3412] text-white'
-                                    : 'hover:bg-[#EBE6DF] dark:hover:bg-[#262320]'
+                                    ? 'bg-[#1E40AF] text-white'
+                                    : 'hover:bg-[#F1F5F9] dark:hover:bg-[#111A2E]'
                                 }`}
                               >
                                 <div className="text-xs font-medium truncate">
                                   {target.title}
                                 </div>
-                                <div
-                                  className={`text-[11px] truncate ${
-                                    isSelected ? 'text-white/80' : 'text-[#78716C]'
-                                  }`}
-                                >
-                                  {String(target.fields.type || target.tags[0] || 'رساله پژوهشی')} ·{' '}
-                                  {target.status === 'RELEASED' ? 'منتشر شده' : 'پیش‌نویس'}
-                                </div>
                               </button>
                             );
                           })}
-                          {filteredWikiPosts.length === 0 && (
-                            <div className="py-4 text-center text-xs text-[#78716C]">
-                              رساله‌ای منطبق یافت نشد. راهنمایی: برای الصاق فایل‌های رسانه از ![[ استفاده کنید.
-                            </div>
-                          )}
                         </div>
                       </div>
                     )}
 
-                    {/* ==================================================================== */}
-                    {/* FLOATING `#tag` OBSIDIAN HASHTAG AUTOCOMPLETE MENU                   */}
-                    {/* ==================================================================== */}
+                    {/* FLOATING `#tag` AUTOCOMPLETE MENU */}
                     {tagMenuState && tagMenuState.blockId === block.id && (
                       <div
                         dir="rtl"
-                        className="absolute left-0 top-full mt-1.5 z-50 w-64 rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#1C1917] shadow-2xl overflow-hidden font-sans-ui"
+                        className="absolute left-0 top-full mt-1.5 z-50 w-64 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] shadow-2xl overflow-hidden font-sans-ui"
                       >
-                        <div className="px-3 py-1.5 border-b border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6] dark:bg-[#141210] flex items-center justify-between text-[11px] text-[#78716C]">
-                          <span className="font-semibold">برچسب (#{tagMenuState.query})</span>
-                          <span className="font-mono-tabular">↵</span>
-                        </div>
                         <div className="max-h-48 overflow-y-auto p-1 space-y-0.5">
-                          {filteredTags.map((t, tIdx) => {
+                          {filteredTags.map((tagItem, tIdx) => {
                             const isSelected = tIdx === tagMenuState.selectedIndex;
                             return (
                               <button
-                                key={t.id}
+                                key={tagItem.id}
                                 type="button"
                                 onMouseEnter={() =>
                                   setTagMenuState((prev) =>
                                     prev ? { ...prev, selectedIndex: tIdx } : null
                                   )
                                 }
-                                onClick={() => insertHashtagIntoBlock(block.id, t.name)}
-                                className={`w-full text-right px-2.5 py-1.5 rounded flex items-center gap-2 text-xs ${
+                                onClick={() => insertHashtagIntoBlock(block.id, tagItem.name)}
+                                className={`w-full text-right px-2.5 py-1.5 rounded-lg flex items-center gap-2 text-xs ${
                                   isSelected
-                                    ? 'bg-[#9A3412] text-white'
-                                    : 'hover:bg-[#EBE6DF] dark:hover:bg-[#262320]'
+                                    ? 'bg-[#1E40AF] text-white'
+                                    : 'hover:bg-[#F1F5F9] dark:hover:bg-[#111A2E]'
                                 }`}
                               >
                                 <Hash className="w-3 h-3 shrink-0" />
-                                <span>{t.name}</span>
+                                <span>{tagItem.name}</span>
                               </button>
                             );
                           })}
@@ -3605,28 +3391,22 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                             <button
                               type="button"
                               onClick={() => insertHashtagIntoBlock(block.id, tagMenuState.query)}
-                              className="w-full text-right px-2.5 py-1.5 rounded bg-[#9A3412] text-white text-xs flex items-center gap-2"
+                              className="w-full text-right px-2.5 py-1.5 rounded-lg bg-[#1E40AF] text-white text-xs flex items-center gap-2"
                             >
                               <Plus className="w-3 h-3" />
-                              <span>افزودن برچسب #{tagMenuState.query}</span>
+                              <span>#{tagMenuState.query}</span>
                             </button>
                           )}
                         </div>
                       </div>
                     )}
 
-                    {/* ==================================================================== */}
-                    {/* FLOATING `> [!` OBSIDIAN CALLOUT VARIANT PICKER                      */}
-                    {/* ==================================================================== */}
+                    {/* FLOATING `> [!` CALLOUT VARIANT PICKER */}
                     {calloutMenuState && calloutMenuState.blockId === block.id && (
                       <div
                         dir="rtl"
-                        className="absolute left-0 top-full mt-1.5 z-50 w-72 rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#1C1917] shadow-2xl overflow-hidden font-sans-ui"
+                        className="absolute left-0 top-full mt-1.5 z-50 w-72 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] shadow-2xl overflow-hidden font-sans-ui"
                       >
-                        <div className="px-3 py-1.5 border-b border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6] dark:bg-[#141210] flex items-center justify-between text-[11px] text-[#78716C]">
-                          <span className="font-semibold">نوع کادر یادداشت ابسیدین</span>
-                          <span className="font-mono-tabular">↵</span>
-                        </div>
                         <div className="max-h-56 overflow-y-auto p-1 space-y-0.5">
                           {filteredCalloutVariants.map((c, cIdx) => {
                             const isSelected = cIdx === calloutMenuState.selectedIndex;
@@ -3649,16 +3429,18 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                                   });
                                   setCalloutMenuState(null);
                                 }}
-                                className={`w-full text-right px-2.5 py-1.5 rounded flex items-center justify-between text-xs ${
+                                className={`w-full text-right px-2.5 py-1.5 rounded-lg flex items-center justify-between text-xs ${
                                   isSelected
-                                    ? 'bg-[#9A3412] text-white'
-                                    : 'hover:bg-[#EBE6DF] dark:hover:bg-[#262320]'
+                                    ? 'bg-[#1E40AF] text-white'
+                                    : 'hover:bg-[#F1F5F9] dark:hover:bg-[#111A2E]'
                                 }`}
                               >
-                                <span className="font-mono-tabular font-semibold">{c.label}</span>
+                                <span className="font-mono-tabular font-semibold" dir="ltr">
+                                  {c.label}
+                                </span>
                                 <span
                                   className={`text-[11px] truncate ml-2 ${
-                                    isSelected ? 'text-white/80' : 'text-[#78716C]'
+                                    isSelected ? 'text-white/80' : 'text-[#64748B]'
                                   }`}
                                 >
                                   {c.description}
@@ -3673,7 +3455,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                 );
               })}
 
-              {/* CLICKABLE BOTTOM CANVAS AREA (Click below last line to continue writing seamlessly) */}
+              {/* CLICKABLE BOTTOM CANVAS AREA */}
               {!isLockedByOther && (
                 <div
                   onClick={() => {
@@ -3689,25 +3471,20 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                       setTimeout(() => focusBlock(newId, 'start'), 10);
                     }
                   }}
-                  className="h-20 cursor-text flex items-start pt-4 text-xs text-[#78716C]/40 hover:text-[#78716C]/70 transition-colors font-sans-ui select-none"
+                  className="h-20 cursor-text flex items-start pt-4 text-xs text-[#64748B]/50 hover:text-[#64748B] transition-colors font-sans-ui select-none"
                 >
-                  <span>
-                    Click anywhere to continue writing, or type '/' for blocks, '[[' for WikiLinks, '![[' for media/video…
-                  </span>
+                  <span>{t('plate.placeholder.block')}</span>
                 </div>
               )}
 
-              {/* 8. OPTIONAL RESOURCES & REFERENCES FOOTER ON DOCUMENT CANVAS */}
+              {/* 8. OPTIONAL RESOURCES & REFERENCES FOOTER */}
               <div
                 dir={direction === 'RTL' ? 'rtl' : 'ltr'}
-                className="mt-8 pt-6 border-t border-[#E7E2D8] dark:border-[#2E2A27] font-sans-ui space-y-2"
+                className="mt-8 pt-6 border-t border-[#E2E8F0] dark:border-[#1E293B] font-sans-ui space-y-2"
               >
-                <div className="flex items-center justify-between text-xs text-[#78716C]">
+                <div className="flex items-center justify-between text-xs text-[#64748B]">
                   <span className="font-semibold uppercase tracking-wider text-[11px] font-mono-tabular">
-                    Resources &amp; Archival References (Optional)
-                  </span>
-                  <span className="text-[11px] font-mono-tabular">
-                    Supports [[WikiLinks]], citations, or URLs separated by · or newlines
+                    {t('reader.resources_heading')}
                   </span>
                 </div>
                 <AutoResizeTextarea
@@ -3721,18 +3498,20 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                     }))
                   }
                   onKeyDown={() => {}}
-                  placeholder="Add optional bibliography, archival sources, [[Internal Post Links]], or external URLs…"
-                  className="w-full p-3 rounded-md border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6]/40 dark:bg-[#1C1917]/50 text-xs font-mono-tabular text-[#292524] dark:text-[#E7E5E4] placeholder:text-[#78716C]/50"
+                  placeholder={t('plate.placeholder.resources')}
+                  className="w-full p-3 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/50 dark:bg-[#111A2E]/60 text-xs font-mono-tabular text-[#1E293B] dark:text-[#E2E8F0] placeholder:text-[#64748B]/50"
                 />
                 {fields.resources && (
-                  <div className="pt-1 text-xs text-[#57534E] dark:text-[#A8A29E] space-y-1">
+                  <div className="pt-1 text-xs text-[#475569] dark:text-[#94A3B8] space-y-1">
                     {String(fields.resources)
                       .split(/\n|·/)
                       .map((r) => r.trim())
                       .filter(Boolean)
                       .map((item, rIdx) => (
                         <div key={rIdx} className="flex items-start gap-2">
-                          <span className="text-[#9A3412] font-mono-tabular">[{rIdx + 1}]</span>
+                          <span className="text-[#1E40AF] dark:text-[#38BDF8] font-mono-tabular">
+                            [{toPersianDigits(rIdx + 1)}]
+                          </span>
                           <span>
                             {renderInlineObsidianContent(
                               item,
@@ -3754,7 +3533,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
         {editorMode === 'preview' && (
           <div className="pt-2" dir={direction === 'RTL' ? 'rtl' : 'ltr'}>
             {coverImage && (
-              <div className="mb-8 rounded-lg overflow-hidden border border-[#E7E2D8] dark:border-[#2E2A27]">
+              <div className="mb-8 rounded-xl overflow-hidden border border-[#E2E8F0] dark:border-[#1E293B]">
                 <ImageWithFallback
                   src={coverImage}
                   alt={title}
@@ -3765,45 +3544,35 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
             )}
 
             <div className="flex flex-wrap items-center gap-2 mb-3 text-xs font-sans-ui">
-              <span className="px-2.5 py-0.5 rounded bg-[#9A3412]/15 text-[#9A3412] dark:text-[#FB923C] font-semibold">
-                {String(fields.type || selectedTags[0] || 'Monograph')}
+              <span className="px-2.5 py-0.5 rounded-md bg-[#1E40AF]/10 text-[#1E40AF] dark:text-[#38BDF8] font-semibold">
+                {String(fields.type || selectedTags[0] || t('app.new_post.default_type'))}
               </span>
               {fields.subSubtitle && (
                 <>
-                  <span aria-hidden="true" className="text-[#78716C]">
+                  <span aria-hidden="true" className="text-[#64748B]">
                     ·
                   </span>
-                  <span className="font-serif-display font-semibold text-[#57534E] dark:text-[#A8A29E]">
+                  <span className="font-serif-display font-semibold text-[#475569] dark:text-[#94A3B8]">
                     {String(fields.subSubtitle)}
-                  </span>
-                </>
-              )}
-              {selectedTags.length > 0 && (
-                <>
-                  <span aria-hidden="true" className="text-[#78716C]">
-                    ·
-                  </span>
-                  <span className="text-[#78716C]">
-                    {selectedTags.map((t) => `#${t}`).join('  ')}
                   </span>
                 </>
               )}
             </div>
 
-            <h1 className="text-3xl sm:text-5xl font-serif-display font-black text-[#0C0A09] dark:text-[#FAF8F5] mb-3 leading-tight">
+            <h1 className="text-3xl sm:text-5xl font-serif-display font-black text-[#0F172A] dark:text-[#F1F5F9] mb-3 leading-tight">
               {title}
             </h1>
 
             {fields.subtitle && (
-              <p className="text-xl sm:text-2xl font-serif-display font-bold text-[#292524] dark:text-[#E7E5E4] mb-6 leading-relaxed">
+              <p className="text-xl sm:text-2xl font-serif-display font-bold text-[#334155] dark:text-[#CBD5E1] mb-6 leading-relaxed">
                 {String(fields.subtitle)}
               </p>
             )}
 
             {(fields.abstract || fields.description) && (
-              <div className="mb-8 p-4 rounded-lg border-l-2 border-[#9A3412] bg-[#F4EFE6]/70 dark:bg-[#1C1917] font-serif-prose text-base text-[#292524] dark:text-[#E7E5E4] leading-relaxed">
-                <div className="text-[10px] font-mono-tabular uppercase tracking-wider text-[#9A3412] dark:text-[#FB923C] mb-1 font-sans-ui">
-                  Abstract
+              <div className="mb-8 p-4 rounded-xl border-r-2 border-[#1E40AF] dark:border-[#38BDF8] bg-[#F1F5F9]/70 dark:bg-[#111A2E] font-serif-prose text-base text-[#1E293B] dark:text-[#E2E8F0] leading-relaxed">
+                <div className="text-[10px] font-mono-tabular uppercase tracking-wider text-[#1E40AF] dark:text-[#38BDF8] mb-1 font-sans-ui">
+                  {t('reader.abstract_heading')}
                 </div>
                 {String(fields.abstract || fields.description)}
               </div>
@@ -3819,18 +3588,20 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
             />
 
             {fields.resources && (
-              <div className="mt-12 pt-6 border-t border-[#E7E2D8] dark:border-[#2E2A27] font-sans-ui">
-                <h3 className="text-xs font-mono-tabular uppercase tracking-wider text-[#78716C] mb-3">
-                  Resources &amp; Archival References
+              <div className="mt-12 pt-6 border-t border-[#E2E8F0] dark:border-[#1E293B] font-sans-ui">
+                <h3 className="text-xs font-mono-tabular uppercase tracking-wider text-[#64748B] mb-3">
+                  {t('reader.resources_heading')}
                 </h3>
-                <ul className="space-y-1.5 text-xs text-[#57534E] dark:text-[#A8A29E]">
+                <ul className="space-y-1.5 text-xs text-[#475569] dark:text-[#94A3B8]">
                   {String(fields.resources)
                     .split(/\n|·/)
                     .map((r) => r.trim())
                     .filter(Boolean)
                     .map((item, idx) => (
                       <li key={idx} className="flex items-start gap-2">
-                        <span className="font-mono-tabular text-[#9A3412]">[{idx + 1}]</span>
+                        <span className="font-mono-tabular text-[#1E40AF] dark:text-[#38BDF8]">
+                          [{toPersianDigits(idx + 1)}]
+                        </span>
                         <span>
                           {renderInlineObsidianContent(
                             item,
@@ -3850,12 +3621,9 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
         {/* OBSIDIAN .MD RAW SOURCE MODE */}
         {editorMode === 'markdown' && (
           <div className="space-y-4">
-            <div className="flex items-center justify-between border-b border-[#E7E2D8] dark:border-[#2E2A27] pb-3">
+            <div className="flex items-center justify-between border-b border-[#E2E8F0] dark:border-[#1E293B] pb-3">
               <div>
-                <h3 className="text-sm font-semibold">Synchronized Obsidian Markdown (.md)</h3>
-                <p className="text-xs text-[#78716C]">
-                  Full YAML frontmatter (title, subtitle, type, subSubtitle, abstract, resources, tags) + Obsidian syntax.
-                </p>
+                <h3 className="text-sm font-semibold">{t('plate.mode.markdown')}</h3>
               </div>
               <button
                 type="button"
@@ -3887,22 +3655,22 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                   }
                   setEditorMode('write');
                 }}
-                className="px-3.5 py-1.5 rounded bg-[#9A3412] text-white text-xs font-medium hover:bg-[#7C2D12]"
+                className="px-3.5 py-1.5 rounded-lg bg-[#1E40AF] text-white text-xs font-medium hover:bg-[#1E3A8A]"
               >
-                Apply Markdown to Document Canvas
+                {t('common.confirm')}
               </button>
             </div>
             <textarea
               rows={24}
               value={rawMdDraft}
               onChange={(e) => setRawMdDraft(e.target.value)}
-              className="w-full p-5 rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6]/60 dark:bg-[#1C1917] font-mono-tabular text-xs leading-relaxed focus:outline-none focus:border-[#9A3412]"
+              className="w-full p-5 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/60 dark:bg-[#111A2E] font-mono-tabular text-xs leading-relaxed focus:outline-none focus:border-[#1E40AF]"
             />
           </div>
         )}
 
         {/* LIVE LOCAL KNOWLEDGE GRAPH VIEW IN EDITOR */}
-        <div className="mt-14 pt-8 border-t border-[#E7E2D8] dark:border-[#2E2A27]">
+        <div className="mt-14 pt-8 border-t border-[#E2E8F0] dark:border-[#1E293B]">
           <KnowledgeGraphView
             posts={allPosts.map((p) =>
               p.id === post.id
@@ -3922,26 +3690,23 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
         </div>
       </div>
 
-      {/* MINIO VAULT ASSET PICKER & BINARY UPLOAD MODAL (Images, Videos, Audio) */}
+      {/* MEDIA ASSET PICKER MODAL */}
       {mediaModalOpen && (
         <div
-          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4"
+          dir="rtl"
           onClick={() => setMediaModalOpen(false)}
         >
           <div
-            className="w-full max-w-3xl rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#1C1917] shadow-2xl overflow-hidden"
+            className="w-full max-w-3xl rounded-2xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between px-6 py-4 border-b border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6] dark:bg-[#141210]">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9] dark:bg-[#111A2E]">
               <div>
                 <h3 className="text-base font-serif-display font-semibold">
-                  {mediaModalTarget?.mode === 'new-media-group'
-                    ? 'درج نگارخانه ۴بخشی (انتخاب ۲ تا ۶ تصویر یا ویدیو)'
-                    : 'مخزن رسانه‌ای MinIO (تصاویر و ویدیوها · حذف تکرار با SHA-256)'}
+                  {t('editor.files.title')}
                 </h3>
-                <p className="text-xs text-[#78716C]">
-                  انتخاب فایل از مخزن یا بارگذاری مستقیم تصاویر و ویدیوهای مستندات تاریخی.
-                </p>
+                <p className="text-xs text-[#64748B]">{t('editor.files.subtitle')}</p>
               </div>
               <div className="flex items-center gap-2">
                 <input
@@ -3956,10 +3721,12 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                   type="button"
                   disabled={isUploadingMedia}
                   onClick={() => fileUploadInputRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-[#9A3412] text-white text-xs font-medium hover:bg-[#7C2D12] disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1E40AF] text-white text-xs font-medium hover:bg-[#1E3A8A] disabled:opacity-50"
                 >
                   <Upload className="w-3.5 h-3.5" />
-                  <span>{isUploadingMedia ? 'در حال بارگذاری…' : 'بارگذاری تصویر / ویدیو'}</span>
+                  <span>
+                    {isUploadingMedia ? t('common.loading') : t('editor.files.upload_btn')}
+                  </span>
                 </button>
               </div>
             </div>
@@ -3979,13 +3746,13 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                         applySelectedVaultAsset(asset);
                       }
                     }}
-                    className={`group relative rounded-md overflow-hidden border cursor-pointer transition-all ${
+                    className={`group relative rounded-xl overflow-hidden border cursor-pointer transition-all ${
                       isSelected
-                        ? 'border-[#9A3412] ring-2 ring-[#9A3412]'
-                        : 'border-[#E7E2D8] dark:border-[#2E2A27] hover:border-[#9A3412]'
+                        ? 'border-[#1E40AF] ring-2 ring-[#1E40AF]'
+                        : 'border-[#E2E8F0] dark:border-[#1E293B] hover:border-[#1E40AF]'
                     }`}
                   >
-                    <div className="aspect-[4/3] bg-[#EBE6DF]">
+                    <div className="aspect-[4/3] bg-[#F1F5F9] dark:bg-[#111A2E]">
                       <ImageWithFallback
                         src={asset.publicUrl}
                         alt={asset.originalName}
@@ -3993,14 +3760,16 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                         className="w-full h-full object-cover"
                       />
                     </div>
-                    <div className="p-2 bg-[#F4EFE6] dark:bg-[#141210]">
-                      <div className="text-xs font-medium truncate">{asset.originalName}</div>
-                      <div className="text-[10px] font-mono-tabular text-[#78716C] truncate">
-                        {formatBytes(asset.sizeBytes)} · SHA256: {asset.sha256Hash.slice(0, 8)}…
+                    <div className="p-2 bg-[#F1F5F9] dark:bg-[#111A2E]">
+                      <div className="text-xs font-medium truncate" dir="ltr">
+                        {asset.originalName}
+                      </div>
+                      <div className="text-[10px] font-mono-tabular text-[#64748B] truncate">
+                        {formatBytes(asset.sizeBytes)}
                       </div>
                     </div>
                     {isSelected && (
-                      <div className="absolute top-2 right-2 w-6 h-6 rounded-full bg-[#9A3412] text-white flex items-center justify-center">
+                      <div className="absolute top-2 right-2 w-6 h-6 rounded-full bg-[#1E40AF] text-white flex items-center justify-center">
                         <CheckCircle2 className="w-4 h-4" />
                       </div>
                     )}
@@ -4009,28 +3778,28 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
               })}
             </div>
 
-            <div className="flex items-center justify-between px-6 py-3.5 border-t border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6] dark:bg-[#141210]">
-              <span className="text-xs text-[#78716C]">
+            <div className="flex items-center justify-between px-6 py-3.5 border-t border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9] dark:bg-[#111A2E]">
+              <span className="text-xs text-[#64748B]">
                 {mediaModalTarget?.mode === 'new-media-group'
-                  ? `${selectedForGroup.length} قلم انتخاب شد (برای مشاهده برچسب +N بیش از ۴ مورد انتخاب نمایید)`
-                  : 'برای درج فوری در سند، روی هر قلم کلیک کنید'}
+                  ? toPersianDigits(selectedForGroup.length)
+                  : ''}
               </span>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => setMediaModalOpen(false)}
-                  className="px-3 py-1.5 rounded text-xs text-[#78716C] hover:text-[#1C1917]"
+                  className="px-3 py-1.5 rounded-lg text-xs text-[#64748B] hover:text-[#0F172A]"
                 >
-                  بستن
+                  {t('common.close')}
                 </button>
                 {mediaModalTarget?.mode === 'new-media-group' && (
                   <button
                     type="button"
                     disabled={selectedForGroup.length === 0}
                     onClick={createMediaGroupFromSelection}
-                    className="px-4 py-1.5 rounded bg-[#9A3412] text-white text-xs font-medium hover:bg-[#7C2D12] disabled:opacity-40"
+                    className="px-4 py-1.5 rounded-lg bg-[#1E40AF] text-white text-xs font-medium hover:bg-[#1E3A8A] disabled:opacity-40"
                   >
-                    درج نگارخانه {selectedForGroup.length} موردی
+                    {t('common.confirm')} ({toPersianDigits(selectedForGroup.length)})
                   </button>
                 )}
               </div>

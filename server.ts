@@ -48,6 +48,7 @@ db.exec(`
     name TEXT UNIQUE NOT NULL,
     slug TEXT UNIQUE NOT NULL,
     color TEXT NOT NULL DEFAULT '#9A3412',
+    description TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL
   );
 
@@ -132,7 +133,133 @@ db.exec(`
     details TEXT NOT NULL,
     created_at TEXT NOT NULL
   );
+
+  CREATE TABLE IF NOT EXISTS visitor_profiles (
+    cookie_hash TEXT PRIMARY KEY,
+    consent_accepted INTEGER NOT NULL DEFAULT 0,
+    consent_accepted_at TEXT,
+    preferences_json TEXT NOT NULL DEFAULT '{}',
+    tag_affinity_json TEXT NOT NULL DEFAULT '{}',
+    first_seen_at TEXT NOT NULL,
+    last_seen_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS visitor_reading_history (
+    cookie_hash TEXT NOT NULL,
+    post_id TEXT NOT NULL,
+    view_count INTEGER NOT NULL DEFAULT 1,
+    total_dwell_seconds INTEGER NOT NULL DEFAULT 0,
+    max_scroll_pct INTEGER NOT NULL DEFAULT 0,
+    is_liked INTEGER NOT NULL DEFAULT 0,
+    first_read_at TEXT NOT NULL,
+    last_read_at TEXT NOT NULL,
+    PRIMARY KEY (cookie_hash, post_id),
+    FOREIGN KEY (cookie_hash) REFERENCES visitor_profiles(cookie_hash) ON DELETE CASCADE,
+    FOREIGN KEY (post_id) REFERENCES posts(id) ON DELETE CASCADE
+  );
+
+  CREATE TABLE IF NOT EXISTS visitor_events (
+    id TEXT PRIMARY KEY,
+    cookie_hash TEXT NOT NULL,
+    category TEXT NOT NULL,
+    action TEXT NOT NULL,
+    target_id TEXT,
+    metadata_json TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL,
+    FOREIGN KEY (cookie_hash) REFERENCES visitor_profiles(cookie_hash) ON DELETE CASCADE
+  );
+
+  CREATE TABLE IF NOT EXISTS reader_notes (
+    id TEXT PRIMARY KEY,
+    cookie_hash TEXT NOT NULL,
+    user_id TEXT,
+    post_id TEXT NOT NULL,
+    selected_text TEXT NOT NULL,
+    note_text TEXT NOT NULL DEFAULT '',
+    color TEXT NOT NULL DEFAULT 'amber',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    FOREIGN KEY (post_id) REFERENCES posts(id) ON DELETE CASCADE
+  );
+
+  CREATE TABLE IF NOT EXISTS team_settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
 `);
+
+// Safe idempotent column migrations for linking cookies with user profiles & post moderation queue
+try {
+  const userCols = db.prepare(`PRAGMA table_info(users)`).all() as { name: string }[];
+  if (!userCols.some((c) => c.name === 'linked_cookie_hash')) {
+    db.prepare(`ALTER TABLE users ADD COLUMN linked_cookie_hash TEXT`).run();
+  }
+  const vpCols = db.prepare(`PRAGMA table_info(visitor_profiles)`).all() as { name: string }[];
+  if (!vpCols.some((c) => c.name === 'user_id')) {
+    db.prepare(`ALTER TABLE visitor_profiles ADD COLUMN user_id TEXT`).run();
+  }
+  const vhCols = db.prepare(`PRAGMA table_info(visitor_reading_history)`).all() as { name: string }[];
+  if (!vhCols.some((c) => c.name === 'last_scroll_pct')) {
+    db.prepare(`ALTER TABLE visitor_reading_history ADD COLUMN last_scroll_pct INTEGER NOT NULL DEFAULT 0`).run();
+  }
+  if (!vhCols.some((c) => c.name === 'is_read_later')) {
+    db.prepare(`ALTER TABLE visitor_reading_history ADD COLUMN is_read_later INTEGER NOT NULL DEFAULT 0`).run();
+  }
+  if (!vhCols.some((c) => c.name === 'read_later_added_at')) {
+    db.prepare(`ALTER TABLE visitor_reading_history ADD COLUMN read_later_added_at TEXT`).run();
+  }
+  const postCols = db.prepare(`PRAGMA table_info(posts)`).all() as { name: string }[];
+  if (!postCols.some((c) => c.name === 'review_note')) {
+    db.prepare(`ALTER TABLE posts ADD COLUMN review_note TEXT`).run();
+  }
+  if (!postCols.some((c) => c.name === 'reviewed_by')) {
+    db.prepare(`ALTER TABLE posts ADD COLUMN reviewed_by TEXT`).run();
+  }
+  if (!postCols.some((c) => c.name === 'reviewed_at')) {
+    db.prepare(`ALTER TABLE posts ADD COLUMN reviewed_at TEXT`).run();
+  }
+  if (!postCols.some((c) => c.name === 'submitted_at')) {
+    db.prepare(`ALTER TABLE posts ADD COLUMN submitted_at TEXT`).run();
+  }
+} catch {
+  // ignore if columns already exist
+}
+
+const DEFAULT_ADMIN_MASTER_KEY = process.env.FOLIO_ADMIN_MASTER_KEY || 'FOLIO-ADMIN-MASTER-2026';
+const DEFAULT_WRITER_INVITE_KEY = process.env.FOLIO_WRITER_INVITE_KEY || 'FOLIO-WRITER-INVITE-2026';
+
+function ensureTeamSettingsSeeded() {
+  const now = new Date().toISOString();
+  const upsert = db.prepare(
+    `INSERT OR IGNORE INTO team_settings (key, value, updated_at) VALUES (?, ?, ?)`
+  );
+  upsert.run('admin_master_key', DEFAULT_ADMIN_MASTER_KEY, now);
+  upsert.run('writer_invite_key', DEFAULT_WRITER_INVITE_KEY, now);
+  upsert.run('require_review_for_writers', '1', now);
+}
+
+ensureTeamSettingsSeeded();
+
+function getTeamSettings() {
+  const rows = db.prepare(`SELECT key, value, updated_at FROM team_settings`).all() as {
+    key: string;
+    value: string;
+    updated_at: string;
+  }[];
+  const map: Record<string, string> = {};
+  let latestUpdated = new Date().toISOString();
+  for (const r of rows) {
+    map[r.key] = r.value;
+    if (r.updated_at > latestUpdated) latestUpdated = r.updated_at;
+  }
+  return {
+    adminMasterKey: map.admin_master_key || DEFAULT_ADMIN_MASTER_KEY,
+    writerInviteKey: map.writer_invite_key || DEFAULT_WRITER_INVITE_KEY,
+    requireReviewForWriters: map.require_review_for_writers !== '0',
+    updatedAt: latestUpdated,
+  };
+}
 
 // ============================================================================
 // 2. AAA SECURITY: PASSWORD HASHING & SIGNED SESSION TOKENS
@@ -154,7 +281,7 @@ interface SessionPayload {
   userId: string;
   username: string;
   displayName: string;
-  role: 'ADMIN' | 'EDITOR';
+  role: 'ADMIN' | 'EDITOR' | 'READER';
   exp: number;
 }
 
@@ -250,45 +377,45 @@ function seedDatabaseIfNeeded() {
   const insertTag = db.prepare(`
     INSERT INTO tags (id, name, slug, color, created_at) VALUES (?, ?, ?, ?, ?)
   `);
-  insertTag.run('tag-1', 'رساله پژوهشی', 'رساله-پژوهشی', '#9A3412', now);
-  insertTag.run('tag-2', 'سفال و سرامیک', 'سفال-و-سرامیک', '#78350F', now);
-  insertTag.run('tag-3', 'مخزن اسناد ابسیدین', 'مخزن-اسناد-ابسیدین', '#14532D', now);
-  insertTag.run('tag-4', 'معماری و هندسه', 'معماری-و-هندسه', '#1E3A8A', now);
-  insertTag.run('tag-5', 'کتاب‌آرایی و تذهیب', 'کتاب‌آرایی-و-تذهیب', '#57534E', now);
-  insertTag.run('tag-6', 'یادداشت میدانی', 'یادداشت-میدانی', '#9A3412', now);
-  insertTag.run('tag-7', 'مطالعه آرشیوی', 'مطالعه-آرشیوی', '#14532D', now);
+  insertTag.run('tag-1', 'رساله پژوهشی', 'رساله-پژوهشی', '#1E40AF', now);
+  insertTag.run('tag-2', 'سفال و سرامیک', 'سفال-و-سرامیک', '#1E40AF', now);
+  insertTag.run('tag-3', 'مخزن اسناد ابسیدین', 'مخزن-اسناد-ابسیدین', '#1E40AF', now);
+  insertTag.run('tag-4', 'معماری و هندسه', 'معماری-و-هندسه', '#1E40AF', now);
+  insertTag.run('tag-5', 'کتاب‌آرایی و تذهیب', 'کتاب‌آرایی-و-تذهیب', '#1E40AF', now);
+  insertTag.run('tag-6', 'یادداشت میدانی', 'یادداشت-میدانی', '#1E40AF', now);
+  insertTag.run('tag-7', 'مطالعه آرشیوی', 'مطالعه-آرشیوی', '#1E40AF', now);
 
   // 4. Register Generated Editorial Assets in MinIO Storage Table with Real SHA-256 Deduplication
   const seedAssets = [
     {
       id: 'ast-arch-01',
-      file: '/src/assets/images/editorial_archival_architecture_1794299346633.jpg',
-      name: 'رواق-و-ستون‌های-سنگی.jpg',
-      caption: 'تصویر ۱ — هندسه سایه و روشنایی بر فراز رواق‌ها و ستون‌های سنگی در سپیده‌دم کویر نیشابور.',
+      file: '/src/assets/images/persian_blue_archival_dome_1794840012968.jpg',
+      name: 'گنبد-کاشی-لاجوردی-و-نور.jpg',
+      caption: 'تصویر ۱ — هندسه کاشی‌کاری لاجوردی و توازن نور در معماری کلاسیک ایرانی.',
     },
     {
       id: 'ast-cer-02',
-      file: '/src/assets/images/editorial_ceramic_studio_1794299348172.jpg',
-      name: 'سفالینه‌های-لعاب‌دار-زرین‌فام.jpg',
-      caption: 'تصویر ۲ — ظروف سفالین لعاب‌دار زرین‌فام و خمره‌های دست‌ساز سنتی بر روی میز چوبی بلوط کهنسال.',
+      file: '/src/assets/images/persian_cobalt_ceramics_studio_1794840013944.jpg',
+      name: 'سفالینه‌های-لعاب-لاجوردی.jpg',
+      caption: 'تصویر ۲ — ظروف سفالین لعاب‌دار لاجوردی و خمره‌های دست‌ساز سنتی بر روی میز کارگاه.',
     },
     {
       id: 'ast-bot-03',
-      file: '/src/assets/images/editorial_botanical_herbarium_1794299349663.jpg',
-      name: 'نسخه-خطی-کاغذ-سمرقندی.jpg',
-      caption: 'تصویر ۳ — نمونه‌های گیاهی و برگ زیتون کهن بر روی بستر کاغذ کتان دست‌ساز ۳۰۰ گرمی سمرقندی.',
+      file: '/src/assets/images/lapis_lazuli_manuscript_folio_1794840017369.jpg',
+      name: 'نسخه-خطی-لاجورد-و-طلا.jpg',
+      caption: 'تصویر ۳ — صفحه‌آرایی نسخه خطی با مرکب لاجورد بدخشان و تذهیب طلایی بر کاغذ دست‌ساز سمرقندی.',
     },
     {
       id: 'ast-lib-04',
-      file: '/src/assets/images/editorial_library_monograph_1794299350507.jpg',
-      name: 'رساله-صحافی-چرم-سوخت.jpg',
-      caption: 'تصویر ۴ — نسخه‌های خطی صحافی‌شده با جلد چرمی سوخت و بافتار کاغذ دست‌ساز آهارمهره بر سنگ تراورتن.',
+      file: '/src/assets/images/cool_editorial_library_archive_1794840018426.jpg',
+      name: 'تالار-مطالعه-و-آرشیو.jpg',
+      caption: 'تصویر ۴ — فضای آرام تالار مطالعه و آرشیو نسخه‌های پژوهشی با نورپردازی متوازن.',
     },
     {
       id: 'ast-int-05',
-      file: '/src/assets/images/editorial_minimalist_interior_1794299351804.jpg',
-      name: 'پنجره-مشبک-ارسی.jpg',
-      caption: 'تصویر ۵ — تابش نور خورشید از پنجره‌های چوبی مشبک اُرسی در گوشه‌نشینی کتابخانه و تالار مطالعه.',
+      file: '/src/assets/images/cool_editorial_library_archive_1794840018426.jpg',
+      name: 'خلوت-پژوهش-تحریریه.jpg',
+      caption: 'تصویر ۵ — میز پژوهش و مطالعه عمیق در فضای تحریریه با ترکیب نور سرد و روشنایی کهربایی.',
     },
   ];
 
@@ -745,6 +872,52 @@ function ensureCanonicalPostMetadata() {
   // Remove deprecated "discipline" field definition if present in existing SQLite DB
   db.prepare(`DELETE FROM field_definitions WHERE LOWER(name) = 'discipline'`).run();
 
+  // Migrate existing posts cover_image, inline media blocks, media_assets, and tag colors to Cool Persian Blue theme
+  const imageMigrationMap: Record<string, string> = {
+    '/src/assets/images/editorial_archival_architecture_1794299346633.jpg':
+      '/src/assets/images/persian_blue_archival_dome_1794840012968.jpg',
+    '/src/assets/images/editorial_ceramic_studio_1794299348172.jpg':
+      '/src/assets/images/persian_cobalt_ceramics_studio_1794840013944.jpg',
+    '/src/assets/images/editorial_botanical_herbarium_1794299349663.jpg':
+      '/src/assets/images/lapis_lazuli_manuscript_folio_1794840017369.jpg',
+    '/src/assets/images/editorial_library_monograph_1794299350507.jpg':
+      '/src/assets/images/cool_editorial_library_archive_1794840018426.jpg',
+    '/src/assets/images/editorial_minimalist_interior_1794299351804.jpg':
+      '/src/assets/images/cool_editorial_library_archive_1794840018426.jpg',
+  };
+
+  const existingPostsForImg = db.prepare('SELECT id, cover_image, content_blocks FROM posts').all() as {
+    id: string;
+    cover_image: string | null;
+    content_blocks: string;
+  }[];
+  const updatePostImg = db.prepare('UPDATE posts SET cover_image = ?, content_blocks = ? WHERE id = ?');
+  for (const row of existingPostsForImg) {
+    let nextCover = row.cover_image;
+    let nextBlocks = row.content_blocks || '[]';
+    let modified = false;
+    for (const [oldImg, newImg] of Object.entries(imageMigrationMap)) {
+      if (nextCover === oldImg) {
+        nextCover = newImg;
+        modified = true;
+      }
+      if (nextBlocks.includes(oldImg)) {
+        nextBlocks = nextBlocks.split(oldImg).join(newImg);
+        modified = true;
+      }
+    }
+    if (modified) {
+      updatePostImg.run(nextCover, nextBlocks, row.id);
+    }
+  }
+
+  const updateAssetFile = db.prepare('UPDATE media_assets SET public_url = ? WHERE public_url = ?');
+  for (const [oldImg, newImg] of Object.entries(imageMigrationMap)) {
+    updateAssetFile.run(newImg, oldImg);
+  }
+
+  db.prepare(`UPDATE tags SET color = '#1E40AF'`).run();
+
   // Also ensure extra field definitions exist
   for (const fName of ['readingTime', 'issueDate', 'issueNumber']) {
     const row = db
@@ -904,10 +1077,244 @@ function ensureCanonicalPostMetadata() {
   upsertVal('post-kyoto-alcove-draft', 'readingTime', 4, false, true);
   upsertVal('post-kyoto-alcove-draft', 'issueDate', '2026-11-10', false, false, true);
   upsertVal('post-kyoto-alcove-draft', 'issueNumber', 15, false, true);
+
+  // 10. Ensure `description` column exists on `tags` table and seed scholarly descriptions
+  const tagCols = db.prepare(`PRAGMA table_info(tags)`).all() as { name: string }[];
+  if (!tagCols.some((c) => c.name === 'description')) {
+    db.prepare(`ALTER TABLE tags ADD COLUMN description TEXT NOT NULL DEFAULT ''`).run();
+  }
+
+  const canonicalTagDescriptions: Record<string, string> = {
+    'رساله پژوهشی':
+      'مجموعه تک‌نگاری‌ها و جستارهای بنیادین فولیو که با رویکرد تحلیلی، مستندات آزمایشگاهی و ارجاعات متقابل به بررسی عمیق یک پدیده در تاریخ هنر، معماری و تمدن ایرانی می‌پردازند.',
+    'سفال و سرامیک':
+      'پژوهش در دانش کانی‌شناسی گِل‌های رسوبی، شیمی لعاب‌های قلیایی و زرین‌فام، و فن‌آوری پخت در کوره‌های احیا از کارگاه‌های نیشابور و ری تا کاشان و میبد.',
+    'مخزن اسناد ابسیدین':
+      'یادداشت‌های شبکه‌ای و پرونده‌های واردشده از مخزن دانش ابسیدین (Obsidian Vault) که با پیوندهای دوطرفه [[WikiLinks]]، هش ضدتکرار SHA-256 و فراداده‌های استاندارد YAML سازماندهی شده‌اند.',
+    'معماری و هندسه':
+      'مطالعه تناسبات طلایی، هندسه مقرنس و گره‌چینی، رفتار آکوستیکی گنبدها و کارکرد سازه‌ای نور و سایه در بناهای تاریخی و اقلیم کویری ایران.',
+    'کتاب‌آرایی و تذهیب':
+      'واکاوی فنون سنتی صفحه‌آرایی نسخ خطی، ساخت کاغذهای دست‌ساز آهارمهره‌شده سمرقندی، استخراج رنگدانه‌های معدنی لاجورد و شنگرف، و هندسه نگارگری در مکاتب هرات، تبریز و شیراز.',
+    'یادداشت میدانی':
+      'مشاهدات مستقیم، برداشت‌های معمارانه، ثبت لایه‌های آسیب‌نگاری و مستندنگاری‌های حضوری پژوهشگران در کارگاه‌های سنتی و محوطه‌های تاریخی.',
+    'مطالعه آرشیوی':
+      'بررسی تطبیقی اسناد تاریخی، نسخ خطی کهن، وقف‌نامه‌ها و گزارش‌های آزمایشگاهی حفاظت و مرمت در مخازن موزه‌ای و کتابخانه‌های تخصصی.',
+  };
+
+  const updateTagDescStmt = db.prepare(
+    `UPDATE tags SET description = ? WHERE name = ? AND (description IS NULL OR TRIM(description) = '')`
+  );
+  for (const [tagName, desc] of Object.entries(canonicalTagDescriptions)) {
+    updateTagDescStmt.run(desc, tagName);
+  }
+
+  // Ensure seeded posts contain rich paragraphs explicitly mentioning the seeded tag phrases
+  // so every Tag Page (/tags/:tag) synthesizes a multi-paragraph article across posts.
+  const ensureParagraphOnPost = (
+    postId: string,
+    blockId: string,
+    paragraphText: string,
+    tagIdsToAttach: string[]
+  ) => {
+    const row = db
+      .prepare('SELECT content_blocks FROM posts WHERE id = ?')
+      .get(postId) as { content_blocks: string } | undefined;
+    if (!row) return;
+    try {
+      const blocks = JSON.parse(row.content_blocks) as any[];
+      if (!blocks.some((b) => b.id === blockId)) {
+        blocks.push({
+          id: blockId,
+          type: 'paragraph',
+          content: paragraphText,
+          direction: 'RTL',
+          justify: true,
+        });
+        db.prepare('UPDATE posts SET content_blocks = ? WHERE id = ?').run(
+          JSON.stringify(blocks),
+          postId
+        );
+      }
+      const attachStmt = db.prepare(
+        'INSERT OR IGNORE INTO post_tags (post_id, tag_id) VALUES (?, ?)'
+      );
+      for (const tid of tagIdsToAttach) {
+        attachStmt.run(postId, tid);
+      }
+    } catch {
+      // ignore malformed JSON
+    }
+  };
+
+  ensureParagraphOnPost(
+    'post-architecture-silence',
+    'blk-111-tag-synth',
+    'در چارچوب این رساله پژوهشی، پیوند میان معماری و هندسه تنها به جنبه‌های بصری محدود نمی‌شود؛ بلکه هر یادداشت میدانی ثبت‌شده از ایوان‌های کویری نشان می‌دهد که تناسبات طاق‌ها با ویژگی‌های فیزیکی سفال و سرامیک و آجرهای لعاب‌دار هم‌افزایی دارد و تمامی این یافته‌ها در مخزن اسناد ابسیدین به صورت یک مطالعه آرشیوی یکپارچه مستند شده‌اند.',
+    ['tag-1', 'tag-3', 'tag-4', 'tag-6', 'tag-7']
+  );
+
+  ensureParagraphOnPost(
+    'post-tactile-clay',
+    'blk-206-tag-synth',
+    'بررسی‌های آزمایشگاهی در این رساله پژوهشی ثابت می‌کند که هنر سفال و سرامیک زرین‌فام کاشان، ریشه در درک عمیق استادکاران از معماری و هندسه نقوش کوفی و اسلیمی دارد. هر یادداشت میدانی از کوره‌های سنتی که در مخزن اسناد ابسیدین بایگانی شده، مکمل یک مطالعه آرشیوی درباره اشتراک رنگدانه‌های لعاب با هنر کتاب‌آرایی و تذهیب است.',
+    ['tag-1', 'tag-2', 'tag-3', 'tag-4', 'tag-5', 'tag-6', 'tag-7']
+  );
+
+  ensureParagraphOnPost(
+    'post-botanical-herbarium',
+    'blk-306-tag-synth',
+    'در این مطالعه آرشیوی و رساله پژوهشی پیرامون شاهنامه بایسنقری، سنت کتاب‌آرایی و تذهیب مکتب هرات به عنوان بازتابی مینیاتوری از معماری و هندسه بناهای تیموری تحلیل شده است. همچنین مقایسه طیف‌سنجی لاجورد و شنگرف با لعاب‌های سفال و سرامیک و ثبت مشاهدات در قالب یادداشت میدانی در مخزن اسناد ابسیدین، پیوستگی دانش مواد در تمدن ایرانی را آشکار می‌سازد.',
+    ['tag-1', 'tag-2', 'tag-3', 'tag-4', 'tag-5', 'tag-6', 'tag-7']
+  );
 }
 
 seedDatabaseIfNeeded();
 ensureCanonicalPostMetadata();
+
+function seedVisitorAnalyticsIfNeeded() {
+  const visitorCount = (
+    db.prepare('SELECT COUNT(*) as c FROM visitor_profiles').get() as { c: number }
+  ).c;
+  if (visitorCount > 0) return;
+
+  const releasedPostRows = db
+    .prepare("SELECT id, title FROM posts WHERE status = 'RELEASED'")
+    .all() as { id: string; title: string }[];
+  if (releasedPostRows.length === 0) return;
+
+  const p0 = releasedPostRows[0]?.id;
+  const p1 = releasedPostRows[1]?.id || p0;
+  const p2 = releasedPostRows[2]?.id || p0;
+  const p3 = releasedPostRows[3]?.id || p1;
+
+  const nowMs = Date.now();
+  const isoAgo = (minsAgo: number) => new Date(nowMs - minsAgo * 60000).toISOString();
+
+  const sampleVisitors = [
+    {
+      hash: 'fl_8a4e91c2b703d5f1',
+      consent: 1,
+      consentAt: isoAgo(420),
+      prefs: { darkMode: false, readerDirection: 'RTL', readerJustify: true },
+      affinity: { 'معماری و هندسه': 12.5, 'رساله پژوهشی': 9.0, 'هندسه نقوش': 7.5 },
+      firstSeen: isoAgo(430),
+      lastSeen: isoAgo(18),
+    },
+    {
+      hash: 'fl_3c9b04e8a16d72f9',
+      consent: 1,
+      consentAt: isoAgo(310),
+      prefs: { darkMode: true, readerDirection: 'RTL', readerJustify: true },
+      affinity: { 'کتاب‌آرایی و تذهیب': 14.0, 'سفال و سرامیک': 8.5, 'مطالعه آرشیوی': 6.0 },
+      firstSeen: isoAgo(315),
+      lastSeen: isoAgo(45),
+    },
+    {
+      hash: 'fl_f17d62a940c8e3b5',
+      consent: 1,
+      consentAt: isoAgo(190),
+      prefs: { darkMode: false, readerDirection: 'RTL', readerJustify: false },
+      affinity: { 'سفال و سرامیک': 11.0, 'معماری و هندسه': 6.5, 'یادداشت میدانی': 5.5 },
+      firstSeen: isoAgo(195),
+      lastSeen: isoAgo(62),
+    },
+    {
+      hash: 'fl_5e2a89d4c17b30a6',
+      consent: 1,
+      consentAt: isoAgo(95),
+      prefs: { darkMode: true, readerDirection: 'RTL', readerJustify: true },
+      affinity: { 'معماری و هندسه': 9.5, 'کتاب‌آرایی و تذهیب': 7.0 },
+      firstSeen: isoAgo(98),
+      lastSeen: isoAgo(12),
+    },
+  ];
+
+  const insertProfile = db.prepare(`
+    INSERT OR IGNORE INTO visitor_profiles (
+      cookie_hash, consent_accepted, consent_accepted_at, preferences_json, tag_affinity_json, first_seen_at, last_seen_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?)
+  `);
+
+  for (const v of sampleVisitors) {
+    insertProfile.run(
+      v.hash,
+      v.consent,
+      v.consentAt,
+      JSON.stringify(v.prefs),
+      JSON.stringify(v.affinity),
+      v.firstSeen,
+      v.lastSeen
+    );
+  }
+
+  const insertHistory = db.prepare(`
+    INSERT OR IGNORE INTO visitor_reading_history (
+      cookie_hash, post_id, view_count, total_dwell_seconds, max_scroll_pct, is_liked, first_read_at, last_read_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+
+  if (p0) {
+    insertHistory.run('fl_8a4e91c2b703d5f1', p0, 3, 215, 96, 1, isoAgo(400), isoAgo(25));
+    insertHistory.run('fl_3c9b04e8a16d72f9', p0, 1, 95, 72, 1, isoAgo(280), isoAgo(280));
+    insertHistory.run('fl_5e2a89d4c17b30a6', p0, 2, 140, 88, 1, isoAgo(90), isoAgo(15));
+  }
+  if (p1) {
+    insertHistory.run('fl_8a4e91c2b703d5f1', p1, 2, 165, 84, 1, isoAgo(350), isoAgo(40));
+    insertHistory.run('fl_3c9b04e8a16d72f9', p1, 3, 260, 100, 1, isoAgo(300), isoAgo(50));
+    insertHistory.run('fl_f17d62a940c8e3b5', p1, 1, 78, 65, 0, isoAgo(180), isoAgo(180));
+  }
+  if (p2) {
+    insertHistory.run('fl_3c9b04e8a16d72f9', p2, 2, 185, 92, 1, isoAgo(260), isoAgo(60));
+    insertHistory.run('fl_f17d62a940c8e3b5', p2, 2, 150, 90, 1, isoAgo(170), isoAgo(65));
+  }
+  if (p3) {
+    insertHistory.run('fl_5e2a89d4c17b30a6', p3, 1, 112, 78, 0, isoAgo(80), isoAgo(20));
+    insertHistory.run('fl_f17d62a940c8e3b5', p3, 1, 94, 70, 1, isoAgo(150), isoAgo(70));
+  }
+
+  const insertEvent = db.prepare(`
+    INSERT INTO visitor_events (id, cookie_hash, category, action, target_id, metadata_json, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+  `);
+
+  const seededEvents: Array<[string, string, string, string | null, Record<string, any>, number]> = [
+    ['fl_8a4e91c2b703d5f1', 'FEATURE_USE', 'hero_search_query', null, { query: '«هندسه نور» و معماری', results: 4 }, 380],
+    ['fl_8a4e91c2b703d5f1', 'FEATURE_USE', 'hero_operator_chip', 'EXACT', { operator: 'EXACT' }, 379],
+    ['fl_8a4e91c2b703d5f1', 'FEATURE_USE', 'filter_menu_open', null, { screen: 'desktop' }, 340],
+    ['fl_8a4e91c2b703d5f1', 'FEATURE_USE', 'filter_applied', 'type', { value: 'رساله پژوهشی' }, 338],
+    ['fl_8a4e91c2b703d5f1', 'GRAPH_INTERACTION', 'graph_node_drag', p0 || 'post', { physicsAlpha: 0.75 }, 310],
+    ['fl_8a4e91c2b703d5f1', 'GRAPH_INTERACTION', 'graph_hover_card_inspect', p1 || 'post', { nodeType: 'post' }, 308],
+    ['fl_8a4e91c2b703d5f1', 'GRAPH_INTERACTION', 'graph_node_click', p1 || 'post', { navigated: true }, 307],
+    ['fl_8a4e91c2b703d5f1', 'POST_ENGAGEMENT', 'post_recommendation_click', p1 || 'post', { source: 'posts_index_rail' }, 120],
+    ['fl_3c9b04e8a16d72f9', 'FEATURE_USE', 'tag_article_view', 'کتاب‌آرایی و تذهیب', { tag: 'کتاب‌آرایی و تذهیب' }, 290],
+    ['fl_3c9b04e8a16d72f9', 'GRAPH_INTERACTION', 'graph_hop_depth_change', '2', { hopDepth: 2 }, 275],
+    ['fl_3c9b04e8a16d72f9', 'GRAPH_INTERACTION', 'graph_tag_nodes_toggle', 'true', { includeTagNodes: true }, 274],
+    ['fl_3c9b04e8a16d72f9', 'GRAPH_INTERACTION', 'graph_hover_card_inspect', 'tag::معماری و هندسه', { nodeType: 'tag' }, 270],
+    ['fl_3c9b04e8a16d72f9', 'FEATURE_USE', 'reader_preference_change', 'darkMode', { darkMode: true }, 260],
+    ['fl_f17d62a940c8e3b5', 'FEATURE_USE', 'hero_search_query', null, { query: 'سفال یا تذهیب -میدانی', results: 3 }, 175],
+    ['fl_f17d62a940c8e3b5', 'FEATURE_USE', 'hero_operator_chip', 'NOT', { operator: 'NOT' }, 174],
+    ['fl_f17d62a940c8e3b5', 'GRAPH_INTERACTION', 'graph_reheat_physics', null, { action: 'reenergize' }, 160],
+    ['fl_f17d62a940c8e3b5', 'GRAPH_INTERACTION', 'graph_filter_mode_change', 'wikilinks', { mode: 'wikilinks' }, 158],
+    ['fl_5e2a89d4c17b30a6', 'FEATURE_USE', 'filter_menu_open', null, { screen: 'desktop' }, 85],
+    ['fl_5e2a89d4c17b30a6', 'FEATURE_USE', 'tag_article_view', 'معماری و هندسه', { tag: 'معماری و هندسه' }, 75],
+    ['fl_5e2a89d4c17b30a6', 'GRAPH_INTERACTION', 'graph_node_drag', p0 || 'post', { physicsAlpha: 0.75 }, 55],
+    ['fl_5e2a89d4c17b30a6', 'POST_ENGAGEMENT', 'post_recommendation_click', p0 || 'post', { source: 'article_footer' }, 30],
+  ];
+
+  for (const [hash, category, action, targetId, meta, minsAgo] of seededEvents) {
+    insertEvent.run(
+      `evt-${crypto.randomUUID().slice(0, 8)}`,
+      hash,
+      category,
+      action,
+      targetId,
+      JSON.stringify(meta),
+      isoAgo(minsAgo)
+    );
+  }
+}
+
+seedVisitorAnalyticsIfNeeded();
 
 // ============================================================================
 // 4. HELPER QUERIES TO HYDRATE POSTS & MEDIA ASSETS
@@ -1008,12 +1415,187 @@ function getHydratedPosts(includeDrafts: boolean) {
             expiresAt: lockRow.expires_at,
           }
         : null,
+      reviewNote: r.review_note || null,
+      reviewedBy: r.reviewed_by || null,
+      reviewedAt: r.reviewed_at || null,
+      submittedAt: r.submitted_at || null,
       createdAt: r.created_at,
       updatedAt: r.updated_at,
       publishedAt: r.published_at,
     };
   });
 }
+
+function savePostFieldsAndTags(
+  postId: string,
+  fields?: Record<string, any>,
+  tags?: string[],
+  mediaAssetLinks?: { mediaAssetId?: string; url?: string; usageContext?: string; caption?: string }[]
+) {
+  if (fields && typeof fields === 'object') {
+    for (const [key, val] of Object.entries(fields)) {
+      if (val === undefined) continue;
+      let fieldDef = db
+        .prepare('SELECT * FROM field_definitions WHERE LOWER(name) = LOWER(?)')
+        .get(key) as any;
+
+      if (!fieldDef) {
+        // Auto-register dynamic field if imported from Obsidian frontmatter
+        const inferredType =
+          typeof val === 'number'
+            ? 'NUMBER'
+            : /^\d{4}-\d{2}-\d{2}/.test(String(val))
+            ? 'DATE'
+            : String(val).length < 28
+            ? 'KEYWORD'
+            : 'STRING';
+        const newId = `fld-${crypto.randomUUID().slice(0, 8)}`;
+        const label = key.replace(/([A-Z])/g, ' $1').replace(/^./, (s) => s.toUpperCase());
+        db.prepare(
+          `INSERT INTO field_definitions (id, name, label, type, is_default, is_required, options, created_at)
+           VALUES (?, ?, ?, ?, 0, 0, NULL, ?)`
+        ).run(newId, key, label, inferredType, new Date().toISOString());
+        fieldDef = db.prepare('SELECT * FROM field_definitions WHERE id = ?').get(newId);
+      }
+
+      const strVal = fieldDef.type === 'STRING' && val !== null ? String(val) : null;
+      const numVal =
+        fieldDef.type === 'NUMBER' && val !== null && val !== '' && !Number.isNaN(Number(val))
+          ? Number(val)
+          : null;
+      const dateVal = fieldDef.type === 'DATE' && val !== null ? String(val) : null;
+      const kwVal = fieldDef.type === 'KEYWORD' && val !== null ? String(val) : null;
+
+      db.prepare(
+        `INSERT INTO post_field_values (id, post_id, field_definition_id, string_value, number_value, date_value, keyword_value)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(post_id, field_definition_id) DO UPDATE SET
+           string_value = excluded.string_value,
+           number_value = excluded.number_value,
+           date_value = excluded.date_value,
+           keyword_value = excluded.keyword_value`
+      ).run(`pfv-${crypto.randomUUID().slice(0, 8)}`, postId, fieldDef.id, strVal, numVal, dateVal, kwVal);
+    }
+  }
+
+  if (Array.isArray(tags)) {
+    db.prepare('DELETE FROM post_tags WHERE post_id = ?').run(postId);
+    for (const rawTag of tags) {
+      const clean = String(rawTag).trim();
+      if (!clean) continue;
+      const slug = clean.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '') || `tag-${crypto.randomUUID().slice(0, 4)}`;
+      let tagRow = db.prepare('SELECT * FROM tags WHERE slug = ?').get(slug) as any;
+      if (!tagRow) {
+        const tid = `tag-${crypto.randomUUID().slice(0, 8)}`;
+        db.prepare('INSERT INTO tags (id, name, slug, color, created_at) VALUES (?, ?, ?, ?, ?)').run(
+          tid,
+          clean,
+          slug,
+          '#9A3412',
+          new Date().toISOString()
+        );
+        tagRow = { id: tid };
+      }
+      db.prepare('INSERT OR IGNORE INTO post_tags (post_id, tag_id) VALUES (?, ?)').run(postId, tagRow.id);
+    }
+  }
+
+  if (Array.isArray(mediaAssetLinks)) {
+    db.prepare('DELETE FROM post_media_links WHERE post_id = ?').run(postId);
+    for (const link of mediaAssetLinks) {
+      let assetId = link.mediaAssetId;
+      if (!assetId && link.url) {
+        const matched = db
+          .prepare('SELECT id FROM media_assets WHERE public_url = ?')
+          .get(link.url) as any;
+        if (matched) assetId = matched.id;
+      }
+      if (assetId) {
+        db.prepare(
+          `INSERT OR IGNORE INTO post_media_links (id, post_id, media_asset_id, usage_context, caption)
+           VALUES (?, ?, ?, ?, ?)`
+        ).run(
+          `lnk-${crypto.randomUUID().slice(0, 8)}`,
+          postId,
+          assetId,
+          link.usageContext || 'attachment',
+          link.caption || null
+        );
+      }
+    }
+  }
+}
+
+function seedPendingModerationPostIfNeeded() {
+  try {
+    const existingPending = db
+      .prepare(`SELECT id FROM posts WHERE id = 'post-pending-moderation-01'`)
+      .get();
+    if (existingPending) return;
+    const editorUser = db
+      .prepare(`SELECT id FROM users WHERE username = 'elena' LIMIT 1`)
+      .get() as { id: string } | undefined;
+    if (!editorUser) return;
+    const now = new Date().toISOString();
+    const blocks = [
+      {
+        id: 'blk-pend-1',
+        type: 'h2',
+        content: 'واکاوی هندسه بادگیرهای دوطبقه و کانال‌های تبخیر زیرزمینی',
+        direction: 'RTL',
+        justify: true,
+      },
+      {
+        id: 'blk-pend-2',
+        type: 'paragraph',
+        content:
+          'این رساله در نسخه آفلاین محلی توسط نگارنده تحریریه تدوین شده و پس از اتصال به سرور تیمی با کلید دعوت نویسندگان، جهت بررسی و تأیید نهایی سردبیر ارشد به صف انتشار ارسال گردیده است. پیوندهای متقابل با [[معماری سکوت: هندسه نور، سایه و مقرنس در کویر مرکزی]] در متن لحاظ شده‌اند.',
+        direction: 'RTL',
+        justify: true,
+      },
+    ];
+    db.prepare(
+      `INSERT INTO posts (
+        id, slug, title, cover_image, status, direction, justify_paragraphs,
+        content_blocks, raw_markdown, obsidian_folder, author_id,
+        review_note, reviewed_by, reviewed_at, submitted_at,
+        created_at, updated_at, published_at
+      ) VALUES (?, ?, ?, ?, 'PENDING_REVIEW', 'RTL', 1, ?, ?, ?, ?, NULL, NULL, NULL, ?, ?, ?, NULL)`
+    ).run(
+      'post-pending-moderation-01',
+      'هندسه-بادگیرها-و-قنات‌های-کویری-یزد',
+      'هندسه بادگیرها و قنات‌های کویری: ترمودینامیک جریان هوا در معماری یزد',
+      '/src/assets/images/editorial_archival_architecture_1794299346633.jpg',
+      JSON.stringify(blocks),
+      '# هندسه بادگیرها و قنات‌های کویری: ترمودینامیک جریان هوا در معماری یزد\n\nاین رساله در نسخه آفلاین محلی تدوین و برای تأیید سردبیر ارسال شده است.',
+      '۰۴-اقلیم-و-بادگیرها',
+      editorUser.id,
+      now,
+      now,
+      now
+    );
+    savePostFieldsAndTags(
+      'post-pending-moderation-01',
+      {
+        subtitle: 'سنجش اختلاف فشار باد و برودت تبخیری در تالارهای تابستان‌نشین',
+        type: 'رساله پژوهشی',
+        subSubtitle: 'ارسال‌شده از نسخه محلی Tauri · در انتظار تأیید سردبیر',
+        abstract:
+          'بررسی میدانی عملکرد بادگیرهای چهارطرفه در ترکیب با حوضخانه‌ها و پایاب‌های قنات در بافت تاریخی یزد و نائین.',
+        description:
+          'بررسی میدانی عملکرد بادگیرهای چهارطرفه در ترکیب با حوضخانه‌ها و پایاب‌های قنات در بافت تاریخی یزد و نائین.',
+        readingTime: 6,
+        issueDate: now.slice(0, 10),
+      },
+      ['معماری و هندسه', 'رساله پژوهشی', 'مخزن اسناد ابسیدین'],
+      []
+    );
+  } catch {
+    // ignore seed errors
+  }
+}
+
+seedPendingModerationPostIfNeeded();
 
 // ============================================================================
 // 5. EXPRESS SERVER & REST API ROUTES
@@ -1074,10 +1656,99 @@ async function startServer() {
     next();
   };
 
-  // --- AUTHENTICATION API ---
+  // --- AUTHENTICATION & READER ACCOUNT MERGE API ---
   const loginSchema = z.object({
     username: z.string().min(1),
     password: z.string().min(1),
+    pendingLikePostId: z.string().optional(),
+    pendingReadLaterPostId: z.string().optional(),
+  });
+
+  const registerReaderSchema = z.object({
+    username: z
+      .string()
+      .min(2, 'نام کاربری باید حداقل ۲ نویسه باشد.')
+      .max(40)
+      .regex(/^[a-zA-Z0-9_.-]+$/, 'نام کاربری فقط می‌تواند شامل حروف انگلیسی، اعداد و نقطه/خط تیره باشد.'),
+    displayName: z.string().min(2, 'نام نمایشی باید حداقل ۲ نویسه باشد.').max(80),
+    password: z.string().min(4, 'گذرواژه باید حداقل ۴ نویسه باشد.').max(128),
+    pendingLikePostId: z.string().optional(),
+    pendingReadLaterPostId: z.string().optional(),
+  });
+
+  app.post('/api/auth/register-reader', (req: Request, res: Response) => {
+    const parsed = registerReaderSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message || 'اطلاعات فرم نامعتبر است.' });
+      return;
+    }
+    const { username, displayName, password, pendingLikePostId, pendingReadLaterPostId } = parsed.data;
+    const cleanUsername = username.trim();
+    const existing = db
+      .prepare('SELECT id FROM users WHERE LOWER(username) = LOWER(?)')
+      .get(cleanUsername);
+    if (existing) {
+      res.status(409).json({ error: `نام کاربری «${cleanUsername}» پیش‌تر ثبت شده است.` });
+      return;
+    }
+
+    const sourceHash = resolveAndEnsureVisitorCookieHash(req, res);
+    const id = `usr-${crypto.randomUUID().slice(0, 8)}`;
+    const now = new Date().toISOString();
+
+    db.prepare(
+      `INSERT INTO users (id, username, display_name, password_hash, role, is_active, created_at, linked_cookie_hash)
+       VALUES (?, ?, ?, ?, 'READER', 1, ?, ?)`
+    ).run(id, cleanUsername, displayName.trim(), hashPassword(password), now, sourceHash);
+
+    const canonicalHash = mergeCookieIntoUserProfile(sourceHash, id, req, res);
+
+    if (pendingLikePostId) {
+      applyLikeForCookieHash(canonicalHash, pendingLikePostId, true);
+    }
+    if (pendingReadLaterPostId) {
+      applyReadLaterForCookieHash(canonicalHash, pendingReadLaterPostId, true);
+    }
+
+    const payload: SessionPayload = {
+      userId: id,
+      username: cleanUsername,
+      displayName: displayName.trim(),
+      role: 'READER',
+      exp: Date.now() + 1000 * 60 * 60 * 24 * 7,
+    };
+    const token = signToken(payload);
+
+    const isSecure = req.secure || req.headers['x-forwarded-proto'] === 'https';
+    res.cookie('folio_session', token, {
+      httpOnly: true,
+      sameSite: isSecure ? 'none' : 'lax',
+      secure: isSecure,
+      path: '/',
+      maxAge: 1000 * 60 * 60 * 24 * 7,
+    });
+
+    logAudit(
+      id,
+      cleanUsername,
+      'READER_REGISTERED_MERGED',
+      `ایجاد حساب خواننده و ادغام داده‌های کوکی (${canonicalHash}) در نمایه کاربری`
+    );
+
+    res.status(201).json({
+      token,
+      mergedCookieHash: canonicalHash,
+      user: {
+        id,
+        username: cleanUsername,
+        displayName: displayName.trim(),
+        role: 'READER',
+        isActive: true,
+        createdAt: now,
+        linkedCookieHash: canonicalHash,
+      },
+      profile: buildVisitorProfileResponse(canonicalHash),
+    });
   });
 
   app.post('/api/auth/login', (req: Request, res: Response) => {
@@ -1086,15 +1757,25 @@ async function startServer() {
       res.status(400).json({ error: 'Invalid username or password format.' });
       return;
     }
-    const { username, password } = parsed.data;
+    const { username, password, pendingLikePostId, pendingReadLaterPostId } = parsed.data;
     const row = db
       .prepare('SELECT * FROM users WHERE LOWER(username) = LOWER(?)')
       .get(username.trim()) as any;
 
     if (!row || !row.is_active || !verifyPassword(password, row.password_hash)) {
       logAudit(null, username, 'LOGIN_FAILED', 'Invalid credentials or inactive account');
-      res.status(401).json({ error: 'Invalid username or password.' });
+      res.status(401).json({ error: 'نام کاربری یا گذرواژه نادرست است.' });
       return;
+    }
+
+    const sourceHash = resolveAndEnsureVisitorCookieHash(req, res);
+    const canonicalHash = mergeCookieIntoUserProfile(sourceHash, row.id, req, res);
+
+    if (pendingLikePostId) {
+      applyLikeForCookieHash(canonicalHash, pendingLikePostId, true);
+    }
+    if (pendingReadLaterPostId) {
+      applyReadLaterForCookieHash(canonicalHash, pendingReadLaterPostId, true);
     }
 
     const payload: SessionPayload = {
@@ -1115,10 +1796,16 @@ async function startServer() {
       maxAge: 1000 * 60 * 60 * 24 * 7,
     });
 
-    logAudit(row.id, row.username, 'LOGIN_SUCCESS', `Signed in with role ${row.role}`);
+    logAudit(
+      row.id,
+      row.username,
+      'LOGIN_SUCCESS',
+      `ورود با نقش ${row.role} و همگام‌سازی کوکی (${canonicalHash})`
+    );
 
     res.json({
       token,
+      mergedCookieHash: canonicalHash,
       user: {
         id: row.id,
         username: row.username,
@@ -1126,7 +1813,9 @@ async function startServer() {
         role: row.role,
         isActive: Boolean(row.is_active),
         createdAt: row.created_at,
+        linkedCookieHash: canonicalHash,
       },
+      profile: buildVisitorProfileResponse(canonicalHash),
     });
   });
 
@@ -1163,6 +1852,7 @@ async function startServer() {
         role: row.role,
         isActive: Boolean(row.is_active),
         createdAt: row.created_at,
+        linkedCookieHash: row.linked_cookie_hash || null,
       },
     });
   });
@@ -1179,6 +1869,7 @@ async function startServer() {
         role: r.role,
         isActive: Boolean(r.is_active),
         createdAt: r.created_at,
+        linkedCookieHash: r.linked_cookie_hash || null,
       })),
       auditLogs: auditRows.map((a) => ({
         id: a.id,
@@ -1194,7 +1885,7 @@ async function startServer() {
     username: z.string().min(2).max(40).regex(/^[a-zA-Z0-9_.-]+$/),
     displayName: z.string().min(2).max(80),
     password: z.string().min(6).max(128),
-    role: z.enum(['ADMIN', 'EDITOR']),
+    role: z.enum(['ADMIN', 'EDITOR', 'READER']),
   });
 
   app.post('/api/admin/users', requireAuth, requireAdmin, (req: Request, res: Response) => {
@@ -1227,6 +1918,7 @@ async function startServer() {
         role,
         isActive: true,
         createdAt: now,
+        linkedCookieHash: null,
       },
     });
   });
@@ -1263,6 +1955,7 @@ async function startServer() {
         role: newRole,
         isActive: Boolean(newActive),
         createdAt: target.created_at,
+        linkedCookieHash: target.linked_cookie_hash || null,
       },
     });
   });
@@ -1296,6 +1989,7 @@ async function startServer() {
         name: t.name,
         slug: t.slug,
         color: t.color,
+        description: t.description || '',
         postCount: Number(t.post_count || 0),
       })),
     });
@@ -1359,29 +2053,99 @@ async function startServer() {
   });
 
   app.post('/api/admin/tags', requireAuth, (req: Request, res: Response) => {
-    const { name, color } = req.body;
+    const { name, color, description } = req.body;
     if (!name || String(name).trim().length < 2) {
       res.status(400).json({ error: 'Tag name must be at least 2 characters.' });
       return;
     }
     const cleanName = String(name).trim();
-    const slug = cleanName.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '') || `tag-${crypto.randomUUID().slice(0, 4)}`;
+    const cleanDescription = description ? String(description).trim() : '';
+    const slug =
+      cleanName
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}]+/gu, '-')
+        .replace(/^-+|-+$/g, '') || `tag-${crypto.randomUUID().slice(0, 4)}`;
     const existing = db.prepare('SELECT * FROM tags WHERE slug = ?').get(slug) as any;
     if (existing) {
-      res.json({ tag: existing });
+      if (cleanDescription) {
+        db.prepare('UPDATE tags SET description = ? WHERE id = ?').run(
+          cleanDescription,
+          existing.id
+        );
+      }
+      const updated = db.prepare('SELECT * FROM tags WHERE id = ?').get(existing.id) as any;
+      res.json({
+        tag: {
+          id: updated.id,
+          name: updated.name,
+          slug: updated.slug,
+          color: updated.color,
+          description: updated.description || '',
+          postCount: 0,
+        },
+      });
       return;
     }
     const id = `tag-${crypto.randomUUID().slice(0, 8)}`;
     const now = new Date().toISOString();
-    db.prepare('INSERT INTO tags (id, name, slug, color, created_at) VALUES (?, ?, ?, ?, ?)').run(
-      id,
-      cleanName,
-      slug,
-      color || '#9A3412',
-      now
-    );
+    db.prepare(
+      'INSERT INTO tags (id, name, slug, color, description, created_at) VALUES (?, ?, ?, ?, ?, ?)'
+    ).run(id, cleanName, slug, color || '#9A3412', cleanDescription, now);
     res.status(201).json({
-      tag: { id, name: cleanName, slug, color: color || '#9A3412', postCount: 0 },
+      tag: {
+        id,
+        name: cleanName,
+        slug,
+        color: color || '#9A3412',
+        description: cleanDescription,
+        postCount: 0,
+      },
+    });
+  });
+
+  app.patch('/api/admin/tags/:id', requireAuth, requireAdmin, (req: Request, res: Response) => {
+    const { id } = req.params;
+    const existing = db.prepare('SELECT * FROM tags WHERE id = ?').get(id) as any;
+    if (!existing) {
+      res.status(404).json({ error: 'Tag not found.' });
+      return;
+    }
+    const nextName =
+      req.body.name !== undefined && String(req.body.name).trim()
+        ? String(req.body.name).trim()
+        : existing.name;
+    const nextDescription =
+      req.body.description !== undefined
+        ? String(req.body.description).trim()
+        : existing.description || '';
+    const nextColor =
+      req.body.color !== undefined && String(req.body.color).trim()
+        ? String(req.body.color).trim()
+        : existing.color;
+
+    db.prepare('UPDATE tags SET name = ?, description = ?, color = ? WHERE id = ?').run(
+      nextName,
+      nextDescription,
+      nextColor,
+      id
+    );
+
+    const adminUser = (req as any).user as SessionPayload;
+    logAudit(
+      adminUser.userId,
+      adminUser.username,
+      'TAG_UPDATED',
+      `Updated tag #${nextName} description/metadata`
+    );
+
+    res.json({
+      tag: {
+        id,
+        name: nextName,
+        slug: existing.slug,
+        color: nextColor,
+        description: nextDescription,
+      },
     });
   });
 
@@ -1390,7 +2154,7 @@ async function startServer() {
     res.json({ ok: true });
   });
 
-  // --- POSTS API (Guest view sees RELEASED posts; Editor/Admin sees DRAFT + RELEASED) ---
+  // --- POSTS API (Guest view sees RELEASED posts; Editor/Admin sees DRAFT + PENDING_REVIEW + REJECTED + RELEASED) ---
   app.get('/api/posts', (req: Request, res: Response) => {
     const user = (req as any).user as SessionPayload | null;
     const includeDrafts = Boolean(user && (user.role === 'ADMIN' || user.role === 'EDITOR'));
@@ -1403,7 +2167,7 @@ async function startServer() {
     const {
       title = 'پیش‌نویس بدون عنوان',
       coverImage = null,
-      status = 'DRAFT',
+      status: rawRequestedStatus = 'DRAFT',
       direction = 'RTL',
       justifyParagraphs = true,
       contentBlocks = [],
@@ -1414,6 +2178,23 @@ async function startServer() {
       mediaAssetLinks = [],
     } = req.body;
 
+    const teamConfig = getTeamSettings();
+    let effectiveStatus: 'DRAFT' | 'PENDING_REVIEW' | 'REJECTED' | 'RELEASED' =
+      rawRequestedStatus === 'RELEASED' ||
+      rawRequestedStatus === 'PENDING_REVIEW' ||
+      rawRequestedStatus === 'REJECTED'
+        ? rawRequestedStatus
+        : 'DRAFT';
+
+    // Server-side moderation enforcement: Writers (EDITOR) cannot directly publish to RELEASED
+    if (
+      user.role !== 'ADMIN' &&
+      teamConfig.requireReviewForWriters &&
+      effectiveStatus === 'RELEASED'
+    ) {
+      effectiveStatus = 'PENDING_REVIEW';
+    }
+
     const id = `post-${crypto.randomUUID().slice(0, 8)}`;
     const baseSlug =
       String(title)
@@ -1422,25 +2203,28 @@ async function startServer() {
         .replace(/^-+|-+$/g, '') || 'post';
     const slug = `${baseSlug}-${id.slice(-4)}`;
     const now = new Date().toISOString();
-    const publishedAt = status === 'RELEASED' ? now : null;
+    const publishedAt = effectiveStatus === 'RELEASED' ? now : null;
+    const submittedAt = effectiveStatus === 'PENDING_REVIEW' ? now : null;
 
     db.prepare(
       `INSERT INTO posts (
         id, slug, title, cover_image, status, direction, justify_paragraphs,
-        content_blocks, raw_markdown, obsidian_folder, author_id, created_at, updated_at, published_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        content_blocks, raw_markdown, obsidian_folder, author_id,
+        submitted_at, created_at, updated_at, published_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(
       id,
       slug,
       title,
       coverImage,
-      status,
+      effectiveStatus,
       direction,
       justifyParagraphs ? 1 : 0,
       JSON.stringify(contentBlocks),
       rawMarkdown,
       obsidianFolder,
       user.userId,
+      submittedAt,
       now,
       now,
       publishedAt
@@ -1449,7 +2233,12 @@ async function startServer() {
     // Save dynamic field values (auto-create FieldDefinition if Obsidian import introduced a new frontmatter field)
     savePostFieldsAndTags(id, fields, tags, mediaAssetLinks);
 
-    logAudit(user.userId, user.username, 'POST_CREATED', `Created post "${title}" (${status})`);
+    logAudit(
+      user.userId,
+      user.username,
+      effectiveStatus === 'PENDING_REVIEW' ? 'POST_SUBMITTED_FOR_REVIEW' : 'POST_CREATED',
+      `Created post "${title}" (${effectiveStatus})`
+    );
 
     const created = getHydratedPosts(true).find((p) => p.id === id);
     res.status(201).json({ post: created });
@@ -1478,7 +2267,7 @@ async function startServer() {
     const {
       title = existing.title,
       coverImage = existing.cover_image,
-      status = existing.status,
+      status: rawRequestedStatus = existing.status,
       direction = existing.direction,
       justifyParagraphs = Boolean(existing.justify_paragraphs),
       contentBlocks,
@@ -1488,23 +2277,47 @@ async function startServer() {
       mediaAssetLinks,
     } = req.body;
 
+    const teamConfig = getTeamSettings();
+    let effectiveStatus: string = rawRequestedStatus;
+
+    // Writers cannot self-approve a post to RELEASED on the live server
+    if (
+      user.role !== 'ADMIN' &&
+      teamConfig.requireReviewForWriters &&
+      effectiveStatus === 'RELEASED' &&
+      existing.status !== 'RELEASED'
+    ) {
+      effectiveStatus = 'PENDING_REVIEW';
+    }
+
     const now = new Date().toISOString();
     const publishedAt =
-      status === 'RELEASED' && !existing.published_at ? now : existing.published_at;
+      effectiveStatus === 'RELEASED' && !existing.published_at ? now : existing.published_at;
+    const submittedAt =
+      effectiveStatus === 'PENDING_REVIEW' && existing.status !== 'PENDING_REVIEW'
+        ? now
+        : existing.submitted_at || null;
+    const nextReviewNote =
+      effectiveStatus === 'PENDING_REVIEW' && existing.status === 'REJECTED'
+        ? null
+        : existing.review_note || null;
 
     db.prepare(
       `UPDATE posts SET
         title = ?, cover_image = ?, status = ?, direction = ?, justify_paragraphs = ?,
-        content_blocks = ?, raw_markdown = ?, updated_at = ?, published_at = ?
+        content_blocks = ?, raw_markdown = ?, submitted_at = ?, review_note = ?,
+        updated_at = ?, published_at = ?
        WHERE id = ?`
     ).run(
       title,
       coverImage,
-      status,
+      effectiveStatus,
       direction,
       justifyParagraphs ? 1 : 0,
       contentBlocks ? JSON.stringify(contentBlocks) : existing.content_blocks,
       rawMarkdown,
+      submittedAt,
+      nextReviewNote,
       now,
       publishedAt,
       id
@@ -1512,6 +2325,15 @@ async function startServer() {
 
     if (fields || tags || mediaAssetLinks) {
       savePostFieldsAndTags(id, fields, tags, mediaAssetLinks);
+    }
+
+    if (effectiveStatus === 'PENDING_REVIEW' && existing.status !== 'PENDING_REVIEW') {
+      logAudit(
+        user.userId,
+        user.username,
+        'POST_SUBMITTED_FOR_REVIEW',
+        `ارسال رساله «${title}» به صف بررسی و تأیید سردبیر`
+      );
     }
 
     const updated = getHydratedPosts(true).find((p) => p.id === id);
@@ -1524,6 +2346,438 @@ async function startServer() {
     db.prepare('DELETE FROM posts WHERE id = ?').run(id);
     logAudit(user.userId, user.username, 'POST_DELETED', `Deleted post ${id}`);
     res.json({ ok: true });
+  });
+
+  // --- ADMIN MODERATION QUEUE & TEAM SERVER SECRET KEYS API ---
+  app.get('/api/admin/team-keys', requireAuth, requireAdmin, (_req: Request, res: Response) => {
+    res.json({ config: getTeamSettings() });
+  });
+
+  app.put('/api/admin/team-keys', requireAuth, requireAdmin, (req: Request, res: Response) => {
+    const adminUser = (req as any).user as SessionPayload;
+    const current = getTeamSettings();
+    const nextAdminKey =
+      typeof req.body.adminMasterKey === 'string' && req.body.adminMasterKey.trim().length >= 6
+        ? req.body.adminMasterKey.trim()
+        : current.adminMasterKey;
+    const nextWriterKey =
+      typeof req.body.writerInviteKey === 'string' && req.body.writerInviteKey.trim().length >= 6
+        ? req.body.writerInviteKey.trim()
+        : current.writerInviteKey;
+    const nextRequireReview =
+      typeof req.body.requireReviewForWriters === 'boolean'
+        ? req.body.requireReviewForWriters
+        : current.requireReviewForWriters;
+
+    if (nextAdminKey === nextWriterKey) {
+      res.status(400).json({
+        error: 'کلید مادر مدیر ارشد و کلید دعوت نویسندگان نباید یکسان باشند.',
+      });
+      return;
+    }
+
+    const now = new Date().toISOString();
+    const upsert = db.prepare(
+      `INSERT INTO team_settings (key, value, updated_at) VALUES (?, ?, ?)
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
+    );
+    upsert.run('admin_master_key', nextAdminKey, now);
+    upsert.run('writer_invite_key', nextWriterKey, now);
+    upsert.run('require_review_for_writers', nextRequireReview ? '1' : '0', now);
+
+    logAudit(
+      adminUser.userId,
+      adminUser.username,
+      'TEAM_KEYS_UPDATED',
+      `به‌روزرسانی کلیدهای اتصال تیمی و تنظیمات صف بررسی (نیاز به تأیید سردبیر: ${nextRequireReview ? 'فعال' : 'غیرفعال'})`
+    );
+
+    res.json({ config: getTeamSettings() });
+  });
+
+  app.post('/api/admin/posts/:id/review', requireAuth, requireAdmin, (req: Request, res: Response) => {
+    const adminUser = (req as any).user as SessionPayload;
+    const { id } = req.params;
+    const { decision, reviewNote = '' } = req.body;
+    const existing = db.prepare('SELECT * FROM posts WHERE id = ?').get(id) as any;
+    if (!existing) {
+      res.status(404).json({ error: 'رساله مورد نظر یافت نشد.' });
+      return;
+    }
+
+    const now = new Date().toISOString();
+    const cleanNote = String(reviewNote || '').trim();
+
+    if (decision === 'APPROVE') {
+      const publishedAt = existing.published_at || now;
+      db.prepare(
+        `UPDATE posts SET
+          status = 'RELEASED',
+          review_note = ?,
+          reviewed_by = ?,
+          reviewed_at = ?,
+          published_at = ?,
+          updated_at = ?
+         WHERE id = ?`
+      ).run(
+        cleanNote || null,
+        adminUser.displayName || adminUser.username,
+        now,
+        publishedAt,
+        now,
+        id
+      );
+
+      logAudit(
+        adminUser.userId,
+        adminUser.username,
+        'POST_APPROVED',
+        `تأیید و انتشار عمومی رساله «${existing.title}»`
+      );
+    } else if (decision === 'REJECT') {
+      db.prepare(
+        `UPDATE posts SET
+          status = 'REJECTED',
+          review_note = ?,
+          reviewed_by = ?,
+          reviewed_at = ?,
+          updated_at = ?
+         WHERE id = ?`
+      ).run(
+        cleanNote || 'نیازمند بازبینی و تکمیل مستندات پیش از انتشار در سرور.',
+        adminUser.displayName || adminUser.username,
+        now,
+        now,
+        id
+      );
+
+      logAudit(
+        adminUser.userId,
+        adminUser.username,
+        'POST_REJECTED',
+        `رد رساله «${existing.title}» با یادداشت اصلاحی: ${cleanNote || 'بدون توضیح'}`
+      );
+    } else {
+      res.status(400).json({ error: 'تصمیم نامعتبر است (APPROVE یا REJECT).' });
+      return;
+    }
+
+    const updated = getHydratedPosts(true).find((p) => p.id === id);
+    res.json({ post: updated });
+  });
+
+  // --- OFFLINE-TO-SERVER TEAM CONNECTION, DUAL-KEY ROLE GATEKEEPER & SELECTIVE SYNC API ---
+  function resolveRoleFromTeamSecretKey(secretKey: string): 'ADMIN' | 'EDITOR' | null {
+    const clean = String(secretKey || '').trim();
+    if (!clean) return null;
+    const settings = getTeamSettings();
+    if (clean === settings.adminMasterKey) return 'ADMIN';
+    if (clean === settings.writerInviteKey) return 'EDITOR';
+    return null;
+  }
+
+  app.post('/api/team/verify-key', (req: Request, res: Response) => {
+    const { secretKey = '' } = req.body || {};
+    const assignedRole = resolveRoleFromTeamSecretKey(secretKey);
+    if (!assignedRole) {
+      res.status(403).json({
+        valid: false,
+        error:
+          'کلید امنیتی سرور تیمی معتبر نیست. برای پیوستن به تیم، «کلید دعوت نویسندگان» یا «کلید مادر ادمین» را وارد فرمایید.',
+      });
+      return;
+    }
+    res.json({
+      valid: true,
+      assignedRole,
+      roleLabel:
+        assignedRole === 'ADMIN'
+          ? 'مدیر ارشد سرور (Admin — دسترسی کامل و تأیید رساله‌ها)'
+          : 'دبیر تحریریه و نویسنده تیم (Writer — نگارش و ارسال به صف تأیید)',
+      requireReviewForWriters: getTeamSettings().requireReviewForWriters,
+    });
+  });
+
+  app.post('/api/team/connect-account', (req: Request, res: Response) => {
+    const {
+      mode = 'register',
+      secretKey = '',
+      username = '',
+      displayName = '',
+      password = '',
+    } = req.body || {};
+
+    const assignedRole = resolveRoleFromTeamSecretKey(secretKey);
+    if (!assignedRole) {
+      res.status(403).json({
+        error:
+          'کلید امنیتی سرور نامعتبر است. بدون کلید دعوت تیم امکان اتصال یا ثبت‌نام در این سرور وجود ندارد.',
+      });
+      return;
+    }
+
+    const cleanUsername = String(username || '').trim();
+    if (cleanUsername.length < 2 || !/^[a-zA-Z0-9_.-]+$/.test(cleanUsername)) {
+      res.status(400).json({
+        error: 'نام کاربری باید حداقل ۲ نویسه و شامل حروف انگلیسی، اعداد یا خط تیره باشد.',
+      });
+      return;
+    }
+    if (String(password || '').length < 4) {
+      res.status(400).json({ error: 'گذرواژه باید حداقل ۴ نویسه باشد.' });
+      return;
+    }
+
+    const sourceHash = resolveAndEnsureVisitorCookieHash(req, res);
+    const now = new Date().toISOString();
+
+    if (mode === 'login') {
+      const existing = db
+        .prepare('SELECT * FROM users WHERE LOWER(username) = LOWER(?)')
+        .get(cleanUsername) as any;
+      if (!existing || !existing.is_active || !verifyPassword(password, existing.password_hash)) {
+        res.status(401).json({ error: 'نام کاربری یا گذرواژه حساب سرور نادرست است.' });
+        return;
+      }
+
+      // Server-authoritative role enforcement: upgrade role if connecting with Admin Master Key, or upgrade READER to EDITOR
+      const finalRole: 'ADMIN' | 'EDITOR' =
+        assignedRole === 'ADMIN' || existing.role === 'ADMIN' ? 'ADMIN' : 'EDITOR';
+
+      if (existing.role !== finalRole) {
+        db.prepare('UPDATE users SET role = ? WHERE id = ?').run(finalRole, existing.id);
+      }
+
+      const canonicalHash = mergeCookieIntoUserProfile(sourceHash, existing.id, req, res);
+      const payload: SessionPayload = {
+        userId: existing.id,
+        username: existing.username,
+        displayName: existing.display_name,
+        role: finalRole,
+        exp: Date.now() + 1000 * 60 * 60 * 24 * 7,
+      };
+      const token = signToken(payload);
+      const isSecure = req.secure || req.headers['x-forwarded-proto'] === 'https';
+      res.cookie('folio_session', token, {
+        httpOnly: true,
+        sameSite: isSecure ? 'none' : 'lax',
+        secure: isSecure,
+        path: '/',
+        maxAge: 1000 * 60 * 60 * 24 * 7,
+      });
+
+      logAudit(
+        existing.id,
+        existing.username,
+        'TEAM_INSTANCE_CONNECTED',
+        `اتصال نسخه محلی به سرور تیمی با نقش ${finalRole} و ادغام کوکی (${canonicalHash})`
+      );
+
+      res.json({
+        token,
+        assignedRole: finalRole,
+        mergedCookieHash: canonicalHash,
+        user: {
+          id: existing.id,
+          username: existing.username,
+          displayName: existing.display_name,
+          role: finalRole,
+          isActive: true,
+          createdAt: existing.created_at,
+          linkedCookieHash: canonicalHash,
+        },
+        profile: buildVisitorProfileResponse(canonicalHash),
+      });
+      return;
+    }
+
+    // mode === 'register'
+    const existing = db
+      .prepare('SELECT id FROM users WHERE LOWER(username) = LOWER(?)')
+      .get(cleanUsername);
+    if (existing) {
+      res.status(409).json({
+        error: `نام کاربری «${cleanUsername}» قبلاً در سرور ثبت شده است. لطفاً گزینه «ورود به حساب موجود» را انتخاب کنید.`,
+      });
+      return;
+    }
+
+    const cleanDisplayName = String(displayName || '').trim() || cleanUsername;
+    const id = `usr-${crypto.randomUUID().slice(0, 8)}`;
+
+    db.prepare(
+      `INSERT INTO users (id, username, display_name, password_hash, role, is_active, created_at, linked_cookie_hash)
+       VALUES (?, ?, ?, ?, ?, 1, ?, ?)`
+    ).run(id, cleanUsername, cleanDisplayName, hashPassword(password), assignedRole, now, sourceHash);
+
+    const canonicalHash = mergeCookieIntoUserProfile(sourceHash, id, req, res);
+    const payload: SessionPayload = {
+      userId: id,
+      username: cleanUsername,
+      displayName: cleanDisplayName,
+      role: assignedRole,
+      exp: Date.now() + 1000 * 60 * 60 * 24 * 7,
+    };
+    const token = signToken(payload);
+    const isSecure = req.secure || req.headers['x-forwarded-proto'] === 'https';
+    res.cookie('folio_session', token, {
+      httpOnly: true,
+      sameSite: isSecure ? 'none' : 'lax',
+      secure: isSecure,
+      path: '/',
+      maxAge: 1000 * 60 * 60 * 24 * 7,
+    });
+
+    logAudit(
+      id,
+      cleanUsername,
+      'TEAM_MEMBER_REGISTERED',
+      `ثبت‌نام از نسخه محلی در سرور تیمی با کلید امنیتی و دریافت نقش ${assignedRole}`
+    );
+
+    res.status(201).json({
+      token,
+      assignedRole,
+      mergedCookieHash: canonicalHash,
+      user: {
+        id,
+        username: cleanUsername,
+        displayName: cleanDisplayName,
+        role: assignedRole,
+        isActive: true,
+        createdAt: now,
+        linkedCookieHash: canonicalHash,
+      },
+      profile: buildVisitorProfileResponse(canonicalHash),
+    });
+  });
+
+  app.post('/api/team/sync-posts', requireAuth, (req: Request, res: Response) => {
+    const user = (req as any).user as SessionPayload;
+    const items = Array.isArray(req.body?.items) ? req.body.items : [];
+    const teamConfig = getTeamSettings();
+    const now = new Date().toISOString();
+    const syncedMap: Record<string, string> = {};
+    let syncedCount = 0;
+
+    for (const item of items) {
+      const localPost = item?.localPost;
+      if (!localPost || !localPost.title) continue;
+
+      const requestedAction = item?.targetAction || 'DRAFT';
+      let targetStatus: 'DRAFT' | 'PENDING_REVIEW' | 'RELEASED' = 'DRAFT';
+
+      if (requestedAction === 'RELEASED') {
+        targetStatus =
+          user.role === 'ADMIN' || !teamConfig.requireReviewForWriters
+            ? 'RELEASED'
+            : 'PENDING_REVIEW';
+      } else if (requestedAction === 'PENDING_REVIEW') {
+        targetStatus = 'PENDING_REVIEW';
+      } else {
+        targetStatus = 'DRAFT';
+      }
+
+      const localId = String(localPost.id || `local-${crypto.randomUUID().slice(0, 6)}`);
+      // Check if a post with same slug or title by this author already exists on server
+      const existingById = db
+        .prepare('SELECT id, published_at FROM posts WHERE id = ?')
+        .get(localId) as { id: string; published_at: string | null } | undefined;
+
+      const publishedAt =
+        targetStatus === 'RELEASED' ? existingById?.published_at || now : null;
+      const submittedAt = targetStatus === 'PENDING_REVIEW' ? now : null;
+
+      if (existingById) {
+        db.prepare(
+          `UPDATE posts SET
+            title = ?, cover_image = ?, status = ?, direction = ?, justify_paragraphs = ?,
+            content_blocks = ?, raw_markdown = ?, obsidian_folder = ?,
+            submitted_at = COALESCE(?, submitted_at),
+            updated_at = ?, published_at = COALESCE(?, published_at)
+           WHERE id = ?`
+        ).run(
+          localPost.title,
+          localPost.coverImage || null,
+          targetStatus,
+          localPost.direction || 'RTL',
+          localPost.justifyParagraphs ? 1 : 0,
+          JSON.stringify(localPost.contentBlocks || []),
+          localPost.rawMarkdown || '',
+          localPost.obsidianFolder || null,
+          submittedAt,
+          now,
+          publishedAt,
+          existingById.id
+        );
+        savePostFieldsAndTags(
+          existingById.id,
+          localPost.fields || {},
+          localPost.tags || [],
+          []
+        );
+        syncedMap[localId] = existingById.id;
+        syncedCount++;
+      } else {
+        const newServerId = localId.startsWith('post-local-')
+          ? `post-sync-${crypto.randomUUID().slice(0, 8)}`
+          : `post-sync-${crypto.randomUUID().slice(0, 8)}`;
+        const baseSlug =
+          String(localPost.title)
+            .toLowerCase()
+            .replace(/[^\p{L}\p{N}]+/gu, '-')
+            .replace(/^-+|-+$/g, '') || 'post';
+        const slug = `${baseSlug}-${newServerId.slice(-4)}`;
+
+        db.prepare(
+          `INSERT INTO posts (
+            id, slug, title, cover_image, status, direction, justify_paragraphs,
+            content_blocks, raw_markdown, obsidian_folder, author_id,
+            submitted_at, created_at, updated_at, published_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        ).run(
+          newServerId,
+          slug,
+          localPost.title,
+          localPost.coverImage || null,
+          targetStatus,
+          localPost.direction || 'RTL',
+          localPost.justifyParagraphs ? 1 : 0,
+          JSON.stringify(localPost.contentBlocks || []),
+          localPost.rawMarkdown || '',
+          localPost.obsidianFolder || null,
+          user.userId,
+          submittedAt,
+          localPost.createdAt || now,
+          now,
+          publishedAt
+        );
+        savePostFieldsAndTags(
+          newServerId,
+          localPost.fields || {},
+          localPost.tags || [],
+          []
+        );
+        syncedMap[localId] = newServerId;
+        syncedCount++;
+      }
+    }
+
+    if (syncedCount > 0) {
+      logAudit(
+        user.userId,
+        user.username,
+        'LOCAL_POSTS_SYNCED',
+        `همگام‌سازی و انتقال ${syncedCount} رساله از نسخه آفلاین محلی به سرور تیمی`
+      );
+    }
+
+    res.json({
+      ok: true,
+      syncedCount,
+      syncedMap,
+      posts: getHydratedPosts(true),
+    });
   });
 
   // --- CONCURRENCY DOCUMENT LOCKING API (Soft Lease Lock + Heartbeat + Force Takeover) ---
@@ -1780,105 +3034,1470 @@ async function startServer() {
     });
   });
 
-  function savePostFieldsAndTags(
-    postId: string,
-    fields?: Record<string, any>,
-    tags?: string[],
-    mediaAssetLinks?: { mediaAssetId?: string; url?: string; usageContext?: string; caption?: string }[]
-  ) {
-    if (fields && typeof fields === 'object') {
-      for (const [key, val] of Object.entries(fields)) {
-        if (val === undefined) continue;
-        let fieldDef = db
-          .prepare('SELECT * FROM field_definitions WHERE LOWER(name) = LOWER(?)')
-          .get(key) as any;
+  // ==========================================================================
+  // VISITOR COOKIE PROFILE, PERSONALIZED AFFINITY, READER NOTES & MERGE API
+  // ==========================================================================
+  function ensureVisitorProfileExists(hash: string, userId?: string | null) {
+    const now = new Date().toISOString();
+    const existing = db
+      .prepare('SELECT cookie_hash, user_id FROM visitor_profiles WHERE cookie_hash = ?')
+      .get(hash) as { cookie_hash: string; user_id?: string | null } | undefined;
 
-        if (!fieldDef) {
-          // Auto-register dynamic field if imported from Obsidian frontmatter
-          const inferredType =
-            typeof val === 'number'
-              ? 'NUMBER'
-              : /^\d{4}-\d{2}-\d{2}/.test(String(val))
-              ? 'DATE'
-              : String(val).length < 28
-              ? 'KEYWORD'
-              : 'STRING';
-          const newId = `fld-${crypto.randomUUID().slice(0, 8)}`;
-          const label = key.replace(/([A-Z])/g, ' $1').replace(/^./, (s) => s.toUpperCase());
-          db.prepare(
-            `INSERT INTO field_definitions (id, name, label, type, is_default, is_required, options, created_at)
-             VALUES (?, ?, ?, ?, 0, 0, NULL, ?)`
-          ).run(newId, key, label, inferredType, new Date().toISOString());
-          fieldDef = db.prepare('SELECT * FROM field_definitions WHERE id = ?').get(newId);
-        }
-
-        const strVal = fieldDef.type === 'STRING' && val !== null ? String(val) : null;
-        const numVal =
-          fieldDef.type === 'NUMBER' && val !== null && val !== '' && !Number.isNaN(Number(val))
-            ? Number(val)
-            : null;
-        const dateVal = fieldDef.type === 'DATE' && val !== null ? String(val) : null;
-        const kwVal = fieldDef.type === 'KEYWORD' && val !== null ? String(val) : null;
-
-        db.prepare(
-          `INSERT INTO post_field_values (id, post_id, field_definition_id, string_value, number_value, date_value, keyword_value)
-           VALUES (?, ?, ?, ?, ?, ?, ?)
-           ON CONFLICT(post_id, field_definition_id) DO UPDATE SET
-             string_value = excluded.string_value,
-             number_value = excluded.number_value,
-             date_value = excluded.date_value,
-             keyword_value = excluded.keyword_value`
-        ).run(`pfv-${crypto.randomUUID().slice(0, 8)}`, postId, fieldDef.id, strVal, numVal, dateVal, kwVal);
-      }
-    }
-
-    if (Array.isArray(tags)) {
-      db.prepare('DELETE FROM post_tags WHERE post_id = ?').run(postId);
-      for (const rawTag of tags) {
-        const clean = String(rawTag).trim();
-        if (!clean) continue;
-        const slug = clean.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '') || `tag-${crypto.randomUUID().slice(0, 4)}`;
-        let tagRow = db.prepare('SELECT * FROM tags WHERE slug = ?').get(slug) as any;
-        if (!tagRow) {
-          const tid = `tag-${crypto.randomUUID().slice(0, 8)}`;
-          db.prepare('INSERT INTO tags (id, name, slug, color, created_at) VALUES (?, ?, ?, ?, ?)').run(
-            tid,
-            clean,
-            slug,
-            '#9A3412',
-            new Date().toISOString()
-          );
-          tagRow = { id: tid };
-        }
-        db.prepare('INSERT OR IGNORE INTO post_tags (post_id, tag_id) VALUES (?, ?)').run(postId, tagRow.id);
-      }
-    }
-
-    if (Array.isArray(mediaAssetLinks)) {
-      db.prepare('DELETE FROM post_media_links WHERE post_id = ?').run(postId);
-      for (const link of mediaAssetLinks) {
-        let assetId = link.mediaAssetId;
-        if (!assetId && link.url) {
-          const matched = db
-            .prepare('SELECT id FROM media_assets WHERE public_url = ?')
-            .get(link.url) as any;
-          if (matched) assetId = matched.id;
-        }
-        if (assetId) {
-          db.prepare(
-            `INSERT OR IGNORE INTO post_media_links (id, post_id, media_asset_id, usage_context, caption)
-             VALUES (?, ?, ?, ?, ?)`
-          ).run(
-            `lnk-${crypto.randomUUID().slice(0, 8)}`,
-            postId,
-            assetId,
-            link.usageContext || 'attachment',
-            link.caption || null
-          );
-        }
-      }
+    if (!existing) {
+      db.prepare(
+        `INSERT INTO visitor_profiles (cookie_hash, consent_accepted, consent_accepted_at, preferences_json, tag_affinity_json, first_seen_at, last_seen_at, user_id)
+         VALUES (?, 0, NULL, '{}', '{}', ?, ?, ?)`
+      ).run(hash, now, now, userId || null);
+    } else {
+      db.prepare(
+        'UPDATE visitor_profiles SET last_seen_at = ?, user_id = COALESCE(?, user_id) WHERE cookie_hash = ?'
+      ).run(now, userId || null, hash);
     }
   }
+
+  function mergeCookieIntoUserProfile(
+    sourceHash: string,
+    userId: string,
+    req: Request,
+    res: Response
+  ): string {
+    ensureVisitorProfileExists(sourceHash);
+
+    const userRow = db
+      .prepare('SELECT id, username, display_name, linked_cookie_hash FROM users WHERE id = ?')
+      .get(userId) as { id: string; username: string; display_name: string; linked_cookie_hash?: string | null } | undefined;
+
+    if (!userRow) return sourceHash;
+
+    let canonicalHash =
+      userRow.linked_cookie_hash && /^fl_[a-f0-9]{12,32}$/i.test(userRow.linked_cookie_hash)
+        ? userRow.linked_cookie_hash
+        : sourceHash;
+
+    ensureVisitorProfileExists(canonicalHash, userId);
+
+    if (userRow.linked_cookie_hash !== canonicalHash) {
+      db.prepare('UPDATE users SET linked_cookie_hash = ? WHERE id = ?').run(canonicalHash, userId);
+    }
+
+    const now = new Date().toISOString();
+
+    if (sourceHash !== canonicalHash) {
+      const sourceProf = db
+        .prepare('SELECT * FROM visitor_profiles WHERE cookie_hash = ?')
+        .get(sourceHash) as any;
+      const canonProf = db
+        .prepare('SELECT * FROM visitor_profiles WHERE cookie_hash = ?')
+        .get(canonicalHash) as any;
+
+      if (sourceProf && canonProf) {
+        let sPrefs: Record<string, any> = {};
+        let cPrefs: Record<string, any> = {};
+        let sAff: Record<string, number> = {};
+        let cAff: Record<string, number> = {};
+        try {
+          sPrefs = JSON.parse(sourceProf.preferences_json || '{}');
+        } catch {
+          sPrefs = {};
+        }
+        try {
+          cPrefs = JSON.parse(canonProf.preferences_json || '{}');
+        } catch {
+          cPrefs = {};
+        }
+        try {
+          sAff = JSON.parse(sourceProf.tag_affinity_json || '{}');
+        } catch {
+          sAff = {};
+        }
+        try {
+          cAff = JSON.parse(canonProf.tag_affinity_json || '{}');
+        } catch {
+          cAff = {};
+        }
+
+        const mergedPrefs = { ...cPrefs, ...sPrefs };
+        const mergedAff: Record<string, number> = { ...cAff };
+        for (const [tag, val] of Object.entries(sAff)) {
+          mergedAff[tag] = Number(((mergedAff[tag] || 0) + (Number(val) || 0)).toFixed(1));
+        }
+
+        const mergedConsent =
+          sourceProf.consent_accepted || canonProf.consent_accepted ? 1 : 0;
+        const mergedConsentAt =
+          canonProf.consent_accepted_at || sourceProf.consent_accepted_at || (mergedConsent ? now : null);
+
+        db.prepare(
+          `UPDATE visitor_profiles
+           SET consent_accepted = ?, consent_accepted_at = ?, preferences_json = ?, tag_affinity_json = ?, user_id = ?, last_seen_at = ?
+           WHERE cookie_hash = ?`
+        ).run(
+          mergedConsent,
+          mergedConsentAt,
+          JSON.stringify(mergedPrefs),
+          JSON.stringify(mergedAff),
+          userId,
+          now,
+          canonicalHash
+        );
+      }
+
+      // Merge visitor_reading_history rows from sourceHash into canonicalHash
+      const sourceHistRows = db
+        .prepare('SELECT * FROM visitor_reading_history WHERE cookie_hash = ?')
+        .all(sourceHash) as any[];
+
+      for (const sh of sourceHistRows) {
+        const ch = db
+          .prepare('SELECT * FROM visitor_reading_history WHERE cookie_hash = ? AND post_id = ?')
+          .get(canonicalHash, sh.post_id) as any;
+
+        if (!ch) {
+          db.prepare(
+            `INSERT INTO visitor_reading_history (cookie_hash, post_id, view_count, total_dwell_seconds, max_scroll_pct, last_scroll_pct, is_liked, is_read_later, read_later_added_at, first_read_at, last_read_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          ).run(
+            canonicalHash,
+            sh.post_id,
+            sh.view_count,
+            sh.total_dwell_seconds,
+            sh.max_scroll_pct,
+            sh.last_scroll_pct ?? sh.max_scroll_pct ?? 0,
+            sh.is_liked,
+            sh.is_read_later ?? 0,
+            sh.read_later_added_at || null,
+            sh.first_read_at,
+            sh.last_read_at
+          );
+        } else {
+          db.prepare(
+            `UPDATE visitor_reading_history
+             SET view_count = ?,
+                 total_dwell_seconds = ?,
+                 max_scroll_pct = ?,
+                 last_scroll_pct = ?,
+                 is_liked = ?,
+                 is_read_later = ?,
+                 read_later_added_at = COALESCE(?, read_later_added_at),
+                 first_read_at = ?,
+                 last_read_at = ?
+             WHERE cookie_hash = ? AND post_id = ?`
+          ).run(
+            ch.view_count + sh.view_count,
+            ch.total_dwell_seconds + sh.total_dwell_seconds,
+            Math.max(ch.max_scroll_pct, sh.max_scroll_pct),
+            sh.last_read_at >= ch.last_read_at
+              ? (sh.last_scroll_pct ?? sh.max_scroll_pct ?? 0)
+              : (ch.last_scroll_pct ?? ch.max_scroll_pct ?? 0),
+            Math.max(ch.is_liked, sh.is_liked),
+            Math.max(ch.is_read_later ?? 0, sh.is_read_later ?? 0),
+            sh.read_later_added_at || ch.read_later_added_at || null,
+            ch.first_read_at < sh.first_read_at ? ch.first_read_at : sh.first_read_at,
+            ch.last_read_at > sh.last_read_at ? ch.last_read_at : sh.last_read_at,
+            canonicalHash,
+            sh.post_id
+          );
+        }
+      }
+
+      db.prepare('DELETE FROM visitor_reading_history WHERE cookie_hash = ?').run(sourceHash);
+      db.prepare('UPDATE reader_notes SET cookie_hash = ?, user_id = ? WHERE cookie_hash = ?').run(
+        canonicalHash,
+        userId,
+        sourceHash
+      );
+      db.prepare('UPDATE visitor_events SET cookie_hash = ? WHERE cookie_hash = ?').run(
+        canonicalHash,
+        sourceHash
+      );
+    }
+
+    // Ensure all notes belonging to this cookie or user have both canonicalHash and userId
+    db.prepare(
+      'UPDATE reader_notes SET cookie_hash = ?, user_id = ? WHERE cookie_hash = ? OR user_id = ?'
+    ).run(canonicalHash, userId, canonicalHash, userId);
+
+    db.prepare(
+      `INSERT INTO visitor_events (id, cookie_hash, category, action, target_id, metadata_json, created_at)
+       VALUES (?, ?, 'FEATURE_USE', 'cookie_profile_merged', ?, ?, ?)`
+    ).run(
+      `evt-${crypto.randomUUID().slice(0, 8)}`,
+      canonicalHash,
+      userId,
+      JSON.stringify({ sourceHash, canonicalHash, username: userRow.username }),
+      now
+    );
+
+    const isSecure = req.secure || req.headers['x-forwarded-proto'] === 'https';
+    res.cookie('folio_visitor_id', canonicalHash, {
+      httpOnly: false,
+      sameSite: isSecure ? 'none' : 'lax',
+      secure: isSecure,
+      path: '/',
+      maxAge: 1000 * 60 * 60 * 24 * 365,
+    });
+
+    return canonicalHash;
+  }
+
+  function resolveAndEnsureVisitorCookieHash(req: Request, res: Response): string {
+    const rawHeader = req.headers['x-folio-visitor-id'];
+    const headerHash = Array.isArray(rawHeader) ? rawHeader[0] : rawHeader;
+    const cookieHash = req.cookies?.folio_visitor_id;
+
+    let hash =
+      (headerHash && /^fl_[a-f0-9]{12,32}$/i.test(headerHash) ? headerHash : null) ||
+      (cookieHash && /^fl_[a-f0-9]{12,32}$/i.test(cookieHash) ? cookieHash : null);
+
+    if (!hash) {
+      hash = `fl_${crypto.randomBytes(8).toString('hex')}`;
+    }
+
+    const sessionUser = (req as any).user as SessionPayload | null;
+    if (sessionUser?.userId) {
+      const userRow = db
+        .prepare('SELECT id, linked_cookie_hash FROM users WHERE id = ?')
+        .get(sessionUser.userId) as { id: string; linked_cookie_hash?: string | null } | undefined;
+
+      if (userRow) {
+        if (userRow.linked_cookie_hash && userRow.linked_cookie_hash !== hash) {
+          hash = mergeCookieIntoUserProfile(hash, userRow.id, req, res);
+          return hash;
+        } else if (!userRow.linked_cookie_hash) {
+          db.prepare('UPDATE users SET linked_cookie_hash = ? WHERE id = ?').run(hash, userRow.id);
+        }
+      }
+    }
+
+    const isSecure = req.secure || req.headers['x-forwarded-proto'] === 'https';
+    res.cookie('folio_visitor_id', hash, {
+      httpOnly: false,
+      sameSite: isSecure ? 'none' : 'lax',
+      secure: isSecure,
+      path: '/',
+      maxAge: 1000 * 60 * 60 * 24 * 365, // 1 year
+    });
+
+    ensureVisitorProfileExists(hash, sessionUser?.userId || null);
+
+    return hash;
+  }
+
+  function applyLikeForCookieHash(hash: string, postId: string, forceLikeOn?: boolean): boolean {
+    const postExists = db.prepare('SELECT id FROM posts WHERE id = ?').get(postId);
+    if (!postExists) return false;
+
+    const now = new Date().toISOString();
+    const existingHist = db
+      .prepare('SELECT * FROM visitor_reading_history WHERE cookie_hash = ? AND post_id = ?')
+      .get(hash, postId) as any;
+
+    const nextLiked =
+      forceLikeOn === true ? 1 : existingHist ? (existingHist.is_liked ? 0 : 1) : 1;
+
+    if (!existingHist) {
+      db.prepare(
+        `INSERT INTO visitor_reading_history (cookie_hash, post_id, view_count, total_dwell_seconds, max_scroll_pct, is_liked, first_read_at, last_read_at)
+         VALUES (?, ?, 1, 0, 0, ?, ?, ?)`
+      ).run(hash, postId, nextLiked, now, now);
+    } else {
+      db.prepare(
+        `UPDATE visitor_reading_history SET is_liked = ?, last_read_at = ? WHERE cookie_hash = ? AND post_id = ?`
+      ).run(nextLiked, now, hash, postId);
+    }
+
+    const postTags = db
+      .prepare(
+        `SELECT t.name FROM post_tags pt JOIN tags t ON pt.tag_id = t.id WHERE pt.post_id = ?`
+      )
+      .all(postId) as { name: string }[];
+
+    const profRow = db
+      .prepare('SELECT tag_affinity_json FROM visitor_profiles WHERE cookie_hash = ?')
+      .get(hash) as any;
+    let affinity: Record<string, number> = {};
+    try {
+      affinity = JSON.parse(profRow?.tag_affinity_json || '{}');
+    } catch {
+      affinity = {};
+    }
+
+    for (const pt of postTags) {
+      const delta = nextLiked ? 4.5 : -3.0;
+      affinity[pt.name] = Math.max(0, Number(((affinity[pt.name] || 0) + delta).toFixed(1)));
+    }
+
+    db.prepare(
+      `UPDATE visitor_profiles SET tag_affinity_json = ?, last_seen_at = ? WHERE cookie_hash = ?`
+    ).run(JSON.stringify(affinity), now, hash);
+
+    db.prepare(
+      `INSERT INTO visitor_events (id, cookie_hash, category, action, target_id, metadata_json, created_at)
+       VALUES (?, ?, 'POST_ENGAGEMENT', 'post_like_toggle', ?, ?, ?)`
+    ).run(
+      `evt-${crypto.randomUUID().slice(0, 8)}`,
+      hash,
+      postId,
+      JSON.stringify({ liked: Boolean(nextLiked) }),
+      now
+    );
+
+    return Boolean(nextLiked);
+  }
+
+  function applyReadLaterForCookieHash(hash: string, postId: string, forceOn?: boolean): boolean {
+    const postExists = db.prepare('SELECT id FROM posts WHERE id = ?').get(postId);
+    if (!postExists) return false;
+
+    const now = new Date().toISOString();
+    const existingHist = db
+      .prepare('SELECT * FROM visitor_reading_history WHERE cookie_hash = ? AND post_id = ?')
+      .get(hash, postId) as any;
+
+    const nextReadLater =
+      forceOn === true ? 1 : existingHist ? (existingHist.is_read_later ? 0 : 1) : 1;
+
+    if (!existingHist) {
+      db.prepare(
+        `INSERT INTO visitor_reading_history (cookie_hash, post_id, view_count, total_dwell_seconds, max_scroll_pct, last_scroll_pct, is_liked, is_read_later, read_later_added_at, first_read_at, last_read_at)
+         VALUES (?, ?, 0, 0, 0, 0, 0, ?, ?, ?, ?)`
+      ).run(hash, postId, nextReadLater, nextReadLater ? now : null, now, now);
+    } else {
+      db.prepare(
+        `UPDATE visitor_reading_history
+         SET is_read_later = ?,
+             read_later_added_at = ?
+         WHERE cookie_hash = ? AND post_id = ?`
+      ).run(nextReadLater, nextReadLater ? now : null, hash, postId);
+    }
+
+    const postTags = db
+      .prepare(
+        `SELECT t.name FROM post_tags pt JOIN tags t ON pt.tag_id = t.id WHERE pt.post_id = ?`
+      )
+      .all(postId) as { name: string }[];
+
+    const profRow = db
+      .prepare('SELECT tag_affinity_json FROM visitor_profiles WHERE cookie_hash = ?')
+      .get(hash) as any;
+    let affinity: Record<string, number> = {};
+    try {
+      affinity = JSON.parse(profRow?.tag_affinity_json || '{}');
+    } catch {
+      affinity = {};
+    }
+
+    for (const pt of postTags) {
+      const delta = nextReadLater ? 2.5 : -1.5;
+      affinity[pt.name] = Math.max(0, Number(((affinity[pt.name] || 0) + delta).toFixed(1)));
+    }
+
+    db.prepare(
+      `UPDATE visitor_profiles SET tag_affinity_json = ?, last_seen_at = ? WHERE cookie_hash = ?`
+    ).run(JSON.stringify(affinity), now, hash);
+
+    db.prepare(
+      `INSERT INTO visitor_events (id, cookie_hash, category, action, target_id, metadata_json, created_at)
+       VALUES (?, ?, 'POST_ENGAGEMENT', 'post_read_later_toggle', ?, ?, ?)`
+    ).run(
+      `evt-${crypto.randomUUID().slice(0, 8)}`,
+      hash,
+      postId,
+      JSON.stringify({ readLater: Boolean(nextReadLater) }),
+      now
+    );
+
+    return Boolean(nextReadLater);
+  }
+
+  function buildVisitorProfileResponse(cookieHash: string) {
+    const row = db
+      .prepare('SELECT * FROM visitor_profiles WHERE cookie_hash = ?')
+      .get(cookieHash) as any;
+
+    let linkedUser: { id: string; username: string; display_name: string } | undefined;
+    if (row?.user_id) {
+      linkedUser = db
+        .prepare('SELECT id, username, display_name FROM users WHERE id = ?')
+        .get(row.user_id) as any;
+    }
+    if (!linkedUser) {
+      linkedUser = db
+        .prepare('SELECT id, username, display_name FROM users WHERE linked_cookie_hash = ?')
+        .get(cookieHash) as any;
+    }
+
+    const historyRows = db
+      .prepare(
+        `SELECT * FROM visitor_reading_history
+         WHERE cookie_hash = ?
+         ORDER BY last_read_at DESC`
+      )
+      .all(cookieHash) as any[];
+
+    const likeCountsRows = db
+      .prepare(
+        `SELECT post_id, COUNT(*) as c
+         FROM visitor_reading_history
+         WHERE is_liked = 1
+         GROUP BY post_id`
+      )
+      .all() as { post_id: string; c: number }[];
+
+    const postLikeCounts: Record<string, number> = {};
+    for (const lr of likeCountsRows) {
+      postLikeCounts[lr.post_id] = lr.c;
+    }
+
+    const notesRows = db
+      .prepare(
+        `SELECT rn.*, p.title as post_title
+         FROM reader_notes rn
+         LEFT JOIN posts p ON rn.post_id = p.id
+         WHERE rn.cookie_hash = ? OR (rn.user_id IS NOT NULL AND rn.user_id = ?)
+         ORDER BY rn.created_at DESC`
+      )
+      .all(cookieHash, linkedUser?.id || '') as any[];
+
+    const notes = notesRows.map((n) => ({
+      id: n.id,
+      cookieHash: n.cookie_hash,
+      userId: n.user_id || null,
+      postId: n.post_id,
+      postTitle: n.post_title || '',
+      selectedText: n.selected_text,
+      noteText: n.note_text || '',
+      color: (n.color || 'amber') as 'amber' | 'terracotta' | 'sage' | 'indigo',
+      createdAt: n.created_at,
+      updatedAt: n.updated_at,
+    }));
+
+    let preferences = {};
+    let tagAffinity: Record<string, number> = {};
+    try {
+      preferences = JSON.parse(row?.preferences_json || '{}');
+    } catch {
+      preferences = {};
+    }
+    try {
+      tagAffinity = JSON.parse(row?.tag_affinity_json || '{}');
+    } catch {
+      tagAffinity = {};
+    }
+
+    const readingHistory = historyRows.map((h) => ({
+      postId: h.post_id,
+      viewCount: h.view_count,
+      totalDwellSeconds: h.total_dwell_seconds,
+      maxScrollPct: h.max_scroll_pct,
+      lastScrollPct: h.last_scroll_pct ?? h.max_scroll_pct ?? 0,
+      isLiked: Boolean(h.is_liked),
+      isReadLater: Boolean(h.is_read_later),
+      readLaterAddedAt: h.read_later_added_at || null,
+      firstReadAt: h.first_read_at,
+      lastReadAt: h.last_read_at,
+    }));
+
+    const likedPostIds = readingHistory.filter((h) => h.isLiked).map((h) => h.postId);
+    const readLaterPostIds = readingHistory
+      .filter((h) => h.isReadLater)
+      .sort((a, b) =>
+        String(b.readLaterAddedAt || b.lastReadAt).localeCompare(
+          String(a.readLaterAddedAt || a.lastReadAt)
+        )
+      )
+      .map((h) => h.postId);
+
+    return {
+      cookieHash,
+      consentAccepted: Boolean(row?.consent_accepted),
+      consentAcceptedAt: row?.consent_accepted_at || null,
+      preferences,
+      tagAffinity,
+      readingHistory,
+      likedPostIds,
+      readLaterPostIds,
+      postLikeCounts,
+      notes,
+      linkedUserId: linkedUser?.id || null,
+      linkedUsername: linkedUser?.username || null,
+      linkedDisplayName: linkedUser?.display_name || null,
+      firstSeenAt: row?.first_seen_at || new Date().toISOString(),
+      lastSeenAt: row?.last_seen_at || new Date().toISOString(),
+    };
+  }
+
+  app.get('/api/visitor/profile', (req: Request, res: Response) => {
+    const hash = resolveAndEnsureVisitorCookieHash(req, res);
+    res.json({ profile: buildVisitorProfileResponse(hash) });
+  });
+
+  app.post('/api/visitor/consent', (req: Request, res: Response) => {
+    const hash = resolveAndEnsureVisitorCookieHash(req, res);
+    const now = new Date().toISOString();
+    db.prepare(
+      `UPDATE visitor_profiles
+       SET consent_accepted = 1, consent_accepted_at = COALESCE(consent_accepted_at, ?), last_seen_at = ?
+       WHERE cookie_hash = ?`
+    ).run(now, now, hash);
+
+    db.prepare(
+      `INSERT INTO visitor_events (id, cookie_hash, category, action, target_id, metadata_json, created_at)
+       VALUES (?, ?, 'FEATURE_USE', 'cookie_consent_ok', NULL, ?, ?)`
+    ).run(`evt-${crypto.randomUUID().slice(0, 8)}`, hash, JSON.stringify({ banner: 'bottom_persistent' }), now);
+
+    res.json({ profile: buildVisitorProfileResponse(hash) });
+  });
+
+  app.patch('/api/visitor/preferences', (req: Request, res: Response) => {
+    const hash = resolveAndEnsureVisitorCookieHash(req, res);
+    const row = db
+      .prepare('SELECT preferences_json FROM visitor_profiles WHERE cookie_hash = ?')
+      .get(hash) as any;
+
+    let currentPrefs: Record<string, any> = {};
+    try {
+      currentPrefs = JSON.parse(row?.preferences_json || '{}');
+    } catch {
+      currentPrefs = {};
+    }
+
+    const incoming = req.body?.preferences || req.body || {};
+    const nextPrefs = {
+      ...currentPrefs,
+      ...(incoming.darkMode !== undefined ? { darkMode: Boolean(incoming.darkMode) } : {}),
+      ...(incoming.readerDirection !== undefined
+        ? { readerDirection: incoming.readerDirection }
+        : {}),
+      ...(incoming.readerJustify !== undefined
+        ? { readerJustify: Boolean(incoming.readerJustify) }
+        : {}),
+      ...(incoming.preferredSort !== undefined ? { preferredSort: incoming.preferredSort } : {}),
+    };
+
+    const now = new Date().toISOString();
+    db.prepare(
+      `UPDATE visitor_profiles SET preferences_json = ?, last_seen_at = ? WHERE cookie_hash = ?`
+    ).run(JSON.stringify(nextPrefs), now, hash);
+
+    db.prepare(
+      `INSERT INTO visitor_events (id, cookie_hash, category, action, target_id, metadata_json, created_at)
+       VALUES (?, ?, 'FEATURE_USE', 'reader_preference_change', NULL, ?, ?)`
+    ).run(`evt-${crypto.randomUUID().slice(0, 8)}`, hash, JSON.stringify(incoming), now);
+
+    res.json({ profile: buildVisitorProfileResponse(hash) });
+  });
+
+  app.post('/api/visitor/like', (req: Request, res: Response) => {
+    const hash = resolveAndEnsureVisitorCookieHash(req, res);
+    const { postId } = req.body || {};
+    if (!postId) {
+      res.status(400).json({ error: 'postId is required' });
+      return;
+    }
+
+    const postExists = db.prepare('SELECT id FROM posts WHERE id = ?').get(postId);
+    if (!postExists) {
+      res.status(404).json({ error: 'Post not found' });
+      return;
+    }
+
+    const isLiked = applyLikeForCookieHash(hash, postId);
+    res.json({ profile: buildVisitorProfileResponse(hash), isLiked });
+  });
+
+  app.post('/api/visitor/read-later', (req: Request, res: Response) => {
+    const hash = resolveAndEnsureVisitorCookieHash(req, res);
+    const { postId } = req.body || {};
+    if (!postId) {
+      res.status(400).json({ error: 'postId is required' });
+      return;
+    }
+
+    const postExists = db.prepare('SELECT id FROM posts WHERE id = ?').get(postId);
+    if (!postExists) {
+      res.status(404).json({ error: 'Post not found' });
+      return;
+    }
+
+    const isReadLater = applyReadLaterForCookieHash(hash, postId);
+    res.json({ profile: buildVisitorProfileResponse(hash), isReadLater });
+  });
+
+  // --- READER HIGHLIGHTS & HAND-WRITTEN NOTES API ---
+  app.post('/api/visitor/notes', (req: Request, res: Response) => {
+    const hash = resolveAndEnsureVisitorCookieHash(req, res);
+    const sessionUser = (req as any).user as SessionPayload | null;
+    const { postId, selectedText, noteText = '', color = 'amber' } = req.body || {};
+
+    if (!postId || !selectedText || String(selectedText).trim().length < 2) {
+      res.status(400).json({ error: 'متن انتخاب‌شده برای هایلایت معتبر نیست.' });
+      return;
+    }
+
+    const postExists = db.prepare('SELECT id FROM posts WHERE id = ?').get(postId);
+    if (!postExists) {
+      res.status(404).json({ error: 'رساله مورد نظر یافت نشد.' });
+      return;
+    }
+
+    const cleanSelected = String(selectedText).trim().slice(0, 1200);
+    const cleanNote = String(noteText || '').trim().slice(0, 2000);
+    const validColor = ['amber', 'terracotta', 'sage', 'indigo'].includes(color) ? color : 'amber';
+    const now = new Date().toISOString();
+
+    // Check if an identical highlight already exists on this post for this reader
+    const existingNote = db
+      .prepare(
+        `SELECT * FROM reader_notes
+         WHERE cookie_hash = ? AND post_id = ? AND selected_text = ?`
+      )
+      .get(hash, postId, cleanSelected) as any;
+
+    let noteId: string;
+    if (existingNote) {
+      noteId = existingNote.id;
+      const mergedNoteText = cleanNote || existingNote.note_text || '';
+      db.prepare(
+        `UPDATE reader_notes
+         SET note_text = ?, color = ?, user_id = COALESCE(?, user_id), updated_at = ?
+         WHERE id = ?`
+      ).run(mergedNoteText, validColor, sessionUser?.userId || null, now, noteId);
+    } else {
+      noteId = `rnote-${crypto.randomUUID().slice(0, 8)}`;
+      db.prepare(
+        `INSERT INTO reader_notes (id, cookie_hash, user_id, post_id, selected_text, note_text, color, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(
+        noteId,
+        hash,
+        sessionUser?.userId || null,
+        postId,
+        cleanSelected,
+        cleanNote,
+        validColor,
+        now,
+        now
+      );
+    }
+
+    // Boost tag affinity slightly when a reader highlights or annotates a post
+    const postTags = db
+      .prepare(
+        `SELECT t.name FROM post_tags pt JOIN tags t ON pt.tag_id = t.id WHERE pt.post_id = ?`
+      )
+      .all(postId) as { name: string }[];
+    if (postTags.length > 0) {
+      const profRow = db
+        .prepare('SELECT tag_affinity_json FROM visitor_profiles WHERE cookie_hash = ?')
+        .get(hash) as any;
+      let affinity: Record<string, number> = {};
+      try {
+        affinity = JSON.parse(profRow?.tag_affinity_json || '{}');
+      } catch {
+        affinity = {};
+      }
+      for (const pt of postTags) {
+        affinity[pt.name] = Number(((affinity[pt.name] || 0) + (cleanNote ? 2.5 : 1.5)).toFixed(1));
+      }
+      db.prepare(
+        `UPDATE visitor_profiles SET tag_affinity_json = ?, last_seen_at = ? WHERE cookie_hash = ?`
+      ).run(JSON.stringify(affinity), now, hash);
+    }
+
+    db.prepare(
+      `INSERT INTO visitor_events (id, cookie_hash, category, action, target_id, metadata_json, created_at)
+       VALUES (?, ?, 'FEATURE_USE', 'reader_note_create', ?, ?, ?)`
+    ).run(
+      `evt-${crypto.randomUUID().slice(0, 8)}`,
+      hash,
+      postId,
+      JSON.stringify({ hasHandwrittenNote: Boolean(cleanNote), length: cleanSelected.length }),
+      now
+    );
+
+    res.status(201).json({
+      noteId,
+      profile: buildVisitorProfileResponse(hash),
+    });
+  });
+
+  app.patch('/api/visitor/notes/:id', (req: Request, res: Response) => {
+    const hash = resolveAndEnsureVisitorCookieHash(req, res);
+    const { id } = req.params;
+    const { noteText, color } = req.body || {};
+
+    const existing = db
+      .prepare('SELECT * FROM reader_notes WHERE id = ? AND cookie_hash = ?')
+      .get(id, hash) as any;
+    if (!existing) {
+      res.status(404).json({ error: 'یادداشت یافت نشد.' });
+      return;
+    }
+
+    const nextNoteText =
+      noteText !== undefined ? String(noteText).trim().slice(0, 2000) : existing.note_text;
+    const nextColor =
+      color && ['amber', 'terracotta', 'sage', 'indigo'].includes(color) ? color : existing.color;
+    const now = new Date().toISOString();
+
+    db.prepare(
+      `UPDATE reader_notes SET note_text = ?, color = ?, updated_at = ? WHERE id = ?`
+    ).run(nextNoteText, nextColor, now, id);
+
+    res.json({ profile: buildVisitorProfileResponse(hash) });
+  });
+
+  app.delete('/api/visitor/notes/:id', (req: Request, res: Response) => {
+    const hash = resolveAndEnsureVisitorCookieHash(req, res);
+    const { id } = req.params;
+    db.prepare('DELETE FROM reader_notes WHERE id = ? AND cookie_hash = ?').run(id, hash);
+    res.json({ profile: buildVisitorProfileResponse(hash) });
+  });
+
+  app.post('/api/visitor/reading-progress', (req: Request, res: Response) => {
+    const hash = resolveAndEnsureVisitorCookieHash(req, res);
+    const { postId, dwellSecondsDelta = 0, scrollPct = 0, incrementView = false } = req.body || {};
+    if (!postId) {
+      res.status(400).json({ error: 'postId is required' });
+      return;
+    }
+
+    const postExists = db.prepare('SELECT id FROM posts WHERE id = ?').get(postId);
+    if (!postExists) {
+      res.status(404).json({ error: 'Post not found' });
+      return;
+    }
+
+    const now = new Date().toISOString();
+    const existing = db
+      .prepare('SELECT * FROM visitor_reading_history WHERE cookie_hash = ? AND post_id = ?')
+      .get(hash, postId) as any;
+
+    const cleanDwell = Math.max(0, Math.min(600, Math.round(Number(dwellSecondsDelta) || 0)));
+    const cleanScroll = Math.max(0, Math.min(100, Math.round(Number(scrollPct) || 0)));
+
+    if (!existing) {
+      db.prepare(
+        `INSERT INTO visitor_reading_history (cookie_hash, post_id, view_count, total_dwell_seconds, max_scroll_pct, last_scroll_pct, is_liked, is_read_later, first_read_at, last_read_at)
+         VALUES (?, ?, 1, ?, ?, ?, 0, 0, ?, ?)`
+      ).run(hash, postId, cleanDwell, cleanScroll, cleanScroll, now, now);
+    } else {
+      const nextViews = existing.view_count + (incrementView ? 1 : 0);
+      const nextDwell = existing.total_dwell_seconds + cleanDwell;
+      const nextScroll = Math.max(existing.max_scroll_pct, cleanScroll);
+      const nextLastScroll =
+        cleanScroll > 0
+          ? cleanScroll
+          : existing.last_scroll_pct || existing.max_scroll_pct || 0;
+      db.prepare(
+        `UPDATE visitor_reading_history
+         SET view_count = ?, total_dwell_seconds = ?, max_scroll_pct = ?, last_scroll_pct = ?, last_read_at = ?
+         WHERE cookie_hash = ? AND post_id = ?`
+      ).run(nextViews, nextDwell, nextScroll, nextLastScroll, now, hash, postId);
+    }
+
+    // Boost tag affinity based on reading engagement
+    const postTags = db
+      .prepare(
+        `SELECT t.name FROM post_tags pt JOIN tags t ON pt.tag_id = t.id WHERE pt.post_id = ?`
+      )
+      .all(postId) as { name: string }[];
+
+    if (postTags.length > 0 && (incrementView || cleanDwell >= 5 || cleanScroll >= 30)) {
+      const profRow = db
+        .prepare('SELECT tag_affinity_json FROM visitor_profiles WHERE cookie_hash = ?')
+        .get(hash) as any;
+      let affinity: Record<string, number> = {};
+      try {
+        affinity = JSON.parse(profRow?.tag_affinity_json || '{}');
+      } catch {
+        affinity = {};
+      }
+      const boost = (incrementView ? 1.5 : 0) + (cleanDwell >= 10 ? 1.0 : 0.3) + (cleanScroll >= 60 ? 1.2 : 0);
+      for (const pt of postTags) {
+        affinity[pt.name] = Number(((affinity[pt.name] || 0) + boost).toFixed(1));
+      }
+      db.prepare(
+        `UPDATE visitor_profiles SET tag_affinity_json = ?, last_seen_at = ? WHERE cookie_hash = ?`
+      ).run(JSON.stringify(affinity), now, hash);
+    }
+
+    if (incrementView) {
+      db.prepare(
+        `INSERT INTO visitor_events (id, cookie_hash, category, action, target_id, metadata_json, created_at)
+         VALUES (?, ?, 'POST_ENGAGEMENT', 'post_open', ?, ?, ?)`
+      ).run(
+        `evt-${crypto.randomUUID().slice(0, 8)}`,
+        hash,
+        postId,
+        JSON.stringify({ scrollPct: cleanScroll }),
+        now
+      );
+    }
+
+    res.json({ profile: buildVisitorProfileResponse(hash) });
+  });
+
+  app.post('/api/visitor/event', (req: Request, res: Response) => {
+    const hash = resolveAndEnsureVisitorCookieHash(req, res);
+    const { category = 'FEATURE_USE', action, targetId = null, metadata = {} } = req.body || {};
+    if (!action) {
+      res.status(400).json({ error: 'action is required' });
+      return;
+    }
+
+    const now = new Date().toISOString();
+    db.prepare(
+      `INSERT INTO visitor_events (id, cookie_hash, category, action, target_id, metadata_json, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`
+    ).run(
+      `evt-${crypto.randomUUID().slice(0, 8)}`,
+      hash,
+      String(category),
+      String(action),
+      targetId ? String(targetId) : null,
+      JSON.stringify(metadata || {}),
+      now
+    );
+
+    // If user interacted with a tag page or tag filter, boost affinity for that tag
+    if (
+      (action === 'tag_article_view' || action === 'tag_filter_select') &&
+      targetId &&
+      typeof targetId === 'string'
+    ) {
+      const profRow = db
+        .prepare('SELECT tag_affinity_json FROM visitor_profiles WHERE cookie_hash = ?')
+        .get(hash) as any;
+      let affinity: Record<string, number> = {};
+      try {
+        affinity = JSON.parse(profRow?.tag_affinity_json || '{}');
+      } catch {
+        affinity = {};
+      }
+      affinity[targetId] = Number(((affinity[targetId] || 0) + 2.0).toFixed(1));
+      db.prepare(
+        `UPDATE visitor_profiles SET tag_affinity_json = ?, last_seen_at = ? WHERE cookie_hash = ?`
+      ).run(JSON.stringify(affinity), now, hash);
+    }
+
+    res.json({ ok: true });
+  });
+
+  app.post('/api/visitor/reset', (req: Request, res: Response) => {
+    const hash = resolveAndEnsureVisitorCookieHash(req, res);
+    const now = new Date().toISOString();
+    db.prepare('DELETE FROM visitor_reading_history WHERE cookie_hash = ?').run(hash);
+    db.prepare('DELETE FROM visitor_events WHERE cookie_hash = ?').run(hash);
+    db.prepare('DELETE FROM reader_notes WHERE cookie_hash = ?').run(hash);
+    db.prepare(
+      `UPDATE visitor_profiles
+       SET preferences_json = '{}', tag_affinity_json = '{}', last_seen_at = ?
+       WHERE cookie_hash = ?`
+    ).run(now, hash);
+
+    res.json({ profile: buildVisitorProfileResponse(hash) });
+  });
+
+  // ==========================================================================
+  // ADMIN COOKIE & BEHAVIORAL ANALYTICS API (/api/admin/analytics)
+  // ==========================================================================
+  app.get('/api/admin/analytics', requireAdmin, (_req: Request, res: Response) => {
+    const totalVisitors = (
+      db.prepare('SELECT COUNT(*) as c FROM visitor_profiles').get() as { c: number }
+    ).c;
+    const consentedVisitors = (
+      db
+        .prepare('SELECT COUNT(*) as c FROM visitor_profiles WHERE consent_accepted = 1')
+        .get() as { c: number }
+    ).c;
+
+    const historyAgg = db
+      .prepare(
+        `SELECT
+           COALESCE(SUM(view_count), 0) as totalViews,
+           COALESCE(SUM(CASE WHEN is_liked = 1 THEN 1 ELSE 0 END), 0) as totalLikes,
+           COALESCE(AVG(total_dwell_seconds), 0) as avgDwell
+         FROM visitor_reading_history`
+      )
+      .get() as { totalViews: number; totalLikes: number; avgDwell: number };
+
+    const totalGraphInteractions = (
+      db
+        .prepare("SELECT COUNT(*) as c FROM visitor_events WHERE category = 'GRAPH_INTERACTION'")
+        .get() as { c: number }
+    ).c;
+
+    const totalFeatureEvents = (
+      db
+        .prepare("SELECT COUNT(*) as c FROM visitor_events WHERE category = 'FEATURE_USE'")
+        .get() as { c: number }
+    ).c;
+
+    const featureActionLabels: Record<string, string> = {
+      hero_search_query: 'جستجوی زنده و منطقی در سرصفحه (Hero Search)',
+      hero_operator_chip: 'استفاده از تراشه‌های عملگر منطقی (AND / OR / NOT / دقیق)',
+      filter_menu_open: 'باز کردن منوی فیلترهای واکنش‌گرا (ستون / کشو / شیت)',
+      filter_applied: 'اعمال فیلتر بر روی فیلدهای پویا و برچسب‌ها',
+      tag_article_view: 'مطالعه مقالات تلفیقی برچسب‌ها (/tags/:tag)',
+      reader_preference_change: 'شخصی‌سازی تنظیمات مطالعه (تاریک/روشن، جهت، تراز)',
+      reader_note_create: 'هایلایت و حاشیه‌نویسی دست‌نویس روی متن رساله‌ها (Reader Notes)',
+      post_read_later_toggle: 'افزودن رساله به فهرست مطالعه بعدی (Read Later)',
+      continue_reading_resume: 'ادامه مطالعه رساله از آخرین نقطه توقف (Continue Reading)',
+      cookie_profile_merged: 'ادغام کوکی خواننده با حساب کاربری (Cookie-to-Profile Merge)',
+      cookie_consent_ok: 'تأیید و پذیرش بنر کوکی در پایین صفحه',
+    };
+
+    const featureRows = db
+      .prepare(
+        `SELECT action, COUNT(*) as count, COUNT(DISTINCT cookie_hash) as uniqueVisitors
+         FROM visitor_events
+         WHERE category = 'FEATURE_USE'
+         GROUP BY action
+         ORDER BY count DESC`
+      )
+      .all() as { action: string; count: number; uniqueVisitors: number }[];
+
+    const featureUsage = featureRows.map((r) => ({
+      action: r.action,
+      label: featureActionLabels[r.action] || r.action,
+      count: r.count,
+      uniqueVisitors: r.uniqueVisitors,
+    }));
+
+    const graphActionLabels: Record<string, string> = {
+      graph_node_drag: 'کشیدن گره‌ها و تحریک فیزیک فنری (Obsidian Force Drag)',
+      graph_hover_card_inspect: 'بازبینی کارت پیش‌نمایش شناور گره‌ها (Hover Card)',
+      graph_node_click: 'کلیک و پیمایش مستقیم از روی گره‌های گراف',
+      graph_hop_depth_change: 'تغییر شعاع همسایگی گراف (۱ گام / ۲ گام)',
+      graph_filter_mode_change: 'فیلتر پیوندهای گراف (همه / ویکی‌لینک / برچسب)',
+      graph_tag_nodes_toggle: 'نمایش یا نهفتن گره‌های برچسب در گراف',
+      graph_reheat_physics: 'بازآرایی و تحریک مجدد انرژی فیزیک گراف',
+    };
+
+    const graphRows = db
+      .prepare(
+        `SELECT action, COUNT(*) as count, COUNT(DISTINCT cookie_hash) as uniqueVisitors
+         FROM visitor_events
+         WHERE category = 'GRAPH_INTERACTION'
+         GROUP BY action
+         ORDER BY count DESC`
+      )
+      .all() as { action: string; count: number; uniqueVisitors: number }[];
+
+    const graphAnalytics = graphRows.map((r) => ({
+      action: r.action,
+      label: graphActionLabels[r.action] || r.action,
+      count: r.count,
+      uniqueVisitors: r.uniqueVisitors,
+    }));
+
+    const hydratedPosts = getHydratedPosts(true);
+    const postHistoryRows = db
+      .prepare(
+        `SELECT
+           post_id,
+           COUNT(DISTINCT cookie_hash) as uniqueReaders,
+           COALESCE(SUM(view_count), 0) as totalViews,
+           COALESCE(SUM(CASE WHEN is_liked = 1 THEN 1 ELSE 0 END), 0) as likesCount,
+           COALESCE(AVG(total_dwell_seconds), 0) as avgDwellSeconds,
+           COALESCE(AVG(max_scroll_pct), 0) as avgScrollPct
+         FROM visitor_reading_history
+         GROUP BY post_id
+         ORDER BY likesCount DESC, totalViews DESC`
+      )
+      .all() as any[];
+
+    const topPosts = postHistoryRows
+      .map((r) => {
+        const found = hydratedPosts.find((p) => p.id === r.post_id);
+        if (!found) return null;
+        return {
+          postId: r.post_id,
+          title: found.title,
+          type: String(found.fields?.type || found.tags[0] || 'رساله پژوهشی'),
+          uniqueReaders: r.uniqueReaders,
+          totalViews: r.totalViews,
+          likesCount: r.likesCount,
+          avgDwellSeconds: Math.round(r.avgDwellSeconds),
+          avgScrollPct: Math.round(r.avgScrollPct),
+        };
+      })
+      .filter(Boolean);
+
+    const visitorRows = db
+      .prepare(`SELECT * FROM visitor_profiles ORDER BY last_seen_at DESC LIMIT 20`)
+      .all() as any[];
+
+    const recentVisitors = visitorRows.map((v) => {
+      let prefs = {};
+      let affinity: Record<string, number> = {};
+      try {
+        prefs = JSON.parse(v.preferences_json || '{}');
+      } catch {
+        prefs = {};
+      }
+      try {
+        affinity = JSON.parse(v.tag_affinity_json || '{}');
+      } catch {
+        affinity = {};
+      }
+
+      const hStats = db
+        .prepare(
+          `SELECT
+             COUNT(*) as readCount,
+             COALESCE(SUM(CASE WHEN is_liked = 1 THEN 1 ELSE 0 END), 0) as likedCount,
+             COALESCE(SUM(total_dwell_seconds), 0) as totalDwellSeconds
+           FROM visitor_reading_history
+           WHERE cookie_hash = ?`
+        )
+        .get(v.cookie_hash) as {
+        readCount: number;
+        likedCount: number;
+        totalDwellSeconds: number;
+      };
+
+      const evCount = (
+        db
+          .prepare('SELECT COUNT(*) as c FROM visitor_events WHERE cookie_hash = ?')
+          .get(v.cookie_hash) as { c: number }
+      ).c;
+
+      const topTags = Object.entries(affinity)
+        .map(([tag, score]) => ({ tag, score: Number(score) }))
+        .filter((item) => item.score > 0)
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 4);
+
+      return {
+        cookieHash: v.cookie_hash,
+        consentAccepted: Boolean(v.consent_accepted),
+        consentAcceptedAt: v.consent_accepted_at || null,
+        preferences: prefs,
+        topTags,
+        readCount: hStats.readCount,
+        likedCount: hStats.likedCount,
+        totalDwellSeconds: hStats.totalDwellSeconds,
+        eventCount: evCount,
+        lastSeenAt: v.last_seen_at,
+      };
+    });
+
+    const recentEventsRows = db
+      .prepare(`SELECT * FROM visitor_events ORDER BY created_at DESC LIMIT 30`)
+      .all() as any[];
+
+    const recentEvents = recentEventsRows.map((e) => {
+      let meta = {};
+      try {
+        meta = JSON.parse(e.metadata_json || '{}');
+      } catch {
+        meta = {};
+      }
+      return {
+        id: e.id,
+        cookieHash: e.cookie_hash,
+        category: e.category,
+        action: e.action,
+        targetId: e.target_id,
+        metadata: meta,
+        createdAt: e.created_at,
+      };
+    });
+
+    res.json({
+      summary: {
+        totalVisitors,
+        consentedVisitors,
+        totalPostViews: historyAgg.totalViews,
+        totalLikes: historyAgg.totalLikes,
+        avgDwellSeconds: Math.round(historyAgg.avgDwell),
+        totalGraphInteractions,
+        totalFeatureEvents,
+      },
+      featureUsage,
+      graphAnalytics,
+      topPosts,
+      recentVisitors,
+      recentEvents,
+    });
+  });
+
+  // --- TAURI & OFFLINE LOCAL EXPORT / INSTALLER STUDIO API ---
+  app.get('/api/tauri/blueprint', (_req: Request, res: Response) => {
+    const readSafe = (relPath: string) => {
+      try {
+        return fs.readFileSync(path.join(process.cwd(), relPath), 'utf8');
+      } catch {
+        return '';
+      }
+    };
+
+    res.json({
+      tauriVersion: '2.12.4',
+      identifier: 'ir.folio.editorial.studio',
+      productName: 'Folio',
+      platforms: [
+        {
+          id: 'windows',
+          name: 'Windows (10 / 11)',
+          architectures: ['x86_64-pc-windows-msvc', 'aarch64-pc-windows-msvc'],
+          bundles: ['.msi (Windows Installer)', '.exe (NSIS Setup)'],
+          command: 'npm run tauri:build:windows',
+          outputDir: 'src-tauri/target/release/bundle/msi/ & nsis/',
+        },
+        {
+          id: 'linux',
+          name: 'Linux (Ubuntu / Debian / Fedora / Arch)',
+          architectures: ['x86_64-unknown-linux-gnu', 'aarch64-unknown-linux-gnu'],
+          bundles: ['.deb (Debian/Ubuntu)', '.AppImage (Portable Linux)', '.rpm (Fedora/RHEL)'],
+          command: 'npm run tauri:build:linux',
+          outputDir: 'src-tauri/target/release/bundle/deb/ & appimage/',
+        },
+        {
+          id: 'macos',
+          name: 'macOS (Apple Silicon & Intel)',
+          architectures: ['aarch64-apple-darwin', 'x86_64-apple-darwin', 'universal-apple-darwin'],
+          bundles: ['.dmg (macOS Disk Image)', '.app (Application Bundle)'],
+          command: 'npm run tauri:build:macos',
+          outputDir: 'src-tauri/target/release/bundle/dmg/ & macos/',
+        },
+        {
+          id: 'android',
+          name: 'Android (Mobile & Tablet — API 24+)',
+          architectures: ['aarch64-linux-android', 'armv7-linux-androideabi', 'x86_64-linux-android'],
+          bundles: ['.apk (Universal Android Package)', '.aab (Play Store Bundle)'],
+          command: 'npm run tauri:android:init && npm run tauri:build:android',
+          outputDir: 'src-tauri/gen/android/app/build/outputs/apk/universal/release/',
+        },
+      ],
+      files: {
+        'src-tauri/tauri.conf.json': readSafe('src-tauri/tauri.conf.json'),
+        'src-tauri/Cargo.toml': readSafe('src-tauri/Cargo.toml'),
+        'src-tauri/src/lib.rs': readSafe('src-tauri/src/lib.rs'),
+        'src-tauri/src/main.rs': readSafe('src-tauri/src/main.rs'),
+        'src-tauri/capabilities/default.json': readSafe('src-tauri/capabilities/default.json'),
+        '.github/workflows/tauri-release.yml': readSafe('.github/workflows/tauri-release.yml'),
+      },
+    });
+  });
+
+  app.get('/api/tauri/export-offline-vault', (req: Request, res: Response) => {
+    const cookieHash = resolveAndEnsureVisitorCookieHash(req, res);
+    const posts = getHydratedPosts(true);
+    const fieldsRows = db
+      .prepare('SELECT * FROM field_definitions ORDER BY is_default DESC, created_at ASC')
+      .all() as any[];
+    const tagsRows = db
+      .prepare(
+        `SELECT t.*, COUNT(pt.post_id) as post_count
+         FROM tags t
+         LEFT JOIN post_tags pt ON t.id = pt.tag_id
+         GROUP BY t.id
+         ORDER BY t.name ASC`
+      )
+      .all() as any[];
+
+    const snapshot = {
+      version: 2,
+      exportedAt: new Date().toISOString(),
+      posts,
+      fieldDefinitions: fieldsRows.map((f) => ({
+        id: f.id,
+        name: f.name,
+        label: f.label,
+        type: f.type,
+        isDefault: Boolean(f.is_default),
+        isRequired: Boolean(f.is_required),
+        options: f.options ? JSON.parse(f.options) : [],
+        createdAt: f.created_at,
+      })),
+      tags: tagsRows.map((t) => ({
+        id: t.id,
+        name: t.name,
+        slug: t.slug,
+        color: t.color,
+        description: t.description || '',
+        postCount: Number(t.post_count || 0),
+      })),
+      visitorProfile: buildVisitorProfileResponse(cookieHash),
+      lastSyncedAt: new Date().toISOString(),
+    };
+
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="folio-offline-vault-${new Date().toISOString().slice(0, 10)}.json"`
+    );
+    res.send(JSON.stringify(snapshot, null, 2));
+  });
+
+  app.get('/api/tauri/export-standalone-html', (req: Request, res: Response) => {
+    const cookieHash = resolveAndEnsureVisitorCookieHash(req, res);
+    const posts = getHydratedPosts(false);
+    const tagsRows = db
+      .prepare(
+        `SELECT t.*, COUNT(pt.post_id) as post_count
+         FROM tags t
+         LEFT JOIN post_tags pt ON t.id = pt.tag_id
+         GROUP BY t.id
+         ORDER BY t.name ASC`
+      )
+      .all() as any[];
+    const profile = buildVisitorProfileResponse(cookieHash);
+
+    const safeJson = JSON.stringify({
+      exportedAt: new Date().toISOString(),
+      posts,
+      tags: tagsRows,
+      profile,
+    }).replace(/<\/script/gi, '<\\/script');
+
+    const html = `<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>فولیو — نسخه پرتابل آفلاین محلی (Tauri & Local Archive)</title>
+  <style>
+    :root {
+      --bg: #FBF9F5;
+      --surface: #F5F2EB;
+      --border: #E7E2D8;
+      --ink: #1C1917;
+      --muted: #57534E;
+      --accent: #9A3412;
+    }
+    body.dark {
+      --bg: #141210;
+      --surface: #1C1917;
+      --border: #2E2A27;
+      --ink: #F5F2EB;
+      --muted: #A8A29E;
+      --accent: #FB923C;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: 'Vazirmatn', 'Tahoma', system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.85;
+      transition: background 0.2s, color 0.2s;
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: var(--bg);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: baseline; gap: 10px; cursor: pointer; }
+    .brand h1 { margin: 0; font-size: 24px; font-weight: 900; }
+    .brand span { font-size: 12px; color: var(--accent); font-weight: 700; }
+    .toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .btn {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--ink);
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .container { max-width: 960px; margin: 0 auto; padding: 32px 20px 80px; }
+    .search-box {
+      width: 100%;
+      padding: 12px 16px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--ink);
+      font-family: inherit;
+      font-size: 14px;
+      margin-bottom: 24px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 22px;
+      margin-bottom: 18px;
+      cursor: pointer;
+      transition: border-color 0.2s;
+    }
+    .card:hover { border-color: var(--accent); }
+    .meta { font-size: 11px; color: var(--accent); font-weight: 700; margin-bottom: 6px; }
+    .title { font-size: 20px; font-weight: 800; margin: 0 0 8px; }
+    .subtitle { font-size: 14px; color: var(--muted); margin: 0 0 12px; }
+    .tag {
+      display: inline-block;
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      margin-left: 6px;
+      margin-top: 4px;
+      color: var(--muted);
+    }
+    .article-body p { font-size: 16px; text-align: justify; margin: 0 0 18px; }
+    .article-body h2, .article-body h3 { margin-top: 28px; color: var(--ink); }
+    .article-body blockquote {
+      border-right: 3px solid var(--accent);
+      margin: 20px 0;
+      padding: 10px 18px;
+      background: var(--surface);
+      font-style: italic;
+    }
+    .note-box {
+      background: rgba(245, 158, 11, 0.14);
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      border-radius: 8px;
+      padding: 12px;
+      margin: 12px 0;
+      font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand" onclick="renderIndex()">
+      <h1>فولیو</h1>
+      <span>نسخه آفلاین محلی (Tauri Portable Archive)</span>
+    </div>
+    <div class="toolbar">
+      <button class="btn" onclick="renderIndex()">فهرست رساله‌ها</button>
+      <button class="btn" onclick="renderNotes()">یادداشت‌ها و هایلایت‌های من (<span id="notes-count">0</span>)</button>
+      <button class="btn" onclick="toggleTheme()">تغییر حالت روشن/تیره</button>
+    </div>
+  </header>
+  <div class="container" id="app"></div>
+  <script id="folio-vault" type="application/json">${safeJson}</script>
+  <script>
+    const vault = JSON.parse(document.getElementById('folio-vault').textContent);
+    const localNotesKey = 'folio_portable_notes_v1';
+    let notes = JSON.parse(localStorage.getItem(localNotesKey) || 'null') || (vault.profile && vault.profile.readerNotes) || [];
+    let searchQuery = '';
+
+    function saveNotes() {
+      localStorage.setItem(localNotesKey, JSON.stringify(notes));
+      document.getElementById('notes-count').textContent = notes.length;
+    }
+
+    function toggleTheme() {
+      document.body.classList.toggle('dark');
+    }
+
+    function renderIndex() {
+      saveNotes();
+      const q = searchQuery.trim().toLowerCase();
+      const filtered = vault.posts.filter(p =>
+        !q ||
+        p.title.toLowerCase().includes(q) ||
+        String(p.fields?.abstract || '').toLowerCase().includes(q) ||
+        (p.tags || []).some(t => t.toLowerCase().includes(q))
+      );
+
+      let html = '<input class="search-box" placeholder="جستجوی آفلاین در عنوان، چکیده و برچسب‌های رساله‌ها..." value="' + searchQuery.replace(/"/g, '&quot;') + '" oninput="searchQuery=this.value;renderIndex()" />';
+      filtered.forEach(p => {
+        html += '<div class="card" onclick="renderPost(\\'' + p.id + '\\')">' +
+          '<div class="meta">' + (p.fields?.type || 'رساله پژوهشی') + ' · زمان مطالعه: ' + (p.fields?.readingTime || 5) + ' دقیقه</div>' +
+          '<h2 class="title">' + p.title + '</h2>' +
+          '<p class="subtitle">' + (p.fields?.subtitle || p.fields?.abstract || '') + '</p>' +
+          '<div>' + (p.tags || []).map(t => '<span class="tag">#' + t + '</span>').join('') + '</div>' +
+        '</div>';
+      });
+      document.getElementById('app').innerHTML = html;
+    }
+
+    function renderPost(postId) {
+      const p = vault.posts.find(x => x.id === postId);
+      if (!p) return renderIndex();
+      const postNotes = notes.filter(n => n.postId === p.id);
+      let blocksHtml = (p.contentBlocks || []).map(b => {
+        if (b.type === 'heading1' || b.type === 'heading2') return '<h2>' + b.content + '</h2>';
+        if (b.type === 'heading3') return '<h3>' + b.content + '</h3>';
+        if (b.type === 'quote' || b.type === 'callout') return '<blockquote>' + b.content + '</blockquote>';
+        if (b.type === 'paragraph') return '<p>' + b.content + '</p>';
+        return '';
+      }).join('');
+
+      let notesHtml = postNotes.map(n =>
+        '<div class="note-box"><strong>عبارت انتخابی:</strong> «' + n.selectedText + '»<br/>' +
+        (n.noteText ? '<strong>یادداشت شما:</strong> ' + n.noteText : '<em>هایلایت بدون یادداشت</em>') + '</div>'
+      ).join('');
+
+      document.getElementById('app').innerHTML =
+        '<button class="btn" onclick="renderIndex()" style="margin-bottom:18px">→ بازگشت به فهرست رساله‌ها</button>' +
+        '<div class="meta">' + (p.fields?.type || 'رساله پژوهشی') + ' · ' + (p.authorName || 'تحریریه فولیو') + '</div>' +
+        '<h1 style="font-size:28px;margin:6px 0 10px">' + p.title + '</h1>' +
+        '<p class="subtitle">' + (p.fields?.subtitle || '') + '</p>' +
+        '<hr style="border:0;border-top:1px solid var(--border);margin:20px 0" />' +
+        '<div class="article-body" onmouseup="handleSelection(\\'' + p.id + '\\')">' + blocksHtml + '</div>' +
+        '<hr style="border:0;border-top:1px solid var(--border);margin:28px 0" />' +
+        '<h3>هایلایت‌ها و یادداشت‌های آفلاین این رساله (' + postNotes.length + ')</h3>' +
+        '<p style="font-size:12px;color:var(--muted)">هر بخشی از متن بالا را انتخاب (Select) کنید تا مستقیماً به یادداشت‌های آفلاین شما افزوده شود.</p>' +
+        (notesHtml || '<p style="font-size:12px;color:var(--muted)">هنوز یادداشتی برای این رساله ثبت نشده است.</p>');
+    }
+
+    function handleSelection(postId) {
+      const sel = window.getSelection();
+      const text = sel ? sel.toString().trim() : '';
+      if (text.length < 3) return;
+      const noteText = prompt('یادداشت شما برای عبارت انتخابی:\\n«' + text.slice(0, 120) + '»\\n(برای هایلایت ساده خالی بگذارید):', '');
+      if (noteText === null) return;
+      notes.unshift({
+        id: 'note-' + Date.now(),
+        postId,
+        selectedText: text,
+        noteText: noteText.trim(),
+        createdAt: new Date().toISOString()
+      });
+      sel.removeAllRanges();
+      saveNotes();
+      renderPost(postId);
+    }
+
+    function renderNotes() {
+      saveNotes();
+      let html = '<h2>یادداشت‌ها و هایلایت‌های ذخیره‌شده آفلاین (' + notes.length + ')</h2>';
+      if (notes.length === 0) {
+        html += '<p style="color:var(--muted)">هنوز هیچ عبارت یا یادداشتی ثبت نشده است. وارد یکی از رساله‌ها شوید و بخشی از متن را انتخاب کنید.</p>';
+      } else {
+        notes.forEach(n => {
+          const p = vault.posts.find(x => x.id === n.postId);
+          html += '<div class="note-box" onclick="renderPost(\\'' + n.postId + '\\')" style="cursor:pointer">' +
+            '<div class="meta">' + (p ? p.title : n.postId) + '</div>' +
+            '<div><strong>«' + n.selectedText + '»</strong></div>' +
+            (n.noteText ? '<div style="margin-top:6px">' + n.noteText + '</div>' : '') +
+          '</div>';
+        });
+      }
+      document.getElementById('app').innerHTML = html;
+    }
+
+    renderIndex();
+  </script>
+</body>
+</html>`;
+
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="folio-offline-portable-${new Date().toISOString().slice(0, 10)}.html"`
+    );
+    res.send(html);
+  });
 
   // Mount Vite in development or static dist in production
   if (process.env.NODE_ENV !== 'production') {

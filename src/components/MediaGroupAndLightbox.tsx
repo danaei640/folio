@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import type { MediaGroupItem } from '../types/folio';
 import { isAudioMedia, isVideoMedia } from '../lib/utils';
+import { t, toPersianDigits } from '../lib/i18n';
 
 interface MediaGroupGridProps {
   items: MediaGroupItem[];
@@ -36,10 +37,12 @@ export const ImageWithFallback: React.FC<{
   if (!src || failed) {
     return (
       <div
-        className={`flex flex-col items-center justify-center bg-[#EBE6DF] dark:bg-[#262320] text-[#78716C] p-6 text-center ${className}`}
+        className={`flex flex-col items-center justify-center bg-[#E2E8F0] dark:bg-[#1E293B] text-[#64748B] dark:text-[#94A3B8] p-6 text-center ${className}`}
       >
         <ImageIcon className="w-6 h-6 mb-2 opacity-60" />
-        <span className="text-xs font-sans-ui line-clamp-2 max-w-[200px]">{alt || 'رسانه آرشیوی'}</span>
+        <span className="text-xs font-sans-ui line-clamp-2 max-w-[200px]">
+          {alt || t('lightbox.archival_media')}
+        </span>
       </div>
     );
   }
@@ -69,10 +72,10 @@ export const ImageWithFallback: React.FC<{
   if (isAudioMedia(src, mimeType)) {
     return (
       <div
-        className={`flex flex-col items-center justify-center gap-3 bg-[#F4EFE6] dark:bg-[#1C1917] p-6 ${className}`}
+        className={`flex flex-col items-center justify-center gap-3 bg-[#F1F5F9] dark:bg-[#111A2E] p-6 ${className}`}
       >
-        <Volume2 className="w-6 h-6 text-[#9A3412]" />
-        <span className="text-xs font-sans-ui text-[#57534E] dark:text-[#A8A29E] truncate max-w-xs">
+        <Volume2 className="w-6 h-6 text-[#1E40AF] dark:text-[#38BDF8]" />
+        <span className="text-xs font-sans-ui text-[#475569] dark:text-[#94A3B8] truncate max-w-xs">
           {alt}
         </span>
         <audio src={src} controls className="w-full max-w-md" />
@@ -119,7 +122,6 @@ export const MediaGroupGrid: React.FC<MediaGroupGridProps> = ({
 
   if (!items || items.length === 0) return null;
 
-  // Maximum 4 visible cells; if more than 4 items, collapse remaining with +N in 4th cell
   const visibleItems = items.slice(0, 4);
   const extraCount = items.length > 4 ? items.length - 4 : 0;
 
@@ -133,16 +135,18 @@ export const MediaGroupGrid: React.FC<MediaGroupGridProps> = ({
   return (
     <div className="my-8 select-none">
       {/* Grid Header Bar */}
-      <div className="flex items-center justify-between mb-2.5 text-xs text-[#78716C] dark:text-[#A8A29E] font-sans-ui">
+      <div className="flex items-center justify-between mb-2.5 text-xs text-[#64748B] dark:text-[#94A3B8] font-sans-ui">
         <div className="flex items-center gap-2">
-          <Grid className="w-3.5 h-3.5 text-[#9A3412]" />
-          <span>نگارخانه چندرسانه‌ای</span>
+          <Grid className="w-3.5 h-3.5 text-[#1E40AF] dark:text-[#38BDF8]" />
+          <span>{t('lightbox.gallery_title')}</span>
           <span aria-hidden="true">·</span>
-          <span className="font-mono-tabular">{items.length} اثر</span>
+          <span className="font-mono-tabular">
+            {t('lightbox.items_count', { count: items.length })}
+          </span>
           {extraCount > 0 && (
             <>
               <span aria-hidden="true">·</span>
-              <span>نمای ۴تایی (+{extraCount} تصویر دیگر در لایت‌باکس)</span>
+              <span>{t('lightbox.extra_in_lightbox', { count: extraCount })}</span>
             </>
           )}
         </div>
@@ -151,32 +155,32 @@ export const MediaGroupGrid: React.FC<MediaGroupGridProps> = ({
             <button
               type="button"
               onClick={onAddMediaToGroup}
-              className="text-xs font-medium text-[#9A3412] hover:underline whitespace-nowrap shrink-0"
+              className="text-xs font-medium text-[#1E40AF] dark:text-[#38BDF8] hover:underline whitespace-nowrap shrink-0"
             >
-              + افزودن رسانه به شبکه
+              {t('lightbox.add_to_grid')}
             </button>
           )}
           <button
             type="button"
             onClick={() => setLightboxIndex(0)}
-            className="inline-flex items-center gap-1 text-xs text-[#1C1917] dark:text-[#F5F2EB] hover:text-[#9A3412] transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1 text-xs text-[#0F172A] dark:text-[#F1F5F9] hover:text-[#1E40AF] dark:hover:text-[#38BDF8] transition-colors whitespace-nowrap shrink-0"
           >
             <Maximize2 className="w-3 h-3" />
-            <span>مشاهده در لایت‌باکس</span>
+            <span>{t('lightbox.open_lightbox')}</span>
           </button>
         </div>
       </div>
 
       {/* 4-Cell Maximum Responsive Grid */}
       <div
-        className={`grid ${getGridLayoutClass(visibleItems.length)} gap-2.5 p-2.5 rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6]/60 dark:bg-[#1C1917]/60`}
+        className={`grid ${getGridLayoutClass(visibleItems.length)} gap-2.5 p-2.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/60 dark:bg-[#111A2E]/60`}
       >
         {visibleItems.map((item, idx) => {
           const isLastCellWithOverflow = idx === 3 && extraCount > 0;
           return (
             <div
               key={item.id || idx}
-              className="group relative overflow-hidden rounded-md border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#EBE6DF] dark:bg-[#262320] aspect-[4/3] cursor-pointer"
+              className="group relative overflow-hidden rounded-md border border-[#E2E8F0] dark:border-[#1E293B] bg-[#E2E8F0] dark:bg-[#1E293B] aspect-[4/3] cursor-pointer"
               onClick={() => setLightboxIndex(idx)}
             >
               <ImageWithFallback
@@ -190,18 +194,20 @@ export const MediaGroupGrid: React.FC<MediaGroupGridProps> = ({
               {/* Subtle bottom scrim with caption preview */}
               <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/35 to-transparent p-3 opacity-0 group-hover:opacity-100 transition-opacity duration-150">
                 <p className="text-xs text-white/95 font-serif-prose italic line-clamp-1">
-                  {item.caption || item.originalName || `تصویر ${idx + 1}`}
+                  {toPersianDigits(
+                    item.caption || item.originalName || t('lightbox.image_num', { num: idx + 1 })
+                  )}
                 </p>
               </div>
 
               {/* +N Collapse Overlay on the 4th cell when > 4 items exist */}
               {isLastCellWithOverflow && (
-                <div className="absolute inset-0 bg-black/65 backdrop-blur-[2px] flex flex-col items-center justify-center text-white transition-colors group-hover:bg-black/75">
+                <div className="absolute inset-0 bg-[#0B111E]/70 backdrop-blur-[2px] flex flex-col items-center justify-center text-white transition-colors group-hover:bg-[#0B111E]/80">
                   <span className="text-2xl sm:text-3xl font-serif-display font-semibold tracking-tight font-mono-tabular">
-                    +{extraCount}
+                    +{toPersianDigits(extraCount)}
                   </span>
-                  <span className="text-xs uppercase tracking-widest text-white/80 mt-1 font-sans-ui">
-                    تصویر دیگر
+                  <span className="text-xs tracking-wide text-white/80 mt-1 font-sans-ui">
+                    {t('lightbox.more_images_label')}
                   </span>
                 </div>
               )}
@@ -214,7 +220,7 @@ export const MediaGroupGrid: React.FC<MediaGroupGridProps> = ({
                     e.stopPropagation();
                     onRemoveItem(item.id);
                   }}
-                  title="حذف از نگارخانه"
+                  title={t('common.delete')}
                   className="absolute top-2 right-2 z-10 w-6 h-6 rounded bg-black/70 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity hover:bg-red-700"
                 >
                   <X className="w-3.5 h-3.5" />
@@ -227,27 +233,29 @@ export const MediaGroupGrid: React.FC<MediaGroupGridProps> = ({
 
       {/* Editable Captions List in Editor Mode */}
       {editable && onUpdateCaption && (
-        <div className="mt-2 space-y-1.5 bg-[#F4EFE6]/50 dark:bg-[#1C1917]/50 p-2.5 rounded border border-[#E7E2D8] dark:border-[#2E2A27]">
-          <div className="text-[11px] text-[#78716C] font-sans-ui mb-1">
-            اقلام نگارخانه (مجموعاً {items.length} اثر — برای نمایش لایت‌باکس روی هر خانه کلیک کنید):
+        <div className="mt-2 space-y-1.5 bg-[#F1F5F9]/60 dark:bg-[#111A2E]/60 p-2.5 rounded border border-[#E2E8F0] dark:border-[#1E293B]">
+          <div className="text-[11px] text-[#64748B] dark:text-[#94A3B8] font-sans-ui mb-1">
+            {t('lightbox.editor_captions_hint', { count: items.length })}
           </div>
           {items.map((it, i) => (
             <div key={it.id || i} className="flex items-center gap-2 text-xs">
-              <span className="font-mono-tabular text-[#78716C] w-14 shrink-0">تصویر #{i + 1}</span>
+              <span className="font-mono-tabular text-[#64748B] w-16 shrink-0">
+                {t('lightbox.image_num', { num: i + 1 })}
+              </span>
               <input
                 type="text"
                 value={it.caption}
                 onChange={(e) => onUpdateCaption(it.id, e.target.value)}
-                placeholder="شرح و توضیح تصویر در لایت‌باکس..."
-                className="flex-1 px-2 py-1 rounded border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#141210] text-xs text-right"
+                placeholder={t('lightbox.caption_placeholder')}
+                className="flex-1 px-2 py-1 rounded border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-xs text-right"
               />
               {onRemoveItem && items.length > 1 && (
                 <button
                   type="button"
                   onClick={() => onRemoveItem(it.id)}
-                  className="text-xs text-[#78716C] hover:text-red-600 px-1.5"
+                  className="text-xs text-[#64748B] hover:text-red-600 px-1.5"
                 >
-                  حذف
+                  {t('common.delete')}
                 </button>
               )}
             </div>
@@ -258,7 +266,7 @@ export const MediaGroupGrid: React.FC<MediaGroupGridProps> = ({
       {/* Full-Screen Lightbox Modal with Caption Text & Bottom Media Rail */}
       {lightboxIndex !== null && items[lightboxIndex] && (
         <div
-          className="fixed inset-0 z-50 bg-[#0E0D0B]/95 backdrop-blur-md flex flex-col justify-between p-4 sm:p-6"
+          className="fixed inset-0 z-50 bg-[#0B111E]/95 backdrop-blur-md flex flex-col justify-between p-4 sm:p-6"
           onClick={() => setLightboxIndex(null)}
         >
           {/* Top Bar */}
@@ -268,11 +276,18 @@ export const MediaGroupGrid: React.FC<MediaGroupGridProps> = ({
           >
             <div className="flex items-center gap-3 text-xs font-sans-ui">
               <span className="font-mono-tabular text-white font-medium">
-                {String(lightboxIndex + 1).padStart(2, '0')} / {String(items.length).padStart(2, '0')}
+                {t('lightbox.image_counter', {
+                  current: lightboxIndex + 1,
+                  total: items.length,
+                })}
               </span>
-              <span aria-hidden="true" className="text-white/30">·</span>
+              <span aria-hidden="true" className="text-white/30">
+                ·
+              </span>
               <span className="text-white/70 truncate max-w-md">
-                {items[lightboxIndex].originalName || 'Archival Media'}
+                {toPersianDigits(
+                  items[lightboxIndex].originalName || t('lightbox.archival_media')
+                )}
               </span>
             </div>
             <button
@@ -280,7 +295,7 @@ export const MediaGroupGrid: React.FC<MediaGroupGridProps> = ({
               onClick={() => setLightboxIndex(null)}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-white/10 hover:bg-white/20 text-white text-xs transition-colors whitespace-nowrap shrink-0"
             >
-              <span>بستن</span>
+              <span>{t('common.close')}</span>
               <X className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -297,7 +312,7 @@ export const MediaGroupGrid: React.FC<MediaGroupGridProps> = ({
                   onClick={() =>
                     setLightboxIndex((lightboxIndex - 1 + items.length) % items.length)
                   }
-                  aria-label="تصویر قبلی"
+                  aria-label={t('common.prev_page')}
                   className="absolute left-2 sm:left-4 z-10 w-10 h-10 rounded-full bg-black/60 hover:bg-black/85 border border-white/15 text-white flex items-center justify-center transition-transform active:scale-95"
                 >
                   <ChevronLeft className="w-5 h-5" />
@@ -316,7 +331,7 @@ export const MediaGroupGrid: React.FC<MediaGroupGridProps> = ({
                 <button
                   type="button"
                   onClick={() => setLightboxIndex((lightboxIndex + 1) % items.length)}
-                  aria-label="تصویر بعدی"
+                  aria-label={t('common.next_page')}
                   className="absolute right-2 sm:right-4 z-10 w-10 h-10 rounded-full bg-black/60 hover:bg-black/85 border border-white/15 text-white flex items-center justify-center transition-transform active:scale-95"
                 >
                   <ChevronRight className="w-5 h-5" />
@@ -326,10 +341,12 @@ export const MediaGroupGrid: React.FC<MediaGroupGridProps> = ({
 
             {/* Caption Text Below Active Media */}
             <div className="mt-4 max-w-2xl text-center px-4">
-              <p className="text-sm sm:text-base font-serif-prose italic text-[#F5F2EB] leading-relaxed">
-                {items[lightboxIndex].caption ||
-                  items[lightboxIndex].alt ||
-                  `Media ${lightboxIndex + 1}`}
+              <p className="text-sm sm:text-base font-serif-prose italic text-[#F1F5F9] leading-relaxed">
+                {toPersianDigits(
+                  items[lightboxIndex].caption ||
+                    items[lightboxIndex].alt ||
+                    t('lightbox.image_num', { num: lightboxIndex + 1 })
+                )}
               </p>
             </div>
           </div>
@@ -349,19 +366,19 @@ export const MediaGroupGrid: React.FC<MediaGroupGridProps> = ({
                     onClick={() => setLightboxIndex(idx)}
                     className={`relative group shrink-0 w-16 h-12 sm:w-20 sm:h-14 rounded overflow-hidden border transition-all ${
                       isActive
-                        ? 'border-[#9A3412] ring-2 ring-[#9A3412]/70 opacity-100 scale-105'
+                        ? 'border-[#38BDF8] ring-2 ring-[#38BDF8]/70 opacity-100 scale-105'
                         : 'border-white/20 opacity-50 hover:opacity-85'
                     }`}
                   >
                     <ImageWithFallback
                       src={railItem.url}
-                      alt={railItem.caption || `Thumbnail ${idx + 1}`}
+                      alt={railItem.caption || t('lightbox.image_num', { num: idx + 1 })}
                       mimeType={railItem.mimeType}
                       controls={false}
                       className="w-full h-full object-cover"
                     />
                     <span className="absolute bottom-0.5 right-1 text-[10px] font-mono-tabular text-white bg-black/60 px-1 rounded">
-                      {idx + 1}
+                      {toPersianDigits(idx + 1)}
                     </span>
                   </button>
                 );

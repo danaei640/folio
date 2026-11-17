@@ -31,15 +31,19 @@ import {
   isVideoMedia,
   uploadMediaFileToMinio,
 } from '../lib/utils';
+import { t, toPersianDigits } from '../lib/i18n';
 
 interface EditorDashboardProps {
   posts: PostRecord[];
   fieldDefinitions: FieldDefinition[];
   currentUser: UserRecord;
+  offlineModeActive?: boolean;
   onOpenEditor: (postId: string) => void;
   onPreviewPost: (postId: string) => void;
   onCreateNewPost: () => void;
   onOpenObsidianModal: () => void;
+  onOpenTeamSyncModal?: () => void;
+  onSubmitPostForReview?: (postId: string) => void;
   onDeletePost: (postId: string) => void;
   onNavigateFiles: () => void;
 }
@@ -48,20 +52,27 @@ export const EditorDashboardView: React.FC<EditorDashboardProps> = ({
   posts,
   fieldDefinitions,
   currentUser,
+  offlineModeActive = false,
   onOpenEditor,
   onPreviewPost,
   onCreateNewPost,
   onOpenObsidianModal,
+  onOpenTeamSyncModal,
+  onSubmitPostForReview,
   onDeletePost,
   onNavigateFiles,
 }) => {
-  const [statusFilter, setStatusFilter] = useState<'ALL' | 'RELEASED' | 'DRAFT' | 'LOCKED'>('ALL');
+  const [statusFilter, setStatusFilter] = useState<
+    'ALL' | 'RELEASED' | 'PENDING_REVIEW' | 'REJECTED' | 'DRAFT' | 'LOCKED'
+  >('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [fieldFilters, setFieldFilters] = useState<Record<string, string>>({});
   const [showVaultGraph, setShowVaultGraph] = useState<boolean>(false);
 
   const filteredPosts = posts.filter((post) => {
     if (statusFilter === 'RELEASED' && post.status !== 'RELEASED') return false;
+    if (statusFilter === 'PENDING_REVIEW' && post.status !== 'PENDING_REVIEW') return false;
+    if (statusFilter === 'REJECTED' && post.status !== 'REJECTED') return false;
     if (statusFilter === 'DRAFT' && post.status !== 'DRAFT') return false;
     if (statusFilter === 'LOCKED' && !post.lock) return false;
 
@@ -88,61 +99,91 @@ export const EditorDashboardView: React.FC<EditorDashboardProps> = ({
   });
 
   const draftCount = posts.filter((p) => p.status === 'DRAFT').length;
+  const pendingCount = posts.filter((p) => p.status === 'PENDING_REVIEW').length;
+  const rejectedCount = posts.filter((p) => p.status === 'REJECTED').length;
   const releasedCount = posts.filter((p) => p.status === 'RELEASED').length;
   const lockedCount = posts.filter((p) => Boolean(p.lock)).length;
+  const isLocalZeroAuth = currentUser.id === 'usr-local-vault' || offlineModeActive;
 
   return (
     <div className="max-w-7xl mx-auto px-6 py-8 font-sans-ui space-y-6" dir="rtl">
       {/* Studio Workspace Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E7E2D8] dark:border-[#2E2A27] pb-5">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E2E8F0] dark:border-[#1E293B] pb-5">
         <div>
-          <h1 className="text-2xl font-serif-display font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
-            میز کار تحریریه و اسناد بایگانی
+          <h1 className="text-2xl font-serif-display font-semibold text-[#0F172A] dark:text-[#F8FAFC]">
+            {t('editor.dashboard.title')}
           </h1>
-          <p className="text-xs text-[#78716C] dark:text-[#A8A29E] mt-0.5">
-            وارد شده با عنوان <strong>{currentUser.displayName}</strong> ({currentUser.role === 'ADMIN' ? 'مدیر ارشد' : 'دبیر تحریریه'}) · سامانه قفل همزمانی بلادرنگ فعال است
+          <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-0.5">
+            {isLocalZeroAuth
+              ? t('editor.dashboard.subtitle_local')
+              : currentUser.role === 'ADMIN'
+              ? t('editor.dashboard.subtitle_server_admin', {
+                  name: currentUser.displayName,
+                })
+              : t('editor.dashboard.subtitle_server_writer', {
+                  name: currentUser.displayName,
+                })}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          {onOpenTeamSyncModal && (
+            <button
+              type="button"
+              onClick={onOpenTeamSyncModal}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md border border-[#1E40AF]/40 bg-[#1E40AF]/10 text-[#1E40AF] dark:text-[#38BDF8] text-xs font-semibold hover:bg-[#1E40AF]/20 transition-colors whitespace-nowrap shrink-0"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              <span>
+                {isLocalZeroAuth
+                  ? t('editor.action.connect_server')
+                  : t('editor.action.sync_server')}
+              </span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => setShowVaultGraph((v) => !v)}
             className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-md border text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
               showVaultGraph
-                ? 'border-[#9A3412] bg-[#9A3412] text-white'
-                : 'border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6] dark:bg-[#1C1917] hover:border-[#9A3412]'
+                ? 'border-[#1E40AF] bg-[#1E40AF] text-white'
+                : 'border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9] dark:bg-[#111A2E] hover:border-[#1E40AF]'
             }`}
           >
             <Share2 className="w-3.5 h-3.5 text-current" />
-            <span>{showVaultGraph ? 'بستن گراف' : 'نمای گراف اسناد'}</span>
+            <span>
+              {showVaultGraph
+                ? t('posts.filter.hide_graph')
+                : t('posts.filter.show_graph')}
+            </span>
           </button>
 
           <button
             type="button"
             onClick={onNavigateFiles}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6] dark:bg-[#1C1917] text-xs font-medium hover:border-[#9A3412] transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9] dark:bg-[#111A2E] text-xs font-medium hover:border-[#1E40AF] transition-colors whitespace-nowrap shrink-0"
           >
-            <HardDrive className="w-3.5 h-3.5 text-[#9A3412]" />
-            <span>مخزن اسناد MinIO</span>
+            <HardDrive className="w-3.5 h-3.5 text-[#1E40AF] dark:text-[#38BDF8]" />
+            <span>{t('editor.action.media_files')}</span>
           </button>
 
           <button
             type="button"
             onClick={onOpenObsidianModal}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md border border-[#9A3412]/40 bg-[#9A3412]/10 text-[#9A3412] dark:text-[#FB923C] text-xs font-medium hover:bg-[#9A3412]/20 transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md border border-[#1E40AF]/40 bg-[#1E40AF]/10 text-[#1E40AF] dark:text-[#38BDF8] text-xs font-medium hover:bg-[#1E40AF]/20 transition-colors whitespace-nowrap shrink-0"
           >
             <FolderUp className="w-3.5 h-3.5" />
-            <span>ورود پوشه از Obsidian</span>
+            <span>{t('editor.action.import_obsidian')}</span>
           </button>
 
           <button
             type="button"
             onClick={onCreateNewPost}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-[#9A3412] text-white text-xs font-medium hover:bg-[#7C2D12] transition-colors whitespace-nowrap shrink-0 shadow-sm"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-[#1E40AF] text-white text-xs font-medium hover:bg-[#1E3A8A] transition-colors whitespace-nowrap shrink-0 shadow-sm"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>ایجاد رساله جدید</span>
+            <span>{t('editor.action.new_post')}</span>
           </button>
         </div>
       </div>
@@ -151,22 +192,48 @@ export const EditorDashboardView: React.FC<EditorDashboardProps> = ({
         <KnowledgeGraphView
           posts={filteredPosts}
           onNavigatePost={onOpenEditor}
-          title="گراف دانش اسناد تحریریه (منتشر شده و پیش‌نویس‌ها)"
-          subtitle="برای بازگشایی و ویرایش مستقیم هر سند، بر روی گره مربوطه کلیک فرمایید"
           heightClass="h-[440px]"
         />
       )}
 
       {/* Editor Filter Bar (Status Tabs + Dynamic Field Filters) */}
-      <div className="p-4 rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6]/70 dark:bg-[#1C1917] space-y-3">
+      <div className="p-4 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/70 dark:bg-[#111A2E] space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-1 p-1 rounded-md bg-[#EBE6DF] dark:bg-[#262320]">
+          <div className="flex flex-wrap items-center gap-1 p-1 rounded-md bg-[#E2E8F0] dark:bg-[#1E293B]">
             {(
               [
-                { id: 'ALL', label: `همه اسناد (${posts.length})` },
-                { id: 'RELEASED', label: `منتشر شده (${releasedCount})` },
-                { id: 'DRAFT', label: `پیش‌نویس‌ها (${draftCount})` },
-                { id: 'LOCKED', label: `اسناد قفل‌شده (${lockedCount})` },
+                {
+                  id: 'ALL',
+                  label: `${t('editor.filter.all')} (${toPersianDigits(posts.length)})`,
+                },
+                {
+                  id: 'RELEASED',
+                  label: `${t('editor.filter.released')} (${toPersianDigits(releasedCount)})`,
+                },
+                ...(!isLocalZeroAuth || pendingCount > 0
+                  ? [
+                      {
+                        id: 'PENDING_REVIEW' as const,
+                        label: `${t('editor.filter.pending')} (${toPersianDigits(pendingCount)})`,
+                      },
+                    ]
+                  : []),
+                ...(!isLocalZeroAuth || rejectedCount > 0
+                  ? [
+                      {
+                        id: 'REJECTED' as const,
+                        label: `${t('editor.filter.rejected')} (${toPersianDigits(rejectedCount)})`,
+                      },
+                    ]
+                  : []),
+                {
+                  id: 'DRAFT',
+                  label: `${t('editor.filter.draft')} (${toPersianDigits(draftCount)})`,
+                },
+                {
+                  id: 'LOCKED',
+                  label: `${t('editor.filter.locked')} (${toPersianDigits(lockedCount)})`,
+                },
               ] as const
             ).map((tab) => (
               <button
@@ -175,8 +242,8 @@ export const EditorDashboardView: React.FC<EditorDashboardProps> = ({
                 onClick={() => setStatusFilter(tab.id)}
                 className={`px-3 py-1 rounded text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                   statusFilter === tab.id
-                    ? 'bg-[#FBF9F5] dark:bg-[#141210] text-[#1C1917] dark:text-[#F5F2EB] shadow-2xs font-semibold'
-                    : 'text-[#78716C] hover:text-[#1C1917] dark:hover:text-white'
+                    ? 'bg-[#F8FAFC] dark:bg-[#0B111E] text-[#0F172A] dark:text-[#F8FAFC] shadow-2xs font-semibold'
+                    : 'text-[#64748B] hover:text-[#0F172A] dark:hover:text-white'
                 }`}
               >
                 {tab.label}
@@ -185,18 +252,18 @@ export const EditorDashboardView: React.FC<EditorDashboardProps> = ({
           </div>
 
           <div className="relative w-full sm:w-72">
-            <Search className="w-3.5 h-3.5 text-[#78716C] absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-3.5 h-3.5 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="جستجو در عنوان، عنوان فرعی یا چکیده..."
-              className="w-full pl-8 pr-3 py-1.5 rounded border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#141210] text-xs"
+              placeholder={t('editor.search.placeholder')}
+              className="w-full pl-8 pr-3 py-1.5 rounded border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-xs"
             />
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2 border-t border-[#E7E2D8] dark:border-[#2E2A27]">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2 border-t border-[#E2E8F0] dark:border-[#1E293B]">
           {fieldDefinitions
             .filter(
               (f) =>
@@ -206,7 +273,7 @@ export const EditorDashboardView: React.FC<EditorDashboardProps> = ({
             )
             .map((fieldDef) => (
               <div key={fieldDef.id} className="flex items-center gap-2">
-                <label className="text-[11px] font-medium text-[#78716C] shrink-0 w-24 truncate">
+                <label className="text-[11px] font-medium text-[#64748B] shrink-0 w-24 truncate">
                   {fieldDef.label}:
                 </label>
                 {fieldDef.type === 'KEYWORD' && fieldDef.options && fieldDef.options.length > 0 ? (
@@ -215,9 +282,9 @@ export const EditorDashboardView: React.FC<EditorDashboardProps> = ({
                     onChange={(e) =>
                       setFieldFilters((prev) => ({ ...prev, [fieldDef.name]: e.target.value }))
                     }
-                    className="flex-1 px-2 py-1 rounded border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#141210] text-xs"
+                    className="flex-1 px-2 py-1 rounded border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-xs"
                   >
-                    <option value="ALL">همه</option>
+                    <option value="ALL">{t('common.all')}</option>
                     {fieldDef.options.map((opt) => (
                       <option key={opt} value={opt}>
                         {opt}
@@ -231,8 +298,8 @@ export const EditorDashboardView: React.FC<EditorDashboardProps> = ({
                     onChange={(e) =>
                       setFieldFilters((prev) => ({ ...prev, [fieldDef.name]: e.target.value }))
                     }
-                    placeholder={`پالایش ${fieldDef.label}...`}
-                    className="flex-1 px-2 py-1 rounded border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#141210] text-xs font-mono-tabular"
+                    placeholder={fieldDef.label}
+                    className="flex-1 px-2 py-1 rounded border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-xs font-mono-tabular"
                   />
                 )}
               </div>
@@ -249,12 +316,12 @@ export const EditorDashboardView: React.FC<EditorDashboardProps> = ({
           return (
             <div
               key={post.id}
-              className="group rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6]/60 dark:bg-[#1C1917] overflow-hidden flex flex-col justify-between transition-colors hover:border-[#9A3412]/60"
+              className="group rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/60 dark:bg-[#111A2E] overflow-hidden flex flex-col justify-between transition-colors hover:border-[#1E40AF]/60"
             >
               <div>
                 <div
                   onClick={() => onOpenEditor(post.id)}
-                  className="relative aspect-[16/9] bg-[#EBE6DF] dark:bg-[#262320] cursor-pointer overflow-hidden border-b border-[#E7E2D8] dark:border-[#2E2A27]"
+                  className="relative aspect-[16/9] bg-[#E2E8F0] dark:bg-[#1E293B] cursor-pointer overflow-hidden border-b border-[#E2E8F0] dark:border-[#1E293B]"
                 >
                   <ImageWithFallback
                     src={post.coverImage || ''}
@@ -267,74 +334,109 @@ export const EditorDashboardView: React.FC<EditorDashboardProps> = ({
                       className={`absolute top-2.5 right-2.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-[11px] font-medium shadow-md ${
                         lockedByOther
                           ? 'bg-[#D97706] text-white'
-                          : 'bg-[#14532D] text-white'
+                          : 'bg-[#1E40AF] text-white'
                       }`}
                     >
                       <Lock className="w-3 h-3 shrink-0" />
-                      <span>{post.lock.displayName} در حال ویرایش است</span>
+                      <span>
+                        {t('editor.lock.active_by', { name: post.lock.displayName })}
+                      </span>
                     </div>
                   )}
                 </div>
 
                 <div className="p-5 space-y-2.5">
-                  <div className="flex items-center justify-between text-xs text-[#78716C] font-mono-tabular">
+                  <div className="flex items-center justify-between text-xs text-[#64748B] font-mono-tabular">
                     <span className="flex items-center gap-1.5">
                       {post.status === 'RELEASED' ? (
-                        <strong className="text-[#14532D] dark:text-[#4ADE80] font-sans-ui">
-                          منتشر شده
+                        <strong className="text-[#0284C7] dark:text-[#38BDF8] font-sans-ui">
+                          {t('editor.status.released')}
+                        </strong>
+                      ) : post.status === 'PENDING_REVIEW' ? (
+                        <strong className="text-[#1E40AF] dark:text-[#60A5FA] font-sans-ui">
+                          {t('editor.status.pending')}
+                        </strong>
+                      ) : post.status === 'REJECTED' ? (
+                        <strong className="text-[#DC2626] dark:text-[#F87171] font-sans-ui">
+                          {t('editor.status.rejected')}
                         </strong>
                       ) : (
-                        <strong className="text-[#D97706] font-sans-ui">پیش‌نویس</strong>
+                        <strong className="text-[#D97706] dark:text-[#F59E0B] font-sans-ui">
+                          {t('editor.status.draft')}
+                        </strong>
                       )}
                       <span aria-hidden="true">·</span>
-                      <span className="px-1.5 py-0.5 rounded bg-[#9A3412]/10 text-[#9A3412] dark:text-[#FB923C] font-sans-ui font-medium text-[11px]">
-                        {String(post.fields.type || post.tags[0] || 'تک‌نگاری')}
+                      <span className="text-[#1E40AF] dark:text-[#38BDF8] font-sans-ui font-medium text-[11px]">
+                        {String(post.fields.type || post.tags[0] || t('post.default_type'))}
                       </span>
                     </span>
                     <span>{formatDateShort(post.updatedAt)}</span>
                   </div>
 
+                  {post.reviewNote && (
+                    <div
+                      className={`p-2.5 rounded border text-[11px] leading-relaxed ${
+                        post.status === 'REJECTED'
+                          ? 'border-red-500/30 bg-red-500/10 text-red-800 dark:text-red-300'
+                          : 'border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-[#475569] dark:text-[#94A3B8]'
+                      }`}
+                    >
+                      <strong>
+                        {t('editor.card.review_note_by', {
+                          reviewer: post.reviewedBy || t('app.role.admin'),
+                        })}
+                      </strong>{' '}
+                      {post.reviewNote}
+                    </div>
+                  )}
+
                   {post.fields.subSubtitle && (
-                    <div className="text-[11px] font-serif-display font-semibold text-[#57534E] dark:text-[#A8A29E] truncate">
+                    <div className="text-[11px] font-serif-display font-semibold text-[#475569] dark:text-[#94A3B8] truncate">
                       {String(post.fields.subSubtitle)}
                     </div>
                   )}
 
                   <h2
                     onClick={() => onOpenEditor(post.id)}
-                    className="text-xl font-serif-display font-bold text-[#0C0A09] dark:text-[#FAF8F5] cursor-pointer hover:text-[#9A3412] dark:hover:text-[#FB923C] leading-snug"
+                    className="text-xl font-serif-display font-bold text-[#0F172A] dark:text-[#F8FAFC] cursor-pointer hover:text-[#1E40AF] dark:hover:text-[#38BDF8] leading-snug"
                   >
                     {post.title}
                   </h2>
 
                   {post.fields.subtitle && (
-                    <p className="text-xs font-serif-display font-medium text-[#44403C] dark:text-[#D6D3D1] line-clamp-1">
+                    <p className="text-xs font-serif-display font-medium text-[#334155] dark:text-[#CBD5E1] line-clamp-1">
                       {String(post.fields.subtitle)}
                     </p>
                   )}
 
-                  <p className="text-xs text-[#57534E] dark:text-[#A8A29E] line-clamp-2 leading-relaxed">
+                  <p className="text-xs text-[#475569] dark:text-[#94A3B8] line-clamp-2 leading-relaxed">
                     {String(
                       post.fields.abstract ||
                         post.fields.description ||
-                        'بدون چکیده ثبت‌شده.'
+                        t('editor.card.no_abstract')
                     )}
                   </p>
 
                   {post.tags.length > 0 && (
                     <div className="flex flex-wrap items-center gap-1 pt-0.5">
-                      {post.tags.map((t) => (
+                      {post.tags.map((tName) => (
                         <span
-                          key={t}
-                          className="px-1.5 py-0.5 rounded bg-[#EBE6DF] dark:bg-[#262320] text-[10px] font-mono-tabular text-[#57534E] dark:text-[#A8A29E]"
+                          key={tName}
+                          className="px-1.5 py-0.5 rounded bg-[#E2E8F0] dark:bg-[#1E293B] text-[10px] font-mono-tabular text-[#475569] dark:text-[#94A3B8]"
                         >
-                          #{t}
+                          #{tName}
                         </span>
                       ))}
                     </div>
                   )}
 
-                  <div className="pt-2 border-t border-[#E7E2D8] dark:border-[#2E2A27] flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#78716C]">
+                  <div className="pt-2 border-t border-[#E2E8F0] dark:border-[#1E293B] flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#64748B]">
+                    <span>
+                      <strong className="text-[#1E293B] dark:text-[#E2E8F0]">
+                        {t('post.author')}:
+                      </strong>{' '}
+                      <span>{post.authorName}</span>
+                    </span>
                     {fieldDefinitions
                       .filter(
                         (f) =>
@@ -352,56 +454,60 @@ export const EditorDashboardView: React.FC<EditorDashboardProps> = ({
                       )
                       .map((f) => (
                         <span key={f.id}>
-                          <strong className="text-[#292524] dark:text-[#E7E5E4]">
+                          <strong className="text-[#1E293B] dark:text-[#E2E8F0]">
                             {f.label}:
                           </strong>{' '}
-                          <span className="font-mono-tabular">{String(post.fields[f.name])}</span>
+                          <span className="font-mono-tabular">
+                            {toPersianDigits(String(post.fields[f.name]))}
+                          </span>
                         </span>
                       ))}
-                    {post.fields.resources && (
-                      <span>
-                        <strong className="text-[#9A3412] dark:text-[#FB923C]">
-                          منابع و اسناد:
-                        </strong>{' '}
-                        <span className="font-mono-tabular">
-                          {
-                            String(post.fields.resources)
-                              .split(/\n|·/)
-                              .map((s) => s.trim())
-                              .filter(Boolean).length
-                          }
-                        </span>
-                      </span>
-                    )}
                   </div>
                 </div>
               </div>
 
-              <div className="px-5 py-3 border-t border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5]/70 dark:bg-[#141210]/60 flex items-center justify-between">
+              <div className="px-5 py-3 border-t border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC]/70 dark:bg-[#0B111E]/60 flex flex-wrap items-center justify-between gap-2">
                 <button
                   type="button"
                   onClick={() => onOpenEditor(post.id)}
-                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[#9A3412] dark:text-[#FB923C] hover:underline whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[#1E40AF] dark:text-[#38BDF8] hover:underline whitespace-nowrap shrink-0"
                 >
                   <Edit3 className="w-3.5 h-3.5" />
-                  <span>{lockedByOther ? 'مشاهده (قفل توسط همکار)' : 'ویرایش در استودیو'}</span>
+                  <span>
+                    {lockedByOther
+                      ? t('editor.card.locked_by_peer')
+                      : t('post.action.edit_in_studio')}
+                  </span>
                 </button>
 
                 <div className="flex items-center gap-2">
+                  {!isLocalZeroAuth &&
+                    currentUser.role === 'EDITOR' &&
+                    (post.status === 'DRAFT' || post.status === 'REJECTED') &&
+                    onSubmitPostForReview && (
+                      <button
+                        type="button"
+                        onClick={() => onSubmitPostForReview(post.id)}
+                        className="px-2.5 py-1 rounded bg-[#1E40AF] text-white text-[11px] font-medium hover:bg-[#1E3A8A] transition-colors whitespace-nowrap shrink-0"
+                      >
+                        {t('editor.action.submit_for_review')}
+                      </button>
+                    )}
+
                   <button
                     type="button"
                     onClick={() => onPreviewPost(post.id)}
-                    className="inline-flex items-center gap-1 text-xs text-[#78716C] hover:text-[#1C1917] dark:hover:text-white"
-                    title="پیش‌نمایش خواننده"
+                    className="inline-flex items-center gap-1 text-xs text-[#64748B] hover:text-[#0F172A] dark:hover:text-white"
+                    title={t('editor.action.preview')}
                   >
                     <Eye className="w-3.5 h-3.5" />
-                    <span>پیش‌نمایش</span>
+                    <span>{t('editor.action.preview')}</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => onDeletePost(post.id)}
-                    className="p-1 text-[#78716C] hover:text-red-600"
-                    title="حذف سند"
+                    className="p-1 text-[#64748B] hover:text-red-600"
+                    title={t('common.delete')}
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -416,7 +522,7 @@ export const EditorDashboardView: React.FC<EditorDashboardProps> = ({
 };
 
 // ============================================================================
-// MINIO DEDUPLICATED FILES PAGE (/editor/files)
+// MEDIA VAULT PAGE (/editor/files)
 // ============================================================================
 interface EditorFilesViewProps {
   onBackToEditor: () => void;
@@ -466,8 +572,11 @@ export const EditorFilesView: React.FC<EditorFilesViewProps> = ({
         if (data && data.asset) {
           setUploadNotice(
             data.deduplicated
-              ? `حذف هوشمند تکرار: پرونده "${file.name}" با چکیده SHA-256 موجود (${data.asset.sha256Hash.slice(0, 12)}…) مطابقت داشت و بدون اشغال فضای مجدد استفاده شد!`
-              : `پرونده جدید "${file.name}" (${formatBytes(data.asset.sizeBytes)}) با موفقیت در مخزن ذخیره‌سازی ذخیره شد.`
+              ? t('files.upload.deduplicated_notice', { name: file.name })
+              : t('files.upload.stored_notice', {
+                  name: file.name,
+                  size: formatBytes(data.asset.sizeBytes),
+                })
           );
         }
       }
@@ -483,14 +592,17 @@ export const EditorFilesView: React.FC<EditorFilesViewProps> = ({
 
   return (
     <div className="max-w-7xl mx-auto px-6 py-8 font-sans-ui space-y-6" dir="rtl">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E7E2D8] dark:border-[#2E2A27] pb-5">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E2E8F0] dark:border-[#1E293B] pb-5">
         <div>
-          <h1 className="text-2xl font-serif-display font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
-            مخزن اسناد و دارایی‌های چندرسانه‌ای MinIO
+          <h1 className="text-2xl font-serif-display font-semibold text-[#0F172A] dark:text-[#F8FAFC]">
+            {t('files.title')}
           </h1>
-          <p className="text-xs text-[#78716C] mt-0.5 font-mono-tabular">
-            مخزن: s3://folio-media-vault · {files.length} پرونده با کد یکتای SHA-256 · {totalReferences} پیوند در اسناد · {formatBytes(totalBytes)} حجم ذخیره‌سازی
+          <p className="text-xs text-[#64748B] mt-0.5 font-mono-tabular">
+            {t('files.subtitle_stats', {
+              count: files.length,
+              refs: totalReferences,
+              size: formatBytes(totalBytes),
+            })}
           </p>
         </div>
 
@@ -498,9 +610,9 @@ export const EditorFilesView: React.FC<EditorFilesViewProps> = ({
           <button
             type="button"
             onClick={onBackToEditor}
-            className="px-3 py-2 rounded-md border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6] dark:bg-[#1C1917] text-xs font-medium hover:border-[#9A3412]"
+            className="px-3 py-2 rounded-md border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9] dark:bg-[#111A2E] text-xs font-medium hover:border-[#1E40AF]"
           >
-            بازگشت به استودیو
+            {t('editor.action.back_to_dashboard')}
           </button>
 
           <input
@@ -515,44 +627,41 @@ export const EditorFilesView: React.FC<EditorFilesViewProps> = ({
             type="button"
             disabled={uploading}
             onClick={() => fileInputRef.current?.click()}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-[#9A3412] text-white text-xs font-medium hover:bg-[#7C2D12] disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-[#1E40AF] text-white text-xs font-medium hover:bg-[#1E3A8A] disabled:opacity-50"
           >
             <Upload className="w-3.5 h-3.5" />
             <span>
-              {uploading
-                ? 'در حال ارسال به مخزن…'
-                : 'بارگذاری تصویر / ویدیو (با بررسی حذف تکرار)'}
+              {uploading ? t('common.loading') : t('files.upload')}
             </span>
           </button>
         </div>
       </div>
 
       {uploadNotice && (
-        <div className="p-4 rounded-lg border border-[#14532D]/40 bg-[#14532D]/10 text-xs text-[#14532D] dark:text-[#4ADE80] flex items-center gap-2">
+        <div className="p-4 rounded-lg border border-[#1E40AF]/40 bg-[#1E40AF]/10 text-xs text-[#1E40AF] dark:text-[#38BDF8] flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4 shrink-0" />
           <span>{uploadNotice}</span>
         </div>
       )}
 
-      {/* High-Density MinIO Assets Table */}
-      <div className="rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#1C1917] overflow-hidden">
+      <div className="rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-right border-collapse text-xs">
             <thead>
-              <tr className="border-b border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6] dark:bg-[#141210] text-[#78716C]">
-                <th className="py-3 px-4 font-semibold">پیش‌نمایش</th>
-                <th className="py-3 px-4 font-semibold">نام پرونده و کلید ذخیره</th>
-                <th className="py-3 px-4 font-semibold">کد یکتای محتوایی SHA-256</th>
-                <th className="py-3 px-4 font-semibold text-left">حجم</th>
-                <th className="py-3 px-4 font-semibold">اسناد مرتبط (حذف تکرار)</th>
-                <th className="py-3 px-4 font-semibold text-left">عملیات</th>
+              <tr className="border-b border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9] dark:bg-[#111A2E] text-[#64748B]">
+                <th className="py-3 px-4 font-semibold">{t('files.table.preview')}</th>
+                <th className="py-3 px-4 font-semibold">{t('files.table.name')}</th>
+                <th className="py-3 px-4 font-semibold">{t('files.table.dedup_status')}</th>
+                <th className="py-3 px-4 font-semibold text-left">{t('files.table.size')}</th>
+                <th className="py-3 px-4 font-semibold">{t('files.table.linked_posts')}</th>
+                <th className="py-3 px-4 font-semibold text-left">{t('files.table.actions')}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#E7E2D8] dark:divide-[#2E2A27]">
+            <tbody className="divide-y divide-[#E2E8F0] dark:divide-[#1E293B]">
               {loading ? (
                 <tr>
-                  <td colSpan={6} className="py-10 text-center text-[#78716C]">
-                    در حال بارگذاری فهرست پرونده‌های مخزن…
+                  <td colSpan={6} className="py-10 text-center text-[#64748B]">
+                    {t('common.loading')}
                   </td>
                 </tr>
               ) : (
@@ -561,10 +670,10 @@ export const EditorFilesView: React.FC<EditorFilesViewProps> = ({
                   return (
                     <tr
                       key={asset.id}
-                      className="hover:bg-[#F4EFE6]/50 dark:hover:bg-[#262320]/40 transition-colors"
+                      className="hover:bg-[#F1F5F9]/60 dark:hover:bg-[#111A2E]/60 transition-colors"
                     >
                       <td className="py-3 px-4 w-20">
-                        <div className="w-16 h-12 rounded overflow-hidden border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#EBE6DF]">
+                        <div className="w-16 h-12 rounded overflow-hidden border border-[#E2E8F0] dark:border-[#1E293B] bg-[#E2E8F0]">
                           <ImageWithFallback
                             src={asset.publicUrl}
                             alt={asset.originalName}
@@ -575,31 +684,33 @@ export const EditorFilesView: React.FC<EditorFilesViewProps> = ({
                       </td>
 
                       <td className="py-3 px-4">
-                        <div className="font-medium text-[#1C1917] dark:text-[#F5F2EB] flex items-center gap-1.5">
-                          {isVid && <Film className="w-3.5 h-3.5 text-[#9A3412] shrink-0" />}
+                        <div className="font-medium text-[#0F172A] dark:text-[#F8FAFC] flex items-center gap-1.5">
+                          {isVid && (
+                            <Film className="w-3.5 h-3.5 text-[#1E40AF] dark:text-[#38BDF8] shrink-0" />
+                          )}
                           <span>{asset.originalName}</span>
-                        </div>
-                        <div className="text-[11px] font-mono-tabular text-[#78716C] mt-0.5" dir="ltr">
-                          {asset.storageKey}
                         </div>
                       </td>
 
-                      <td className="py-3 px-4 font-mono-tabular text-[11px] text-[#57534E] dark:text-[#A8A29E]" dir="ltr">
-                        <span title={asset.sha256Hash}>{asset.sha256Hash.slice(0, 18)}…</span>
-                        {asset.linkedPosts.length > 1 && (
-                          <div className="text-[10px] text-[#14532D] dark:text-[#4ADE80] mt-0.5" dir="rtl">
-                            حذف تکرار ({asset.linkedPosts.length} بار استفاده)
-                          </div>
+                      <td className="py-3 px-4 text-[11px] text-[#475569] dark:text-[#94A3B8]">
+                        {asset.linkedPosts.length > 1 ? (
+                          <span className="text-[#0284C7] dark:text-[#38BDF8] font-medium">
+                            {t('files.table.reused_count', {
+                              count: asset.linkedPosts.length,
+                            })}
+                          </span>
+                        ) : (
+                          <span>{t('files.table.unique_asset')}</span>
                         )}
                       </td>
 
-                      <td className="py-3 px-4 text-left font-mono-tabular text-[#57534E] dark:text-[#A8A29E]">
+                      <td className="py-3 px-4 text-left font-mono-tabular text-[#475569] dark:text-[#94A3B8]">
                         {formatBytes(asset.sizeBytes)}
                       </td>
 
                       <td className="py-3 px-4">
                         {asset.linkedPosts.length === 0 ? (
-                          <span className="text-[#78716C]">پرونده بدون پیوند در اسناد</span>
+                          <span className="text-[#64748B]">{t('files.table.unlinked')}</span>
                         ) : (
                           <div className="space-y-1">
                             {asset.linkedPosts.map((lp, idx) => (
@@ -607,13 +718,10 @@ export const EditorFilesView: React.FC<EditorFilesViewProps> = ({
                                 key={`${lp.postId}-${idx}`}
                                 type="button"
                                 onClick={() => onOpenPost(lp.postId)}
-                                className="flex items-center gap-1.5 text-right text-xs text-[#9A3412] dark:text-[#FB923C] hover:underline"
+                                className="flex items-center gap-1.5 text-right text-xs text-[#1E40AF] dark:text-[#38BDF8] hover:underline"
                               >
                                 <FileText className="w-3 h-3 shrink-0" />
                                 <span className="truncate max-w-[220px]">{lp.postTitle}</span>
-                                <span className="text-[10px] font-mono-tabular text-[#78716C]">
-                                  ({lp.usageContext})
-                                </span>
                               </button>
                             ))}
                           </div>
@@ -629,18 +737,17 @@ export const EditorFilesView: React.FC<EditorFilesViewProps> = ({
                               setCopiedId(asset.id);
                               setTimeout(() => setCopiedId(null), 1500);
                             }}
-                            className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[#E7E2D8] dark:border-[#2E2A27] text-[11px] hover:border-[#9A3412]"
-                            title="کپی ساختار پیوست ابسیدین ![[...]]"
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[#E2E8F0] dark:border-[#1E293B] text-[11px] hover:border-[#1E40AF]"
                           >
                             {copiedId === asset.id ? (
                               <>
-                                <Check className="w-3 h-3 text-[#14532D]" />
-                                <span>کپی شد</span>
+                                <Check className="w-3 h-3 text-[#0284C7]" />
+                                <span>{t('common.copied')}</span>
                               </>
                             ) : (
                               <>
                                 <Copy className="w-3 h-3" />
-                                <span>کپی ساختار پیوست</span>
+                                <span>{t('files.copy_link')}</span>
                               </>
                             )}
                           </button>

@@ -10,27 +10,52 @@ import {
   Server,
   CheckCircle2,
   Lock,
-  ArrowRight,
   ArrowLeft,
+  BarChart3,
+  Cookie,
+  Heart,
+  Network,
+  Clock,
+  RefreshCw,
+  FileCheck,
+  XCircle,
+  Eye,
+  Copy,
+  Check,
+  Upload,
 } from 'lucide-react';
 import type {
+  AdminCookieAnalyticsData,
   AuditLogRecord,
   FieldDefinition,
   FieldValueType,
+  PostRecord,
   TagRecord,
+  TeamServerKeyConfig,
   UserRecord,
   UserRole,
 } from '../types/folio';
-import { apiFetch, formatDateShort, setAuthToken } from '../lib/utils';
+import {
+  apiFetch,
+  formatDateShort,
+  setAuthToken,
+  VISITOR_COOKIE_NAME,
+  writeBrowserCookie,
+} from '../lib/utils';
+import { t, toPersianDigits } from '../lib/i18n';
 
 // ============================================================================
 // 1. AUTHENTICATION PAGE (/auth)
 // ============================================================================
 interface AuthLoginViewProps {
   onLoginSuccess: (user: UserRecord) => void;
+  onOpenTeamSyncModal?: () => void;
 }
 
-export const AuthLoginView: React.FC<AuthLoginViewProps> = ({ onLoginSuccess }) => {
+export const AuthLoginView: React.FC<AuthLoginViewProps> = ({
+  onLoginSuccess,
+  onOpenTeamSyncModal,
+}) => {
   const [username, setUsername] = useState('admin');
   const [password, setPassword] = useState('admin123');
   const [error, setError] = useState<string | null>(null);
@@ -48,15 +73,23 @@ export const AuthLoginView: React.FC<AuthLoginViewProps> = ({ onLoginSuccess }) 
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || 'Authentication failed');
+        setError(data.error || t('app.auth.error_login'));
         return;
       }
       if (data.token) {
         setAuthToken(data.token);
       }
+      if (data.mergedCookieHash) {
+        writeBrowserCookie(VISITOR_COOKIE_NAME, data.mergedCookieHash);
+        try {
+          localStorage.setItem(VISITOR_COOKIE_NAME, data.mergedCookieHash);
+        } catch {
+          // ignore
+        }
+      }
       onLoginSuccess(data.user);
     } catch {
-      setError('Network error while connecting to authentication service.');
+      setError(t('app.auth.error_server'));
     } finally {
       setLoading(false);
     }
@@ -64,24 +97,27 @@ export const AuthLoginView: React.FC<AuthLoginViewProps> = ({ onLoginSuccess }) 
 
   return (
     <div className="min-h-[82vh] flex items-center justify-center px-6 py-12 font-sans-ui">
-      <div className="w-full max-w-md rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6]/80 dark:bg-[#1C1917] p-8 shadow-sm space-y-6" dir="rtl">
-        <div className="space-y-1.5 border-b border-[#E7E2D8] dark:border-[#2E2A27] pb-4">
-          <div className="flex items-center gap-2 text-xs font-medium text-[#9A3412] dark:text-[#FB923C]">
+      <div
+        className="w-full max-w-md rounded-2xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/90 dark:bg-[#111A2E] p-8 shadow-sm space-y-6"
+        dir="rtl"
+      >
+        <div className="space-y-1.5 border-b border-[#E2E8F0] dark:border-[#1E293B] pb-4">
+          <div className="flex items-center gap-2 text-xs font-medium text-[#1E40AF] dark:text-[#38BDF8]">
             <Lock className="w-3.5 h-3.5" />
-            <span>سامانه کنترل دسترسی مبتنی بر نقش (RBAC)</span>
+            <span>{t('auth.page.eyebrow')}</span>
           </div>
-          <h1 className="text-2xl sm:text-3xl font-serif-display font-extrabold text-[#0C0A09] dark:text-[#FAF8F5]">
-            ورود به استودیو تحریریه فولیو
+          <h1 className="text-2xl sm:text-3xl font-serif-display font-extrabold text-[#0F172A] dark:text-[#F1F5F9]">
+            {t('auth.page.title')}
           </h1>
-          <p className="text-xs text-[#78716C] dark:text-[#A8A29E]">
-            جهت دسترسی به استودیو نگارش (<code className="font-mono-tabular" dir="ltr">/editor</code>) و مدیریت سامانه (<code className="font-mono-tabular" dir="ltr">/admin/users</code>) وارد شوید.
+          <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+            {t('auth.page.subtitle')}
           </p>
         </div>
 
-        {/* One-Click Seeded Credential Presets for Testing */}
-        <div className="p-3 rounded-md border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#141210] space-y-2">
-          <div className="text-[11px] font-medium text-[#78716C]">
-            حساب‌های آزمایشی پیش‌فرض (جهت پر کردن خودکار کلیک کنید):
+        {/* One-Click Seeded Credential Presets */}
+        <div className="p-3.5 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] space-y-2">
+          <div className="text-[11px] font-medium text-[#64748B]">
+            {t('auth.page.presets_label')}
           </div>
           <div className="grid grid-cols-2 gap-2">
             <button
@@ -90,12 +126,14 @@ export const AuthLoginView: React.FC<AuthLoginViewProps> = ({ onLoginSuccess }) 
                 setUsername('admin');
                 setPassword('admin123');
               }}
-              className="px-2.5 py-1.5 rounded border border-[#E7E2D8] dark:border-[#2E2A27] hover:border-[#9A3412] text-right transition-colors"
+              className="px-2.5 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] hover:border-[#1E40AF] dark:hover:border-[#38BDF8] text-right transition-colors"
             >
-              <div className="text-xs font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
-                مدیر ارشد (@admin)
+              <div className="text-xs font-semibold text-[#0F172A] dark:text-[#F1F5F9]">
+                {t('app.role.admin')} (@admin)
               </div>
-              <div className="text-[10px] font-mono-tabular text-[#78716C]" dir="ltr">Pass: admin123</div>
+              <div className="text-[10px] font-mono-tabular text-[#64748B]" dir="ltr">
+                admin123
+              </div>
             </button>
 
             <button
@@ -104,47 +142,49 @@ export const AuthLoginView: React.FC<AuthLoginViewProps> = ({ onLoginSuccess }) 
                 setUsername('elena');
                 setPassword('editor123');
               }}
-              className="px-2.5 py-1.5 rounded border border-[#E7E2D8] dark:border-[#2E2A27] hover:border-[#9A3412] text-right transition-colors"
+              className="px-2.5 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] hover:border-[#1E40AF] dark:hover:border-[#38BDF8] text-right transition-colors"
             >
-              <div className="text-xs font-semibold text-[#1C1917] dark:text-[#F5F2EB]">
-                دبیر تحریریه (@elena)
+              <div className="text-xs font-semibold text-[#0F172A] dark:text-[#F1F5F9]">
+                {t('app.role.editor')} (@elena)
               </div>
-              <div className="text-[10px] font-mono-tabular text-[#78716C]" dir="ltr">Pass: editor123</div>
+              <div className="text-[10px] font-mono-tabular text-[#64748B]" dir="ltr">
+                editor123
+              </div>
             </button>
           </div>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-1.5">
-            <label className="block text-xs font-medium text-[#1C1917] dark:text-[#F5F2EB]">
-              نام کاربری
+            <label className="block text-xs font-medium text-[#0F172A] dark:text-[#F1F5F9]">
+              {t('modal.auth.username')}
             </label>
             <input
               type="text"
               required
               value={username}
               onChange={(e) => setUsername(e.target.value)}
-              className="w-full px-3 py-2 rounded-md border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#141210] text-sm font-mono-tabular focus:outline-none focus:border-[#9A3412]"
+              className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-sm font-mono-tabular focus:outline-none focus:border-[#1E40AF]"
               dir="ltr"
             />
           </div>
 
           <div className="space-y-1.5">
-            <label className="block text-xs font-medium text-[#1C1917] dark:text-[#F5F2EB]">
-              رمز عبور
+            <label className="block text-xs font-medium text-[#0F172A] dark:text-[#F1F5F9]">
+              {t('modal.auth.password')}
             </label>
             <input
               type="password"
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="w-full px-3 py-2 rounded-md border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#141210] text-sm font-mono-tabular focus:outline-none focus:border-[#9A3412]"
+              className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-sm font-mono-tabular focus:outline-none focus:border-[#1E40AF]"
               dir="ltr"
             />
           </div>
 
           {error && (
-            <div className="p-3 rounded border border-red-500/30 bg-red-500/10 text-xs text-red-700 dark:text-red-300">
+            <div className="p-3 rounded-lg border border-red-500/30 bg-red-500/10 text-xs text-red-700 dark:text-red-300">
               {error}
             </div>
           )}
@@ -152,38 +192,78 @@ export const AuthLoginView: React.FC<AuthLoginViewProps> = ({ onLoginSuccess }) 
           <button
             type="submit"
             disabled={loading}
-            className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-md bg-[#9A3412] text-white text-xs font-semibold hover:bg-[#7C2D12] disabled:opacity-50 transition-colors shadow-sm"
+            className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg bg-[#1E40AF] text-white text-xs font-semibold hover:bg-[#1E3A8A] disabled:opacity-50 transition-colors shadow-sm"
           >
-            <span>{loading ? 'در حال بررسی اطلاعات کاربری…' : 'ورود به استودیو تحریریه'}</span>
+            <span>{loading ? t('auth.page.submitting') : t('auth.page.submit_btn')}</span>
             <ArrowLeft className="w-3.5 h-3.5" />
           </button>
         </form>
+
+        {onOpenTeamSyncModal && (
+          <div className="pt-4 border-t border-[#E2E8F0] dark:border-[#1E293B] space-y-2">
+            <div className="text-[11px] text-[#64748B]">
+              {t('auth.page.team_sync_hint')}
+            </div>
+            <button
+              type="button"
+              onClick={onOpenTeamSyncModal}
+              className="w-full inline-flex items-center justify-center gap-2 py-2 px-3 rounded-lg border border-[#1E40AF]/40 bg-[#1E40AF]/10 text-[#1E40AF] dark:text-[#38BDF8] text-xs font-semibold hover:bg-[#1E40AF]/20 transition-colors"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              <span>{t('auth.page.team_sync_btn')}</span>
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
 };
 
 // ============================================================================
-// 2. ADMIN DASHBOARD (/admin/users — Users RBAC, Dynamic Fields, Tags & AAA Audit)
+// 2. ADMIN DASHBOARD (/admin/users)
 // ============================================================================
 interface AdminDashboardProps {
   currentUser: UserRecord;
+  posts?: PostRecord[];
   fieldDefinitions: FieldDefinition[];
   tags: TagRecord[];
   onRefreshSchema: () => void;
+  onOpenEditor?: (postId: string) => void;
+  onPreviewPost?: (postId: string) => void;
 }
 
 export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
   currentUser,
+  posts = [],
   fieldDefinitions,
   tags,
   onRefreshSchema,
+  onOpenEditor,
 }) => {
-  const [activeSection, setActiveSection] = useState<'users' | 'fields' | 'airgap'>('users');
+  const [activeSection, setActiveSection] = useState<
+    'moderation' | 'users' | 'fields' | 'analytics' | 'airgap'
+  >('moderation');
   const [users, setUsers] = useState<UserRecord[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogRecord[]>([]);
+  const [analyticsData, setAnalyticsData] = useState<AdminCookieAnalyticsData | null>(null);
+  const [analyticsLoading, setAnalyticsLoading] = useState<boolean>(false);
 
-  // Create User State
+  const [teamKeysConfig, setTeamKeysConfig] = useState<TeamServerKeyConfig>({
+    adminMasterKey: 'FOLIO-ADMIN-MASTER-2026',
+    writerInviteKey: 'FOLIO-WRITER-INVITE-2026',
+    requireReviewForWriters: true,
+    updatedAt: '',
+  });
+  const [keysFeedback, setKeysFeedback] = useState<string | null>(null);
+  const [keysError, setKeysError] = useState<string | null>(null);
+  const [copiedKeyId, setCopiedKeyId] = useState<string | null>(null);
+  const [queueFilter, setQueueFilter] = useState<'PENDING_REVIEW' | 'REJECTED' | 'RELEASED'>(
+    'PENDING_REVIEW'
+  );
+  const [reviewNotesDraft, setReviewNotesDraft] = useState<Record<string, string>>({});
+  const [expandedPostPreviewId, setExpandedPostPreviewId] = useState<string | null>(null);
+  const [reviewingPostId, setReviewingPostId] = useState<string | null>(null);
+
   const [newUsername, setNewUsername] = useState('');
   const [newDisplayName, setNewDisplayName] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -191,15 +271,16 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
   const [userFeedback, setUserFeedback] = useState<string | null>(null);
   const [userError, setUserError] = useState<string | null>(null);
 
-  // Create Dynamic Field State
   const [fieldName, setFieldName] = useState('');
   const [fieldLabel, setFieldLabel] = useState('');
   const [fieldType, setFieldType] = useState<FieldValueType>('STRING');
   const [fieldOptions, setFieldOptions] = useState('');
   const [fieldError, setFieldError] = useState<string | null>(null);
 
-  // Create Tag State
   const [newTagName, setNewTagName] = useState('');
+  const [newTagDescription, setNewTagDescription] = useState('');
+  const [editingTagId, setEditingTagId] = useState<string | null>(null);
+  const [editingTagDesc, setEditingTagDesc] = useState<string>('');
 
   const fetchUsersAndAudit = async () => {
     const res = await apiFetch('/api/admin/users');
@@ -210,9 +291,93 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
     }
   };
 
+  const fetchTeamKeys = async () => {
+    const res = await apiFetch('/api/admin/team-keys');
+    if (res.ok) {
+      const data = await res.json();
+      if (data.config) setTeamKeysConfig(data.config);
+    }
+  };
+
+  const fetchCookieAnalytics = async () => {
+    setAnalyticsLoading(true);
+    try {
+      const res = await apiFetch('/api/admin/analytics');
+      if (res.ok) {
+        const data = await res.json();
+        setAnalyticsData(data);
+      }
+    } finally {
+      setAnalyticsLoading(false);
+    }
+  };
+
   useEffect(() => {
     fetchUsersAndAudit();
+    fetchTeamKeys();
+    fetchCookieAnalytics();
   }, []);
+
+  const handleSaveTeamKeys = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setKeysFeedback(null);
+    setKeysError(null);
+    const res = await apiFetch('/api/admin/team-keys', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(teamKeysConfig),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setKeysError(data.error || t('admin.keys.save_error'));
+      return;
+    }
+    if (data.config) setTeamKeysConfig(data.config);
+    setKeysFeedback(t('admin.keys.save_success'));
+    fetchUsersAndAudit();
+  };
+
+  const handleRotateKey = (target: 'admin' | 'writer') => {
+    const randomSuffix = Math.random().toString(36).substring(2, 8).toUpperCase();
+    if (target === 'admin') {
+      setTeamKeysConfig((prev) => ({
+        ...prev,
+        adminMasterKey: `FOLIO-ADMIN-${randomSuffix}`,
+      }));
+    } else {
+      setTeamKeysConfig((prev) => ({
+        ...prev,
+        writerInviteKey: `FOLIO-WRITER-${randomSuffix}`,
+      }));
+    }
+  };
+
+  const handleCopyKey = (value: string, id: string) => {
+    navigator.clipboard?.writeText(value).catch(() => {});
+    setCopiedKeyId(id);
+    setTimeout(() => setCopiedKeyId(null), 2000);
+  };
+
+  const handleReviewPost = async (postId: string, decision: 'APPROVE' | 'REJECT') => {
+    setReviewingPostId(postId);
+    try {
+      const note = reviewNotesDraft[postId] || '';
+      const res = await apiFetch(`/api/admin/posts/${postId}/review`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          decision,
+          reviewNote: note,
+        }),
+      });
+      if (res.ok) {
+        onRefreshSchema();
+        fetchUsersAndAudit();
+      }
+    } finally {
+      setReviewingPostId(null);
+    }
+  };
 
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -231,13 +396,17 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
     });
     const data = await res.json();
     if (!res.ok) {
-      setUserError(data.error || 'Could not create user');
+      setUserError(data.error || t('admin.users.create_error'));
       return;
     }
     setNewUsername('');
     setNewDisplayName('');
     setNewPassword('');
-    setUserFeedback(`Created ${data.user.role} account @${data.user.username}. They can now sign in at /auth.`);
+    setUserFeedback(
+      t('admin.users.create_success', {
+        username: data.user.username,
+      })
+    );
     fetchUsersAndAudit();
   };
 
@@ -291,7 +460,7 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
     });
     const data = await res.json();
     if (!res.ok) {
-      setFieldError(data.error || 'Failed to create field');
+      setFieldError(data.error || t('admin.fields.create_error'));
       return;
     }
     setFieldName('');
@@ -312,9 +481,26 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
     await apiFetch('/api/admin/tags', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: newTagName.trim() }),
+      body: JSON.stringify({
+        name: newTagName.trim(),
+        description: newTagDescription.trim(),
+      }),
     });
     setNewTagName('');
+    setNewTagDescription('');
+    onRefreshSchema();
+  };
+
+  const handleSaveTagDescription = async (tagId: string) => {
+    await apiFetch(`/api/admin/tags/${tagId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        description: editingTagDesc.trim(),
+      }),
+    });
+    setEditingTagId(null);
+    setEditingTagDesc('');
     onRefreshSchema();
   };
 
@@ -326,203 +512,610 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
   return (
     <div className="max-w-7xl mx-auto px-6 py-8 font-sans-ui space-y-8" dir="rtl">
       {/* Header & Section Switcher */}
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E7E2D8] dark:border-[#2E2A27] pb-5">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E2E8F0] dark:border-[#1E293B] pb-5">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-serif-display font-extrabold text-[#0C0A09] dark:text-[#FAF8F5]">
-            پیشخوان مدیریت — کاربران، فیلدهای پویا و برچسب‌ها
+          <h1 className="text-2xl sm:text-3xl font-serif-display font-extrabold text-[#0F172A] dark:text-[#F1F5F9]">
+            {t('admin.header.title')}
           </h1>
-          <p className="text-xs text-[#78716C] mt-0.5">
-            مسیر: <code className="font-mono-tabular" dir="ltr">/admin/users</code> · وارد شده با حساب مدیر ارشد: <strong>@{currentUser.username}</strong>
+          <p className="text-xs text-[#64748B] mt-0.5">
+            {t('admin.header.logged_in_as', { username: currentUser.username })}
           </p>
         </div>
 
-        <div className="flex items-center gap-1 p-1 rounded-md bg-[#EBE6DF] dark:bg-[#262320] border border-[#E7E2D8] dark:border-[#2E2A27]">
+        <div className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-[#F1F5F9] dark:bg-[#111A2E] border border-[#E2E8F0] dark:border-[#1E293B]">
+          <button
+            type="button"
+            onClick={() => setActiveSection('moderation')}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+              activeSection === 'moderation'
+                ? 'bg-[#F8FAFC] dark:bg-[#0B111E] text-[#1E40AF] dark:text-[#38BDF8] shadow-2xs font-semibold'
+                : 'text-[#64748B] hover:text-[#0F172A]'
+            }`}
+          >
+            <FileCheck className="w-3.5 h-3.5" />
+            <span>
+              {t('admin.tab.moderation', {
+                count: toPersianDigits(
+                  posts.filter((p) => p.status === 'PENDING_REVIEW').length
+                ),
+              })}
+            </span>
+          </button>
+
           <button
             type="button"
             onClick={() => setActiveSection('users')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
               activeSection === 'users'
-                ? 'bg-[#FBF9F5] dark:bg-[#141210] text-[#1C1917] dark:text-[#F5F2EB] shadow-2xs font-semibold'
-                : 'text-[#78716C] hover:text-[#1C1917]'
+                ? 'bg-[#F8FAFC] dark:bg-[#0B111E] text-[#1E40AF] dark:text-[#38BDF8] shadow-2xs font-semibold'
+                : 'text-[#64748B] hover:text-[#0F172A]'
             }`}
           >
-            <Shield className="w-3.5 h-3.5 text-[#9A3412]" />
-            <span>کاربران و ثبت رویدادها ({users.length})</span>
+            <Shield className="w-3.5 h-3.5" />
+            <span>
+              {t('admin.tab.users', { count: toPersianDigits(users.length) })}
+            </span>
           </button>
 
           <button
             type="button"
             onClick={() => setActiveSection('fields')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
               activeSection === 'fields'
-                ? 'bg-[#FBF9F5] dark:bg-[#141210] text-[#1C1917] dark:text-[#F5F2EB] shadow-2xs font-semibold'
-                : 'text-[#78716C] hover:text-[#1C1917]'
+                ? 'bg-[#F8FAFC] dark:bg-[#0B111E] text-[#1E40AF] dark:text-[#38BDF8] shadow-2xs font-semibold'
+                : 'text-[#64748B] hover:text-[#0F172A]'
             }`}
           >
-            <Sliders className="w-3.5 h-3.5 text-[#9A3412]" />
-            <span>فیلدهای پویا و برچسب‌ها ({fieldDefinitions.length})</span>
+            <Sliders className="w-3.5 h-3.5" />
+            <span>
+              {t('admin.tab.fields', { count: toPersianDigits(fieldDefinitions.length) })}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setActiveSection('analytics');
+              fetchCookieAnalytics();
+            }}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+              activeSection === 'analytics'
+                ? 'bg-[#F8FAFC] dark:bg-[#0B111E] text-[#1E40AF] dark:text-[#38BDF8] shadow-2xs font-semibold'
+                : 'text-[#64748B] hover:text-[#0F172A]'
+            }`}
+          >
+            <BarChart3 className="w-3.5 h-3.5" />
+            <span>
+              {t('admin.tab.analytics', {
+                count: toPersianDigits(analyticsData?.summary.totalVisitors || 0),
+              })}
+            </span>
           </button>
 
           <button
             type="button"
             onClick={() => setActiveSection('airgap')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
               activeSection === 'airgap'
-                ? 'bg-[#FBF9F5] dark:bg-[#141210] text-[#1C1917] dark:text-[#F5F2EB] shadow-2xs font-semibold'
-                : 'text-[#78716C] hover:text-[#1C1917]'
+                ? 'bg-[#F8FAFC] dark:bg-[#0B111E] text-[#1E40AF] dark:text-[#38BDF8] shadow-2xs font-semibold'
+                : 'text-[#64748B] hover:text-[#0F172A]'
             }`}
           >
-            <Server className="w-3.5 h-3.5 text-[#9A3412]" />
-            <span>معماری محلی و داکر (Docker)</span>
+            <Server className="w-3.5 h-3.5" />
+            <span>{t('admin.tab.architecture')}</span>
           </button>
         </div>
       </div>
 
-      {/* SECTION 1: USER MANAGEMENT & AAA AUDIT LOGS */}
+      {/* SECTION 0: POST MODERATION QUEUE & DUAL-KEY TEAM SERVER GOVERNANCE */}
+      {activeSection === 'moderation' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+          <div className="lg:col-span-4 space-y-6">
+            <form
+              onSubmit={handleSaveTeamKeys}
+              className="p-5 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/70 dark:bg-[#111A2E] space-y-4"
+            >
+              <div className="flex items-center gap-2 border-b border-[#E2E8F0] dark:border-[#1E293B] pb-3">
+                <KeyRound className="w-4 h-4 text-[#1E40AF] dark:text-[#38BDF8]" />
+                <h2 className="text-sm font-semibold">{t('admin.keys.title')}</h2>
+              </div>
+
+              <p className="text-xs text-[#64748B] leading-relaxed">
+                {t('admin.keys.subtitle')}
+              </p>
+
+              {/* Writer Invite Key */}
+              <div className="space-y-1.5 p-3.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E]">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-semibold text-[#0F172A] dark:text-[#F1F5F9]">
+                    {t('admin.keys.writer_label')}
+                  </label>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => handleCopyKey(teamKeysConfig.writerInviteKey, 'writer')}
+                      className="text-[11px] text-[#1E40AF] dark:text-[#38BDF8] inline-flex items-center gap-1 hover:underline"
+                    >
+                      {copiedKeyId === 'writer' ? (
+                        <>
+                          <Check className="w-3 h-3" />
+                          <span>{t('common.copied')}</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3 h-3" />
+                          <span>{t('admin.keys.copy')}</span>
+                        </>
+                      )}
+                    </button>
+                    <span className="text-[#CBD5E1]">·</span>
+                    <button
+                      type="button"
+                      onClick={() => handleRotateKey('writer')}
+                      className="text-[11px] text-[#64748B] hover:text-[#0F172A]"
+                    >
+                      {t('admin.keys.rotate')}
+                    </button>
+                  </div>
+                </div>
+                <input
+                  type="text"
+                  required
+                  value={teamKeysConfig.writerInviteKey}
+                  onChange={(e) =>
+                    setTeamKeysConfig((prev) => ({ ...prev, writerInviteKey: e.target.value }))
+                  }
+                  className="w-full px-3 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/60 dark:bg-[#111A2E] text-xs font-mono-tabular"
+                  dir="ltr"
+                />
+                <div className="text-[11px] text-[#64748B]">
+                  {t('admin.keys.writer_hint')}
+                </div>
+              </div>
+
+              {/* Admin Master Key */}
+              <div className="space-y-1.5 p-3.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E]">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-semibold text-[#1E40AF] dark:text-[#38BDF8]">
+                    {t('admin.keys.admin_label')}
+                  </label>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => handleCopyKey(teamKeysConfig.adminMasterKey, 'admin')}
+                      className="text-[11px] text-[#1E40AF] dark:text-[#38BDF8] inline-flex items-center gap-1 hover:underline"
+                    >
+                      {copiedKeyId === 'admin' ? (
+                        <>
+                          <Check className="w-3 h-3" />
+                          <span>{t('common.copied')}</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3 h-3" />
+                          <span>{t('admin.keys.copy')}</span>
+                        </>
+                      )}
+                    </button>
+                    <span className="text-[#CBD5E1]">·</span>
+                    <button
+                      type="button"
+                      onClick={() => handleRotateKey('admin')}
+                      className="text-[11px] text-[#64748B] hover:text-[#0F172A]"
+                    >
+                      {t('admin.keys.rotate')}
+                    </button>
+                  </div>
+                </div>
+                <input
+                  type="text"
+                  required
+                  value={teamKeysConfig.adminMasterKey}
+                  onChange={(e) =>
+                    setTeamKeysConfig((prev) => ({ ...prev, adminMasterKey: e.target.value }))
+                  }
+                  className="w-full px-3 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/60 dark:bg-[#111A2E] text-xs font-mono-tabular"
+                  dir="ltr"
+                />
+                <div className="text-[11px] text-[#64748B]">
+                  {t('admin.keys.admin_hint')}
+                </div>
+              </div>
+
+              <label className="flex items-start gap-2.5 p-3 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] cursor-pointer text-xs">
+                <input
+                  type="checkbox"
+                  checked={teamKeysConfig.requireReviewForWriters}
+                  onChange={(e) =>
+                    setTeamKeysConfig((prev) => ({
+                      ...prev,
+                      requireReviewForWriters: e.target.checked,
+                    }))
+                  }
+                  className="mt-0.5 rounded border-[#1E40AF] text-[#1E40AF]"
+                />
+                <span>{t('admin.keys.require_review_toggle')}</span>
+              </label>
+
+              {keysFeedback && (
+                <div className="p-2.5 rounded-lg border border-emerald-600/40 bg-emerald-500/10 text-xs text-emerald-800 dark:text-emerald-300">
+                  {keysFeedback}
+                </div>
+              )}
+
+              {keysError && (
+                <div className="p-2.5 rounded-lg border border-red-500/40 bg-red-500/10 text-xs text-red-600">
+                  {keysError}
+                </div>
+              )}
+
+              <button
+                type="submit"
+                className="w-full py-2 px-4 rounded-lg bg-[#1E40AF] text-white text-xs font-semibold hover:bg-[#1E3A8A] transition-colors shadow-sm"
+              >
+                {t('admin.keys.save_btn')}
+              </button>
+            </form>
+          </div>
+
+          {/* Right 8 Cols: Editorial Moderation & Approval Queue */}
+          <div className="lg:col-span-8 space-y-5">
+            <div className="p-4 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/70 dark:bg-[#111A2E] flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-semibold text-[#0F172A] dark:text-[#F1F5F9]">
+                  {t('admin.moderation.title')}
+                </h2>
+                <p className="text-xs text-[#64748B] mt-0.5">
+                  {t('admin.moderation.subtitle')}
+                </p>
+              </div>
+
+              <div className="flex items-center gap-1 p-1 rounded-xl bg-[#E2E8F0] dark:bg-[#1E293B]">
+                {(
+                  [
+                    {
+                      id: 'PENDING_REVIEW',
+                      label: t('admin.moderation.tab_pending', {
+                        count: toPersianDigits(
+                          posts.filter((p) => p.status === 'PENDING_REVIEW').length
+                        ),
+                      }),
+                    },
+                    {
+                      id: 'REJECTED',
+                      label: t('admin.moderation.tab_rejected', {
+                        count: toPersianDigits(
+                          posts.filter((p) => p.status === 'REJECTED').length
+                        ),
+                      }),
+                    },
+                    {
+                      id: 'RELEASED',
+                      label: t('admin.moderation.tab_released', {
+                        count: toPersianDigits(
+                          posts.filter((p) => p.status === 'RELEASED').length
+                        ),
+                      }),
+                    },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setQueueFilter(tab.id)}
+                    className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                      queueFilter === tab.id
+                        ? 'bg-[#F8FAFC] dark:bg-[#0B111E] text-[#1E40AF] dark:text-[#38BDF8] shadow-2xs font-semibold'
+                        : 'text-[#64748B] hover:text-[#0F172A]'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {posts.filter((p) => p.status === queueFilter).length === 0 ? (
+              <div className="p-10 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-center space-y-2">
+                <div className="text-sm font-serif-display font-semibold text-[#0F172A] dark:text-[#F1F5F9]">
+                  {t('admin.moderation.empty_title')}
+                </div>
+                <p className="text-xs text-[#64748B]">
+                  {t('admin.moderation.empty_desc')}
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {posts
+                  .filter((p) => p.status === queueFilter)
+                  .map((post) => {
+                    const isExpanded = expandedPostPreviewId === post.id;
+                    const isBusy = reviewingPostId === post.id;
+                    const noteValue =
+                      reviewNotesDraft[post.id] !== undefined
+                        ? reviewNotesDraft[post.id]
+                        : post.reviewNote || '';
+
+                    return (
+                      <div
+                        key={post.id}
+                        className="rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] p-5 space-y-4"
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div className="space-y-1">
+                            <div className="flex flex-wrap items-center gap-2 text-xs text-[#64748B]">
+                              <span>
+                                <strong className="text-[#0F172A] dark:text-[#F1F5F9]">
+                                  {post.authorName}
+                                </strong>{' '}
+                                (@{post.authorUsername})
+                              </span>
+                              <span>·</span>
+                              <span className="font-mono-tabular">
+                                {formatDateShort(post.updatedAt)}
+                              </span>
+                            </div>
+                            <h3 className="text-lg font-serif-display font-bold text-[#0F172A] dark:text-[#F1F5F9]">
+                              {post.title}
+                            </h3>
+                            {post.fields.subtitle && (
+                              <p className="text-xs text-[#475569] dark:text-[#94A3B8]">
+                                {String(post.fields.subtitle)}
+                              </p>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setExpandedPostPreviewId(isExpanded ? null : post.id)
+                              }
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] text-xs font-medium text-[#475569] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-white"
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                              <span>
+                                {isExpanded
+                                  ? t('admin.moderation.hide_preview')
+                                  : t('admin.moderation.show_preview')}
+                              </span>
+                            </button>
+                            {onOpenEditor && (
+                              <button
+                                type="button"
+                                onClick={() => onOpenEditor(post.id)}
+                                className="px-2.5 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] text-xs font-medium text-[#1E40AF] dark:text-[#38BDF8] hover:border-[#1E40AF]"
+                              >
+                                {t('reader.edit_in_studio')}
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        <p className="text-xs text-[#334155] dark:text-[#CBD5E1] leading-relaxed bg-[#F1F5F9]/60 dark:bg-[#111A2E] p-3 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B]">
+                          <strong>{t('posts.card.abstract_label')}</strong>{' '}
+                          {String(
+                            post.fields.abstract ||
+                              post.fields.description ||
+                              '—'
+                          )}
+                        </p>
+
+                        {isExpanded && (
+                          <div className="p-4 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/40 dark:bg-[#111A2E] space-y-2.5 max-h-64 overflow-y-auto text-xs leading-relaxed">
+                            <div className="text-[11px] font-semibold text-[#1E40AF] dark:text-[#38BDF8] border-b border-[#E2E8F0] dark:border-[#1E293B] pb-1.5">
+                              {t('teamsync.blocks_count', {
+                                count: toPersianDigits(post.contentBlocks?.length || 0),
+                              })}
+                            </div>
+                            {(post.contentBlocks || []).map((blk) => (
+                              <div key={blk.id} className="text-[#0F172A] dark:text-[#F1F5F9]">
+                                {blk.type.startsWith('h') ? (
+                                  <strong className="block font-serif-display text-sm mt-2">
+                                    {blk.content}
+                                  </strong>
+                                ) : (
+                                  <p>{blk.content}</p>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+
+                        <div className="pt-3 border-t border-[#E2E8F0] dark:border-[#1E293B] space-y-3">
+                          <div className="space-y-1">
+                            <label className="block text-[11px] font-medium text-[#64748B]">
+                              {t('admin.moderation.note_label')}
+                            </label>
+                            <input
+                              type="text"
+                              value={noteValue}
+                              onChange={(e) =>
+                                setReviewNotesDraft((prev) => ({
+                                  ...prev,
+                                  [post.id]: e.target.value,
+                                }))
+                              }
+                              placeholder={t('admin.moderation.note_placeholder')}
+                              className="w-full px-3 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/50 dark:bg-[#111A2E] text-xs"
+                            />
+                          </div>
+
+                          <div className="flex flex-wrap items-center justify-end gap-2.5">
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => handleReviewPost(post.id, 'REJECT')}
+                              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg border border-red-600/40 bg-red-600/10 text-red-700 dark:text-red-300 text-xs font-semibold hover:bg-red-600/20 disabled:opacity-50 transition-colors"
+                            >
+                              <XCircle className="w-3.5 h-3.5" />
+                              <span>{t('admin.moderation.reject_btn')}</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => handleReviewPost(post.id, 'APPROVE')}
+                              className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-[#1E40AF] text-white text-xs font-semibold hover:bg-[#1E3A8A] disabled:opacity-50 transition-colors shadow-sm"
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              <span>{t('admin.moderation.approve_btn')}</span>
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* SECTION 1: USER MANAGEMENT & AUDIT LOGS */}
       {activeSection === 'users' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-          {/* Left 4 Cols: Create User Form */}
           <div className="lg:col-span-4">
             <form
               onSubmit={handleCreateUser}
-              className="p-5 rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6]/70 dark:bg-[#1C1917] space-y-4"
+              className="p-5 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/70 dark:bg-[#111A2E] space-y-4"
             >
-              <div className="flex items-center gap-2 border-b border-[#E7E2D8] dark:border-[#2E2A27] pb-3">
-                <UserPlus className="w-4 h-4 text-[#9A3412]" />
-                <h2 className="text-sm font-semibold">ایجاد حساب کاربری جدید</h2>
+              <div className="flex items-center gap-2 border-b border-[#E2E8F0] dark:border-[#1E293B] pb-3">
+                <UserPlus className="w-4 h-4 text-[#1E40AF] dark:text-[#38BDF8]" />
+                <h2 className="text-sm font-semibold">{t('admin.users.create_title')}</h2>
               </div>
 
               <div className="space-y-1">
-                <label className="block text-xs font-medium">نام کاربری (لاتین)</label>
+                <label className="block text-xs font-medium">{t('modal.auth.username')}</label>
                 <input
                   type="text"
                   required
                   value={newUsername}
                   onChange={(e) => setNewUsername(e.target.value)}
-                  placeholder="مثال: s_kiani"
-                  className="w-full px-3 py-1.5 rounded border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#141210] text-xs font-mono-tabular"
+                  placeholder="s_kiani"
+                  className="w-full px-3 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-xs font-mono-tabular"
                   dir="ltr"
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="block text-xs font-medium">نام و نام خانوادگی (نمایشی)</label>
+                <label className="block text-xs font-medium">{t('modal.auth.display_name')}</label>
                 <input
                   type="text"
                   required
                   value={newDisplayName}
                   onChange={(e) => setNewDisplayName(e.target.value)}
-                  placeholder="مثال: دکتر سهراب کیانی (پژوهشگر تاریخ)"
-                  className="w-full px-3 py-1.5 rounded border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#141210] text-xs"
+                  className="w-full px-3 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-xs"
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="block text-xs font-medium">رمز عبور اولیه</label>
+                <label className="block text-xs font-medium">{t('modal.auth.password')}</label>
                 <input
                   type="password"
                   required
                   minLength={6}
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="حداقل ۶ نویسه..."
-                  className="w-full px-3 py-1.5 rounded border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#141210] text-xs font-mono-tabular"
+                  className="w-full px-3 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-xs font-mono-tabular"
                   dir="ltr"
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="block text-xs font-medium">نقش و سطح دسترسی</label>
+                <label className="block text-xs font-medium">{t('admin.users.role_label')}</label>
                 <select
                   value={newRole}
                   onChange={(e) => setNewRole(e.target.value as UserRole)}
-                  className="w-full px-3 py-1.5 rounded border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#141210] text-xs"
+                  className="w-full px-3 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-xs"
                 >
-                  <option value="EDITOR">دبیر تحریریه (نگارش و ورود اسناد)</option>
-                  <option value="ADMIN">مدیر ارشد (مدیریت کامل کاربران و ساختارها)</option>
+                  <option value="EDITOR">{t('app.role.editor')}</option>
+                  <option value="ADMIN">{t('app.role.admin')}</option>
                 </select>
               </div>
 
               {userFeedback && (
-                <div className="p-2.5 rounded border border-[#14532D]/40 bg-[#14532D]/10 text-xs text-[#14532D] dark:text-[#4ADE80]">
+                <div className="p-2.5 rounded-lg border border-emerald-600/40 bg-emerald-500/10 text-xs text-emerald-800 dark:text-emerald-300">
                   {userFeedback}
                 </div>
               )}
 
               {userError && (
-                <div className="p-2.5 rounded border border-red-500/40 bg-red-500/10 text-xs text-red-600">
+                <div className="p-2.5 rounded-lg border border-red-500/40 bg-red-500/10 text-xs text-red-600">
                   {userError}
                 </div>
               )}
 
               <button
                 type="submit"
-                className="w-full py-2 px-4 rounded bg-[#9A3412] text-white text-xs font-medium hover:bg-[#7C2D12] transition-colors shadow-sm"
+                className="w-full py-2 px-4 rounded-lg bg-[#1E40AF] text-white text-xs font-medium hover:bg-[#1E3A8A] transition-colors shadow-sm"
               >
-                ثبت و فعال‌سازی حساب کاربری
+                {t('admin.users.create_btn')}
               </button>
             </form>
           </div>
 
-          {/* Right 8 Cols: Users Directory + AAA Security Audit Log */}
           <div className="lg:col-span-8 space-y-6">
-            <div className="rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#1C1917] overflow-hidden">
-              <div className="px-4 py-3 border-b border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6] dark:bg-[#141210] flex items-center justify-between">
-                <span className="text-xs font-semibold">فهرست کاربران و نقش‌های تحریریه</span>
-                <span className="text-[11px] font-mono-tabular text-[#78716C]" dir="ltr">
-                  PBKDF2-SHA512 + Signed Tokens
-                </span>
+            <div className="rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] overflow-hidden">
+              <div className="px-4 py-3 border-b border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9] dark:bg-[#111A2E] flex items-center justify-between">
+                <span className="text-xs font-semibold">{t('admin.users.list_title')}</span>
               </div>
               <table className="w-full text-right border-collapse text-xs">
                 <thead>
-                  <tr className="border-b border-[#E7E2D8] dark:border-[#2E2A27] text-[#78716C]">
-                    <th className="py-2.5 px-4">نام کاربری</th>
-                    <th className="py-2.5 px-4">عنوان نمایشی</th>
-                    <th className="py-2.5 px-4">نقش</th>
-                    <th className="py-2.5 px-4">وضعیت</th>
-                    <th className="py-2.5 px-4 text-left">عملیات</th>
+                  <tr className="border-b border-[#E2E8F0] dark:border-[#1E293B] text-[#64748B]">
+                    <th className="py-2.5 px-4">{t('modal.auth.username')}</th>
+                    <th className="py-2.5 px-4">{t('modal.auth.display_name')}</th>
+                    <th className="py-2.5 px-4">{t('admin.users.role_label')}</th>
+                    <th className="py-2.5 px-4">{t('admin.users.status_label')}</th>
+                    <th className="py-2.5 px-4 text-left">{t('admin.users.actions_label')}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#E7E2D8] dark:divide-[#2E2A27]">
+                <tbody className="divide-y divide-[#E2E8F0] dark:divide-[#1E293B]">
                   {users.map((u) => (
-                    <tr key={u.id} className="hover:bg-[#F4EFE6]/40 dark:hover:bg-[#262320]/40">
-                      <td className="py-2.5 px-4 font-mono-tabular font-medium" dir="ltr">@{u.username}</td>
+                    <tr key={u.id} className="hover:bg-[#F1F5F9]/50 dark:hover:bg-[#111A2E]/50">
+                      <td className="py-2.5 px-4 font-mono-tabular font-medium" dir="ltr">
+                        @{u.username}
+                      </td>
                       <td className="py-2.5 px-4">{u.displayName}</td>
-                      <td className="py-2.5 px-4 font-mono-tabular">
+                      <td className="py-2.5 px-4">
                         <span
                           className={
                             u.role === 'ADMIN'
-                              ? 'text-[#9A3412] dark:text-[#FB923C] font-semibold'
-                              : 'text-[#1C1917] dark:text-[#F5F2EB]'
+                              ? 'text-[#1E40AF] dark:text-[#38BDF8] font-semibold'
+                              : 'text-[#0F172A] dark:text-[#F1F5F9]'
                           }
                         >
-                          {u.role === 'ADMIN' ? 'مدیر ارشد' : 'دبیر تحریریه'}
+                          {u.role === 'ADMIN' ? t('app.role.admin') : t('app.role.editor')}
                         </span>
                       </td>
                       <td className="py-2.5 px-4">
                         {u.isActive ? (
-                          <span className="text-[#14532D] dark:text-[#4ADE80] font-medium">
-                            فعال
+                          <span className="text-emerald-700 dark:text-emerald-400 font-medium">
+                            {t('admin.users.active')}
                           </span>
                         ) : (
-                          <span className="text-red-600">معلق</span>
+                          <span className="text-red-600">{t('admin.users.suspended')}</span>
                         )}
                       </td>
                       <td className="py-2.5 px-4 text-left space-x-2 space-x-reverse">
                         <button
                           type="button"
                           onClick={() => handleToggleUserRole(u)}
-                          className="px-2 py-1 rounded border border-[#E7E2D8] dark:border-[#2E2A27] text-[11px] hover:border-[#9A3412]"
+                          className="px-2 py-1 rounded border border-[#E2E8F0] dark:border-[#1E293B] text-[11px] hover:border-[#1E40AF]"
                         >
-                          تغییر به {u.role === 'ADMIN' ? 'دبیر' : 'مدیر'}
+                          {u.role === 'ADMIN'
+                            ? t('admin.users.switch_to_editor')
+                            : t('admin.users.switch_to_admin')}
                         </button>
                         {u.username !== 'admin' && (
                           <button
                             type="button"
                             onClick={() => handleToggleUserActive(u)}
-                            className="px-2 py-1 rounded border border-[#E7E2D8] dark:border-[#2E2A27] text-[11px] hover:border-red-600"
+                            className="px-2 py-1 rounded border border-[#E2E8F0] dark:border-[#1E293B] text-[11px] hover:border-red-600"
                           >
-                            {u.isActive ? 'تعلیق' : 'فعال‌سازی'}
+                            {u.isActive
+                              ? t('admin.users.suspend_btn')
+                              : t('admin.users.activate_btn')}
                           </button>
                         )}
                       </td>
@@ -532,27 +1125,27 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
               </table>
             </div>
 
-            {/* AAA Accounting / Audit Log */}
-            <div className="rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#1C1917] overflow-hidden">
-              <div className="px-4 py-3 border-b border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6] dark:bg-[#141210] flex items-center justify-between">
-                <span className="text-xs font-semibold">
-                  دفتر ثبت رویدادهای امنیتی و تغییرات تحریریه (Audit Log)
-                </span>
-                <KeyRound className="w-3.5 h-3.5 text-[#78716C]" />
+            {/* Audit Log */}
+            <div className="rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] overflow-hidden">
+              <div className="px-4 py-3 border-b border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9] dark:bg-[#111A2E] flex items-center justify-between">
+                <span className="text-xs font-semibold">{t('admin.audit.title')}</span>
+                <KeyRound className="w-3.5 h-3.5 text-[#64748B]" />
               </div>
-              <div className="max-h-56 overflow-y-auto divide-y divide-[#E7E2D8] dark:divide-[#2E2A27] text-xs">
+              <div className="max-h-56 overflow-y-auto divide-y divide-[#E2E8F0] dark:divide-[#1E293B] text-xs">
                 {auditLogs.map((log) => (
                   <div key={log.id} className="px-4 py-2 flex items-center justify-between gap-4">
                     <div className="flex items-center gap-2 truncate">
-                      <span className="font-mono-tabular font-semibold text-[#9A3412]">
+                      <span className="font-mono-tabular font-semibold text-[#1E40AF] dark:text-[#38BDF8]">
                         {log.action}
                       </span>
-                      <span className="text-[#78716C]" dir="ltr">@{log.username}</span>
-                      <span className="text-[#292524] dark:text-[#E7E5E4] truncate">
+                      <span className="text-[#64748B]" dir="ltr">
+                        @{log.username}
+                      </span>
+                      <span className="text-[#334155] dark:text-[#CBD5E1] truncate">
                         — {log.details}
                       </span>
                     </div>
-                    <span className="text-[11px] font-mono-tabular text-[#78716C] shrink-0">
+                    <span className="text-[11px] font-mono-tabular text-[#64748B] shrink-0">
                       {formatDateShort(log.createdAt)}
                     </span>
                   </div>
@@ -566,156 +1159,145 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
       {/* SECTION 2: DYNAMIC FIELDS SCHEMA BUILDER & TAG MANAGEMENT */}
       {activeSection === 'fields' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-          {/* Left 5 Cols: Create Dynamic Field + Create Tag */}
           <div className="lg:col-span-5 space-y-6">
             <form
               onSubmit={handleCreateField}
-              className="p-5 rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6]/70 dark:bg-[#1C1917] space-y-4"
+              className="p-5 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/70 dark:bg-[#111A2E] space-y-4"
             >
-              <div className="border-b border-[#E7E2D8] dark:border-[#2E2A27] pb-3">
-                <h2 className="text-sm font-semibold">تعریف فیلد فراداده‌ای جدید برای اسناد</h2>
-                <p className="text-xs text-[#78716C] mt-1">
-                  فیلدهای جدید به نوار کناری استودیو افزوده شده و فیلترهای جستجوی آن به طور خودکار در صفحه اصلی فعال می‌گردد.
-                </p>
+              <div className="border-b border-[#E2E8F0] dark:border-[#1E293B] pb-3">
+                <h2 className="text-sm font-semibold">{t('admin.fields.create_title')}</h2>
+                <p className="text-xs text-[#64748B] mt-1">{t('admin.fields.create_desc')}</p>
               </div>
 
               <div className="space-y-1">
-                <label className="block text-xs font-medium">عنوان فیلد (نمایش به کاربر)</label>
+                <label className="block text-xs font-medium">{t('admin.fields.label_input')}</label>
                 <input
                   type="text"
                   required
                   value={fieldLabel}
                   onChange={(e) => setFieldLabel(e.target.value)}
-                  placeholder="مثال: سده تاریخی، محل کاوش یا موزه نگهدارنده"
-                  className="w-full px-3 py-1.5 rounded border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#141210] text-xs"
+                  className="w-full px-3 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-xs"
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="block text-xs font-medium">
-                  شناسه فیلد (اختیاری — در صورت خالی بودن خودکار ایجاد می‌شود)
-                </label>
+                <label className="block text-xs font-medium">{t('admin.fields.key_input')}</label>
                 <input
                   type="text"
                   value={fieldName}
                   onChange={(e) => setFieldName(e.target.value)}
-                  placeholder="e.g. historicalCentury"
-                  className="w-full px-3 py-1.5 rounded border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#141210] text-xs font-mono-tabular"
+                  placeholder="historicalCentury"
+                  className="w-full px-3 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-xs font-mono-tabular"
                   dir="ltr"
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="block text-xs font-medium">نوع داده</label>
+                <label className="block text-xs font-medium">{t('admin.fields.type_input')}</label>
                 <select
                   value={fieldType}
                   onChange={(e) => setFieldType(e.target.value as FieldValueType)}
-                  className="w-full px-3 py-1.5 rounded border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#141210] text-xs"
+                  className="w-full px-3 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-xs"
                 >
-                  <option value="STRING">متن ساده (STRING)</option>
-                  <option value="NUMBER">عدد و معیار مقداری (NUMBER)</option>
-                  <option value="DATE">تاریخ و سال (DATE)</option>
-                  <option value="KEYWORD">کلیدواژه و دسته‌بندی موضوعی (KEYWORD)</option>
+                  <option value="STRING">STRING</option>
+                  <option value="NUMBER">NUMBER</option>
+                  <option value="DATE">DATE</option>
+                  <option value="KEYWORD">KEYWORD</option>
                 </select>
               </div>
 
               {fieldType === 'KEYWORD' && (
                 <div className="space-y-1">
                   <label className="block text-xs font-medium">
-                    گزینه‌های پیشنهادی کلیدواژه (با ویرگول جدا کنید)
+                    {t('admin.fields.options_input')}
                   </label>
                   <input
                     type="text"
                     value={fieldOptions}
                     onChange={(e) => setFieldOptions(e.target.value)}
-                    placeholder="مثال: سلجوقی، ایلخانی، صفوی، تیموری"
-                    className="w-full px-3 py-1.5 rounded border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#141210] text-xs"
+                    className="w-full px-3 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-xs"
                   />
                 </div>
               )}
 
               {fieldError && (
-                <div className="p-2.5 rounded border border-red-500/40 bg-red-500/10 text-xs text-red-600">
+                <div className="p-2.5 rounded-lg border border-red-500/40 bg-red-500/10 text-xs text-red-600">
                   {fieldError}
                 </div>
               )}
 
               <button
                 type="submit"
-                className="w-full inline-flex items-center justify-center gap-1.5 py-2 px-4 rounded bg-[#9A3412] text-white text-xs font-medium hover:bg-[#7C2D12] shadow-sm"
+                className="w-full inline-flex items-center justify-center gap-1.5 py-2 px-4 rounded-lg bg-[#1E40AF] text-white text-xs font-medium hover:bg-[#1E3A8A] shadow-sm"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>افزودن فیلد به ساختار اسناد</span>
+                <span>{t('admin.fields.add_btn')}</span>
               </button>
             </form>
 
             {/* Define Tag Form */}
             <form
               onSubmit={handleCreateTag}
-              className="p-5 rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6]/70 dark:bg-[#1C1917] space-y-3"
+              className="p-5 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/70 dark:bg-[#111A2E] space-y-3"
             >
               <div className="flex items-center gap-2">
-                <TagIcon className="w-4 h-4 text-[#9A3412]" />
-                <h2 className="text-sm font-semibold">ایجاد برچسب موضوعی جدید</h2>
+                <TagIcon className="w-4 h-4 text-[#1E40AF] dark:text-[#38BDF8]" />
+                <h2 className="text-sm font-semibold">{t('admin.tags.create_title')}</h2>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="space-y-2.5">
                 <input
                   type="text"
                   value={newTagName}
                   onChange={(e) => setNewTagName(e.target.value)}
-                  placeholder="نام برچسب جدید (مانند: گچ‌بری)..."
-                  className="flex-1 px-3 py-1.5 rounded border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#141210] text-xs"
+                  placeholder={t('admin.tags.name_placeholder')}
+                  className="w-full px-3 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-xs"
+                />
+                <textarea
+                  rows={2}
+                  value={newTagDescription}
+                  onChange={(e) => setNewTagDescription(e.target.value)}
+                  placeholder={t('admin.tags.desc_placeholder')}
+                  className="w-full px-3 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-xs leading-relaxed"
                 />
                 <button
                   type="submit"
-                  className="px-3.5 py-1.5 rounded bg-[#9A3412] text-white text-xs font-medium hover:bg-[#7C2D12] whitespace-nowrap shadow-sm"
+                  className="w-full py-2 px-3.5 rounded-lg bg-[#1E40AF] text-white text-xs font-medium hover:bg-[#1E3A8A] whitespace-nowrap shadow-sm"
                 >
-                  افزودن برچسب
+                  {t('admin.tags.add_btn')}
                 </button>
               </div>
             </form>
           </div>
 
-          {/* Right 7 Cols: Active Dynamic Fields Schema & Tags */}
           <div className="lg:col-span-7 space-y-6">
-            <div className="rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#1C1917] overflow-hidden">
-              <div className="px-4 py-3 border-b border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6] dark:bg-[#141210] flex items-center justify-between">
-                <span className="text-xs font-semibold">
-                  فیلدهای فعال فراداده اسناد
-                </span>
-                <span className="text-[11px] font-mono-tabular text-[#78716C]">
-                  پشتیبانی از انواع: متنی · عددی · تاریخی · کلیدواژه
-                </span>
+            <div className="rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] overflow-hidden">
+              <div className="px-4 py-3 border-b border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9] dark:bg-[#111A2E] flex items-center justify-between">
+                <span className="text-xs font-semibold">{t('admin.fields.active_title')}</span>
               </div>
               <table className="w-full text-right border-collapse text-xs">
                 <thead>
-                  <tr className="border-b border-[#E7E2D8] dark:border-[#2E2A27] text-[#78716C]">
-                    <th className="py-2.5 px-4">عنوان فیلد</th>
-                    <th className="py-2.5 px-4">کلید سامانه</th>
-                    <th className="py-2.5 px-4">نوع مقدار</th>
-                    <th className="py-2.5 px-4 text-left">عملیات</th>
+                  <tr className="border-b border-[#E2E8F0] dark:border-[#1E293B] text-[#64748B]">
+                    <th className="py-2.5 px-4">{t('admin.fields.label_input')}</th>
+                    <th className="py-2.5 px-4">{t('admin.fields.key_input')}</th>
+                    <th className="py-2.5 px-4">{t('admin.fields.type_input')}</th>
+                    <th className="py-2.5 px-4 text-left">{t('admin.users.actions_label')}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#E7E2D8] dark:divide-[#2E2A27]">
+                <tbody className="divide-y divide-[#E2E8F0] dark:divide-[#1E293B]">
                   {fieldDefinitions.map((f) => (
                     <tr key={f.id}>
-                      <td className="py-2.5 px-4 font-medium">
-                        {f.label}
-                        {f.isDefault && (
-                          <span className="mr-2 text-[10px] font-mono-tabular text-[#9A3412]">
-                            [پیش‌فرض سامانه]
-                          </span>
-                        )}
+                      <td className="py-2.5 px-4 font-medium">{f.label}</td>
+                      <td className="py-2.5 px-4 font-mono-tabular text-[#64748B]" dir="ltr">
+                        {f.name}
                       </td>
-                      <td className="py-2.5 px-4 font-mono-tabular text-[#78716C]" dir="ltr">{f.name}</td>
                       <td className="py-2.5 px-4 font-mono-tabular">{f.type}</td>
                       <td className="py-2.5 px-4 text-left">
                         {!f.isDefault && (
                           <button
                             type="button"
                             onClick={() => handleDeleteField(f.id)}
-                            className="p-1 text-[#78716C] hover:text-red-600"
-                            title="حذف فیلد"
+                            className="p-1 text-[#64748B] hover:text-red-600"
+                            title={t('common.delete')}
                           >
                             <Trash2 className="w-3.5 h-3.5 inline" />
                           </button>
@@ -727,64 +1309,249 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
               </table>
             </div>
 
-            {/* Tags List */}
-            <div className="p-5 rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#FBF9F5] dark:bg-[#1C1917] space-y-3">
-              <div className="text-xs font-semibold">برچسب‌های موضوعی ثبت‌شده ({tags.length})</div>
-              <div className="flex flex-wrap gap-2">
-                {tags.map((t) => (
-                  <div
-                    key={t.id}
-                    className="inline-flex items-center gap-2 px-3 py-1.5 rounded border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6] dark:bg-[#141210] text-xs"
-                  >
-                    <span>#{t.name}</span>
-                    <span className="font-mono-tabular text-[11px] text-[#78716C]">
-                      ({t.postCount || 0})
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteTag(t.id)}
-                      className="text-[#78716C] hover:text-red-600"
+            <div className="p-5 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold">
+                  {t('admin.tags.list_title', { count: toPersianDigits(tags.length) })}
+                </span>
+              </div>
+              <div className="space-y-2.5">
+                {tags.map((tagItem) => {
+                  const isEditingThis = editingTagId === tagItem.id;
+                  return (
+                    <div
+                      key={tagItem.id}
+                      className="p-3 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/70 dark:bg-[#111A2E] text-xs space-y-2"
                     >
-                      ×
-                    </button>
-                  </div>
-                ))}
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 font-semibold text-[#0F172A] dark:text-[#F1F5F9]">
+                          <span>#{tagItem.name}</span>
+                          <span className="font-mono-tabular text-[11px] font-normal text-[#64748B]">
+                            ({t('common.articles_count', { count: toPersianDigits(tagItem.postCount || 0) })})
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (isEditingThis) {
+                                setEditingTagId(null);
+                              } else {
+                                setEditingTagId(tagItem.id);
+                                setEditingTagDesc(tagItem.description || '');
+                              }
+                            }}
+                            className="px-2 py-0.5 rounded border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-[11px] text-[#1E40AF] dark:text-[#38BDF8] hover:border-[#1E40AF]"
+                          >
+                            {isEditingThis ? t('common.cancel') : t('common.edit')}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteTag(tagItem.id)}
+                            className="text-[#64748B] hover:text-red-600 px-1"
+                            title={t('common.delete')}
+                          >
+                            ×
+                          </button>
+                        </div>
+                      </div>
+
+                      {isEditingThis ? (
+                        <div className="space-y-2 pt-1">
+                          <textarea
+                            rows={2}
+                            value={editingTagDesc}
+                            onChange={(e) => setEditingTagDesc(e.target.value)}
+                            className="w-full p-2 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-xs leading-relaxed"
+                          />
+                          <div className="flex justify-end">
+                            <button
+                              type="button"
+                              onClick={() => handleSaveTagDescription(tagItem.id)}
+                              className="px-3 py-1 rounded-lg bg-[#1E40AF] text-white text-xs font-medium hover:bg-[#1E3A8A]"
+                            >
+                              {t('common.save')}
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <p className="text-[11px] text-[#475569] dark:text-[#94A3B8] leading-relaxed">
+                          {tagItem.description || '—'}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             </div>
           </div>
         </div>
       )}
 
-      {/* SECTION 3: AIR-GAPPED MONOREPO, PRISMA & DOCKER COMPOSE TOPOLOGY */}
+      {/* SECTION 2.5: BEHAVIORAL ANALYTICS DASHBOARD */}
+      {activeSection === 'analytics' && (
+        <div className="space-y-8">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-serif-display font-bold text-[#0F172A] dark:text-[#F1F5F9]">
+                {t('admin.analytics.title')}
+              </h2>
+              <p className="text-xs text-[#64748B]">{t('admin.analytics.subtitle')}</p>
+            </div>
+
+            <button
+              type="button"
+              onClick={fetchCookieAnalytics}
+              disabled={analyticsLoading}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9] dark:bg-[#111A2E] text-xs font-medium hover:border-[#1E40AF] transition-colors"
+            >
+              <RefreshCw
+                className={`w-3.5 h-3.5 text-[#1E40AF] dark:text-[#38BDF8] ${
+                  analyticsLoading ? 'animate-spin' : ''
+                }`}
+              />
+              <span>{t('admin.analytics.refresh_btn')}</span>
+            </button>
+          </div>
+
+          {!analyticsData ? (
+            <div className="p-12 text-center text-xs text-[#64748B] rounded-xl border border-[#E2E8F0] dark:border-[#1E293B]">
+              {t('common.loading')}
+            </div>
+          ) : (
+            <>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="p-4 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/70 dark:bg-[#111A2E] space-y-1">
+                  <div className="flex items-center justify-between text-xs text-[#64748B]">
+                    <span>{t('admin.analytics.kpi_visitors')}</span>
+                    <Cookie className="w-4 h-4 text-[#1E40AF] dark:text-[#38BDF8]" />
+                  </div>
+                  <div className="text-2xl font-mono-tabular font-bold text-[#0F172A] dark:text-[#F1F5F9]">
+                    {toPersianDigits(analyticsData.summary.totalVisitors)}
+                  </div>
+                </div>
+
+                <div className="p-4 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/70 dark:bg-[#111A2E] space-y-1">
+                  <div className="flex items-center justify-between text-xs text-[#64748B]">
+                    <span>{t('admin.analytics.kpi_views_likes')}</span>
+                    <Heart className="w-4 h-4 text-[#1E40AF] dark:text-[#38BDF8]" />
+                  </div>
+                  <div className="text-2xl font-mono-tabular font-bold text-[#0F172A] dark:text-[#F1F5F9]">
+                    {toPersianDigits(analyticsData.summary.totalPostViews)} ·{' '}
+                    <span className="text-[#1E40AF] dark:text-[#38BDF8]">
+                      {toPersianDigits(analyticsData.summary.totalLikes)}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="p-4 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/70 dark:bg-[#111A2E] space-y-1">
+                  <div className="flex items-center justify-between text-xs text-[#64748B]">
+                    <span>{t('admin.analytics.kpi_dwell')}</span>
+                    <Clock className="w-4 h-4 text-[#1E40AF] dark:text-[#38BDF8]" />
+                  </div>
+                  <div className="text-2xl font-mono-tabular font-bold text-[#0F172A] dark:text-[#F1F5F9]">
+                    {t('common.seconds_short', {
+                      sec: toPersianDigits(analyticsData.summary.avgDwellSeconds),
+                    })}
+                  </div>
+                </div>
+
+                <div className="p-4 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/70 dark:bg-[#111A2E] space-y-1">
+                  <div className="flex items-center justify-between text-xs text-[#64748B]">
+                    <span>{t('admin.analytics.kpi_interactions')}</span>
+                    <Network className="w-4 h-4 text-[#1E40AF] dark:text-[#38BDF8]" />
+                  </div>
+                  <div className="text-2xl font-mono-tabular font-bold text-[#0F172A] dark:text-[#F1F5F9]">
+                    {toPersianDigits(analyticsData.summary.totalGraphInteractions)} ·{' '}
+                    {toPersianDigits(analyticsData.summary.totalFeatureEvents)}
+                  </div>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] overflow-hidden">
+                <div className="px-4 py-3 border-b border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9] dark:bg-[#111A2E] flex items-center justify-between">
+                  <span className="text-xs font-semibold">{t('admin.analytics.top_posts_title')}</span>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-right border-collapse text-xs">
+                    <thead>
+                      <tr className="border-b border-[#E2E8F0] dark:border-[#1E293B] text-[#64748B]">
+                        <th className="py-2.5 px-4">{t('admin.analytics.col_title')}</th>
+                        <th className="py-2.5 px-4">{t('admin.analytics.col_type')}</th>
+                        <th className="py-2.5 px-4">{t('admin.analytics.col_readers')}</th>
+                        <th className="py-2.5 px-4">{t('admin.analytics.col_views')}</th>
+                        <th className="py-2.5 px-4">{t('admin.analytics.col_likes')}</th>
+                        <th className="py-2.5 px-4">{t('admin.analytics.col_dwell')}</th>
+                        <th className="py-2.5 px-4">{t('admin.analytics.col_scroll')}</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#E2E8F0] dark:divide-[#1E293B]">
+                      {analyticsData.topPosts.map((tp) => (
+                        <tr key={tp.postId} className="hover:bg-[#F1F5F9]/50 dark:hover:bg-[#111A2E]/50">
+                          <td className="py-2.5 px-4 font-serif-display font-bold text-sm">
+                            {tp.title}
+                          </td>
+                          <td className="py-2.5 px-4 text-[#1E40AF] dark:text-[#38BDF8] font-medium">
+                            {tp.type}
+                          </td>
+                          <td className="py-2.5 px-4 font-mono-tabular">
+                            {toPersianDigits(tp.uniqueReaders)}
+                          </td>
+                          <td className="py-2.5 px-4 font-mono-tabular">
+                            {toPersianDigits(tp.totalViews)}
+                          </td>
+                          <td className="py-2.5 px-4 font-mono-tabular font-semibold text-[#1E40AF] dark:text-[#38BDF8]">
+                            ♥ {toPersianDigits(tp.likesCount)}
+                          </td>
+                          <td className="py-2.5 px-4 font-mono-tabular">
+                            {t('common.seconds_short', {
+                              sec: toPersianDigits(tp.avgDwellSeconds),
+                            })}
+                          </td>
+                          <td className="py-2.5 px-4 font-mono-tabular text-emerald-700 dark:text-emerald-400">
+                            {t('common.percent', { val: toPersianDigits(tp.avgScrollPct) })}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {/* SECTION 3: ARCHITECTURE */}
       {activeSection === 'airgap' && (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          <div className="p-5 rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6]/60 dark:bg-[#1C1917] space-y-2">
-            <div className="flex items-center gap-2 text-xs font-semibold text-[#14532D] dark:text-[#4ADE80]">
+          <div className="p-5 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/60 dark:bg-[#111A2E] space-y-2">
+            <div className="flex items-center gap-2 text-xs font-semibold text-[#1E40AF] dark:text-[#38BDF8]">
               <CheckCircle2 className="w-4 h-4" />
-              <span>معماری خودمیزبان و مستقل</span>
+              <span>{t('admin.arch.card1_title')}</span>
             </div>
-            <p className="text-xs text-[#57534E] dark:text-[#A8A29E] leading-relaxed">
-              اجرای کاملاً مستقل بدون نیاز به اینترنت و بدون ارسال داده‌ها به خارج از سرور با سازگاری کامل با استانداردهای وب مدرن.
+            <p className="text-xs text-[#475569] dark:text-[#94A3B8] leading-relaxed">
+              {t('admin.arch.card1_desc')}
             </p>
           </div>
 
-          <div className="p-5 rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6]/60 dark:bg-[#1C1917] space-y-2">
-            <div className="flex items-center gap-2 text-xs font-semibold text-[#14532D] dark:text-[#4ADE80]">
+          <div className="p-5 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/60 dark:bg-[#111A2E] space-y-2">
+            <div className="flex items-center gap-2 text-xs font-semibold text-[#1E40AF] dark:text-[#38BDF8]">
               <CheckCircle2 className="w-4 h-4" />
-              <span>مخزن محتوایی ضد تکرار (SHA-256)</span>
+              <span>{t('admin.arch.card2_title')}</span>
             </div>
-            <p className="text-xs text-[#57534E] dark:text-[#A8A29E] leading-relaxed">
-              هر تصویر یا پرونده چندرسانه‌ای بارگذاری‌شده یا واردشده از ابسیدین با هش SHA-256 بررسی شده و از ذخیره داده‌های تکراری جلوگیری می‌شود.
+            <p className="text-xs text-[#475569] dark:text-[#94A3B8] leading-relaxed">
+              {t('admin.arch.card2_desc')}
             </p>
           </div>
 
-          <div className="p-5 rounded-lg border border-[#E7E2D8] dark:border-[#2E2A27] bg-[#F4EFE6]/60 dark:bg-[#1C1917] space-y-2">
-            <div className="flex items-center gap-2 text-xs font-semibold text-[#14532D] dark:text-[#4ADE80]">
+          <div className="p-5 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/60 dark:bg-[#111A2E] space-y-2">
+            <div className="flex items-center gap-2 text-xs font-semibold text-[#1E40AF] dark:text-[#38BDF8]">
               <CheckCircle2 className="w-4 h-4" />
-              <span>کانتینرهای توسعه و استقرار داکر (Docker)</span>
+              <span>{t('admin.arch.card3_title')}</span>
             </div>
-            <p className="text-xs text-[#57534E] dark:text-[#A8A29E] leading-relaxed">
-              پشتیبانی دوگانه هم برای حالت توسعه زنده با بارگذاری مجدد سریع (<code className="font-mono-tabular">docker-compose.dev.yml</code>) و هم برای نسخه نهایی کامپایل‌شده (<code className="font-mono-tabular">docker-compose.yml</code>).
+            <p className="text-xs text-[#475569] dark:text-[#94A3B8] leading-relaxed">
+              {t('admin.arch.card3_desc')}
             </p>
           </div>
         </div>

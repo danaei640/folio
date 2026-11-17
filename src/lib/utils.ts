@@ -1,53 +1,75 @@
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
+import type {
+  MediaAssetRecord,
+  PostRecord,
+  RecommendedPostItem,
+  VisitorProfile,
+  VisitorTelemetryEventInput,
+} from '../types/folio';
+import {
+  handleOfflineApiRequest,
+  isOfflineEngineActive,
+  syncOnlineResponseToOfflineVault,
+} from './offlineEngine';
+import { t, toPersianDigits } from './i18n';
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
-export function formatBytes(bytes: number): string {
-  if (bytes === 0) return '۰ بایت';
-  const k = 1024;
-  const sizes = ['بایت', 'کیلوبایت', 'مگابایت', 'گیگابایت'];
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
-  return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`;
+export const AUTH_TOKEN_KEY = 'folio_auth_token';
+export const VISITOR_COOKIE_NAME = 'folio_visitor_id';
+
+export function readBrowserCookie(name: string): string | null {
+  if (typeof document === 'undefined') return null;
+  const match = document.cookie.match(new RegExp('(^| )' + name + '=([^;]+)'));
+  return match ? decodeURIComponent(match[2]) : null;
 }
 
-export function formatDateShort(iso: string | null | undefined): string {
-  if (!iso) return 'منتشر نشده';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  try {
-    return d.toLocaleDateString('fa-IR', {
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric',
-    });
-  } catch {
-    return d.toLocaleDateString('en-US', {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric',
-    });
+export function writeBrowserCookie(name: string, value: string, days = 365): void {
+  if (typeof document === 'undefined') return;
+  const expires = new Date(Date.now() + days * 864e5).toUTCString();
+  document.cookie = `${name}=${encodeURIComponent(value)}; expires=${expires}; path=/; SameSite=Lax`;
+}
+
+export function getOrCreateVisitorCookieHash(): string {
+  const fromCookie = readBrowserCookie(VISITOR_COOKIE_NAME);
+  if (fromCookie && fromCookie.startsWith('fl_')) {
+    try {
+      localStorage.setItem(VISITOR_COOKIE_NAME, fromCookie);
+    } catch {
+      // ignore
+    }
+    return fromCookie;
   }
-}
 
-export function slugify(text: string): string {
-  return (
-    text
-      .toLowerCase()
-      .trim()
-      .replace(/[^\p{L}\p{N}\s-]/gu, '')
-      .replace(/[\s_-]+/g, '-')
-      .replace(/^-+|-+$/g, '') || `post-${Date.now()}`
-  );
-}
+  try {
+    const fromStorage = localStorage.getItem(VISITOR_COOKIE_NAME);
+    if (fromStorage && fromStorage.startsWith('fl_')) {
+      writeBrowserCookie(VISITOR_COOKIE_NAME, fromStorage);
+      return fromStorage;
+    }
+  } catch {
+    // ignore
+  }
 
-const TOKEN_STORAGE_KEY = 'folio_auth_token';
+  const randomHex = Array.from({ length: 16 }, () =>
+    Math.floor(Math.random() * 16).toString(16)
+  ).join('');
+  const created = `fl_${randomHex}`;
+  writeBrowserCookie(VISITOR_COOKIE_NAME, created);
+  try {
+    localStorage.setItem(VISITOR_COOKIE_NAME, created);
+  } catch {
+    // ignore
+  }
+  return created;
+}
 
 export function getAuthToken(): string | null {
   try {
-    return localStorage.getItem(TOKEN_STORAGE_KEY);
+    return localStorage.getItem(AUTH_TOKEN_KEY);
   } catch {
     return null;
   }
@@ -55,106 +77,220 @@ export function getAuthToken(): string | null {
 
 export function setAuthToken(token: string): void {
   try {
-    localStorage.setItem(TOKEN_STORAGE_KEY, token);
+    localStorage.setItem(AUTH_TOKEN_KEY, token);
   } catch {
-    // ignore storage errors
+    // ignore
   }
 }
 
 export function clearAuthToken(): void {
   try {
-    localStorage.removeItem(TOKEN_STORAGE_KEY);
+    localStorage.removeItem(AUTH_TOKEN_KEY);
   } catch {
-    // ignore storage errors
+    // ignore
   }
 }
 
 export async function apiFetch(input: string, init: RequestInit = {}): Promise<Response> {
   const token = getAuthToken();
+  const visitorHash = getOrCreateVisitorCookieHash();
+
+  if (isOfflineEngineActive()) {
+    return handleOfflineApiRequest(input, init, visitorHash);
+  }
+
   const headers = new Headers(init.headers || {});
-  if (token && !headers.has('Authorization')) {
+  if (token) {
     headers.set('Authorization', `Bearer ${token}`);
   }
-  return fetch(input, {
-    ...init,
-    headers,
-    credentials: 'include',
+  if (visitorHash) {
+    headers.set('X-Folio-Visitor', visitorHash);
+  }
+
+  try {
+    const res = await fetch(input, { ...init, headers, credentials: 'include' });
+    if (res.ok) {
+      const cloned = res.clone();
+      cloned
+        .json()
+        .then((data) => {
+          syncOnlineResponseToOfflineVault(input, data, visitorHash);
+        })
+        .catch(() => {});
+    }
+    return res;
+  } catch {
+    return handleOfflineApiRequest(input, init, visitorHash);
+  }
+}
+
+export function trackVisitorEvent(params: VisitorTelemetryEventInput): void {
+  const path = typeof window !== 'undefined' ? window.location.pathname : '/posts';
+  apiFetch('/api/visitor/event', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      category: params.category,
+      action: params.action,
+      path,
+      targetId: params.targetId || null,
+      metadata: params.metadata || {},
+    }),
+  }).catch(() => {});
+}
+
+export function computeRecommendedPosts(
+  posts: PostRecord[],
+  profile: VisitorProfile | null,
+  limitOrOpts: number | { excludePostId?: string; limit?: number } = 3
+): RecommendedPostItem[] {
+  const limit =
+    typeof limitOrOpts === 'number' ? limitOrOpts : limitOrOpts?.limit ?? 3;
+  const excludePostId =
+    typeof limitOrOpts === 'object' && limitOrOpts !== null
+      ? limitOrOpts.excludePostId
+      : undefined;
+
+  const released = posts.filter(
+    (p) => p.status === 'RELEASED' && (!excludePostId || p.id !== excludePostId)
+  );
+  if (released.length === 0) return [];
+
+  const historyMap = new Map((profile?.readingHistory || []).map((h) => [h.postId, h]));
+  const likedSet = new Set(profile?.likedPostIds || []);
+  const affinity = profile?.tagAffinity || {};
+
+  const scored: RecommendedPostItem[] = released.map((post) => {
+    let affinityScore = 0;
+    const matchedTags: string[] = [];
+
+    for (const tag of post.tags) {
+      const tagWeight = affinity[tag] || 0;
+      if (tagWeight > 0) {
+        affinityScore += tagWeight * 3;
+        matchedTags.push(tag);
+      }
+    }
+
+    const hist = historyMap.get(post.id);
+    const isLiked = Boolean(hist?.isLiked || likedSet.has(post.id));
+    const maxScrollPct = Math.round(hist?.maxScrollPct || 0);
+    const isUnread = !hist || hist.viewCount === 0;
+    const reasons: string[] = [];
+
+    if (isLiked) {
+      affinityScore += 6;
+      reasons.push(t('rec.editorial_pick'));
+    }
+    if (hist && maxScrollPct > 0 && maxScrollPct < 80) {
+      affinityScore += 8;
+      reasons.push(t('posts.section.reading_progress', { percent: maxScrollPct }));
+    }
+    if (matchedTags.length > 0) {
+      affinityScore += isUnread ? 10 : 4;
+      reasons.push(t('rec.match_tags', { tags: matchedTags.slice(0, 2).join('، ') }));
+    }
+    if (reasons.length === 0) {
+      affinityScore += 1;
+      reasons.push(t('rec.editorial_pick'));
+    }
+
+    return {
+      post,
+      affinityScore,
+      reasons,
+      matchedTags,
+      isUnread,
+      isLiked,
+      maxScrollPct,
+    };
   });
+
+  return scored
+    .sort((a, b) => b.affinityScore - a.affinityScore)
+    .slice(0, limit);
 }
 
-export function isVideoMedia(urlOrName?: string | null, mimeType?: string | null): boolean {
-  if (mimeType && mimeType.toLowerCase().startsWith('video/')) return true;
-  if (!urlOrName) return false;
-  const clean = urlOrName.split('?')[0].split('#')[0].toLowerCase();
-  return /\.(mp4|webm|mov|m4v|ogv|ogg|mkv|avi)$/i.test(clean);
-}
-
-export function isAudioMedia(urlOrName?: string | null, mimeType?: string | null): boolean {
-  if (mimeType && mimeType.toLowerCase().startsWith('audio/')) return true;
-  if (!urlOrName) return false;
-  const clean = urlOrName.split('?')[0].split('#')[0].toLowerCase();
-  return /\.(mp3|wav|m4a|flac|aac|opus)$/i.test(clean);
-}
-
-export function inferMimeTypeFromName(name: string, fallback = 'application/octet-stream'): string {
-  const ext = name.split('.').pop()?.toLowerCase() || '';
-  const map: Record<string, string> = {
-    jpg: 'image/jpeg',
-    jpeg: 'image/jpeg',
-    png: 'image/png',
-    webp: 'image/webp',
-    gif: 'image/gif',
-    svg: 'image/svg+xml',
-    avif: 'image/avif',
-    bmp: 'image/bmp',
-    mp4: 'video/mp4',
-    webm: 'video/webm',
-    mov: 'video/quicktime',
-    m4v: 'video/mp4',
-    ogv: 'video/ogg',
-    mkv: 'video/x-matroska',
-    mp3: 'audio/mpeg',
-    wav: 'audio/wav',
-    ogg: 'audio/ogg',
-    m4a: 'audio/mp4',
-    pdf: 'application/pdf',
-  };
-  return map[ext] || fallback;
+export function fileToBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = String(reader.result || '');
+      const base64 = result.includes(',') ? result.split(',')[1] : result;
+      resolve(base64);
+    };
+    reader.onerror = (err) => reject(err);
+    reader.readAsDataURL(file);
+  });
 }
 
 export async function uploadMediaFileToMinio(
   file: File,
-  options: { postId?: string; usageContext?: string } = {}
-): Promise<{
-  deduplicated: boolean;
-  asset: {
-    id: string;
-    sha256Hash: string;
-    originalName: string;
-    mimeType: string;
-    sizeBytes: number;
-    storageKey: string;
-    publicUrl: string;
-    uploadedBy: string;
-    createdAt: string;
-  };
-}> {
-  const mime = file.type || inferMimeTypeFromName(file.name);
-  const res = await apiFetch('/api/files/upload-binary', {
+  options?: { usageContext?: string; postId?: string }
+): Promise<{ asset: MediaAssetRecord; deduplicated: boolean }> {
+  const base64Data = await fileToBase64(file);
+  const res = await apiFetch('/api/files/upload', {
     method: 'POST',
-    headers: {
-      'Content-Type': mime,
-      'x-file-name': encodeURIComponent(file.name),
-      'x-mime-type': mime,
-      ...(options.postId ? { 'x-post-id': options.postId } : {}),
-      ...(options.usageContext ? { 'x-usage-context': options.usageContext } : {}),
-    },
-    body: file,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      originalName: file.name,
+      mimeType: file.type || inferMimeTypeFromName(file.name),
+      base64Data,
+      usageContext: options?.usageContext,
+      postId: options?.postId,
+    }),
   });
-
   if (!res.ok) {
-    const err = await res.json().catch(() => ({ error: 'Upload failed' }));
-    throw new Error(err.error || 'Failed to upload media file to MinIO');
+    throw new Error('Failed to upload media file');
   }
   return res.json();
+}
+
+export function inferMimeTypeFromName(filename: string, fallbackType?: string): string {
+  if (fallbackType && fallbackType.trim()) return fallbackType;
+  const ext = filename.split('.').pop()?.toLowerCase() || '';
+  if (ext === 'png') return 'image/png';
+  if (ext === 'webp') return 'image/webp';
+  if (ext === 'gif') return 'image/gif';
+  if (ext === 'svg') return 'image/svg+xml';
+  if (ext === 'mp4') return 'video/mp4';
+  if (ext === 'webm') return 'video/webm';
+  if (ext === 'mp3') return 'audio/mpeg';
+  return 'image/jpeg';
+}
+
+export function formatBytes(bytes: number): string {
+  if (!bytes || bytes === 0) return `${toPersianDigits(0)} ${t('units.bytes')}`;
+  const k = 1024;
+  const unitKeys = ['units.bytes', 'units.kb', 'units.mb', 'units.gb'];
+  const i = Math.floor(Math.log(bytes) / Math.log(k));
+  const val = parseFloat((bytes / Math.pow(k, i)).toFixed(1));
+  return `${toPersianDigits(val)} ${t(unitKeys[i] || 'units.bytes')}`;
+}
+
+export function formatDateShort(iso: string | null | undefined): string {
+  if (!iso) return '—';
+  try {
+    const d = new Date(iso);
+    const formatted = d.toLocaleDateString('fa-IR', {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+    });
+    return toPersianDigits(formatted);
+  } catch {
+    return toPersianDigits(iso);
+  }
+}
+
+export function isVideoMedia(mimeType?: string, url?: string): boolean {
+  if (mimeType && mimeType.startsWith('video/')) return true;
+  if (url && /\.(mp4|webm|mov)$/i.test(url)) return true;
+  return false;
+}
+
+export function isAudioMedia(mimeType?: string, url?: string): boolean {
+  if (mimeType && mimeType.startsWith('audio/')) return true;
+  if (url && /\.(mp3|wav|ogg)$/i.test(url)) return true;
+  return false;
 }

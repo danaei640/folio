@@ -12,7 +12,15 @@
     "lint": "tsc --noEmit",
     "docker:dev": "docker compose -f docker-compose.dev.yml up --build",
     "docker:build": "docker compose up --build",
-    "docker:down": "docker compose down && docker compose -f docker-compose.dev.yml down"
+    "docker:down": "docker compose down && docker compose -f docker-compose.dev.yml down",
+    "tauri": "tauri",
+    "tauri:dev": "tauri dev",
+    "tauri:build": "tauri build",
+    "tauri:build:windows": "tauri build --bundles msi,nsis",
+    "tauri:build:linux": "tauri build --bundles deb,rpm,appimage",
+    "tauri:build:macos": "tauri build --bundles dmg,app",
+    "tauri:android:init": "tauri android init",
+    "tauri:build:android": "tauri android build --apk --aab"
   },
   "pnpm": {
     "supportedArchitectures": {
@@ -30,6 +38,8 @@
   "dependencies": {
     "@google/genai": "^2.4.0",
     "@tailwindcss/vite": "^4.3.3",
+    "@tauri-apps/api": "^2.12.4",
+    "@tauri-apps/cli": "^2.12.4",
     "@types/better-sqlite3": "^9.6.0",
     "@types/cookie-parser": "^1.4.10",
     "@types/cytoscape": "^3.21.9",
