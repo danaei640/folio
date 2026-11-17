@@ -1,8 +1,0 @@
-# Cloudflare Pages Redirects & SPA Routing Fallback
-# See: https://developers.cloudflare.com/pages/configuration/redirects/
-
-# Optional: Proxy API requests to your external backend if hosted separately (uncomment and replace URL)
-# /api/*  https://api.yourdomain.com/api/:splat  200
-
-# SPA fallback: Send all browser navigation requests to index.html
-/*    /index.html   200
