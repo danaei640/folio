@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Plus,
   FolderUp,
@@ -32,10 +32,10 @@ import {
   uploadMediaFileToMinio,
 } from '../lib/utils';
 import { t, toPersianDigits } from '../lib/i18n';
-import { LoadMoreButton, PaginationControls, useLoadMore, usePagination } from './Pagination';
+import { fetchGraphPosts, fetchPostsPage } from '../lib/postsApi';
+import { LoadMoreButton, PaginationControls, usePagination } from './Pagination';
 
 interface EditorDashboardProps {
-  posts: PostRecord[];
   fieldDefinitions: FieldDefinition[];
   currentUser: UserRecord;
   offlineModeActive?: boolean;
@@ -44,13 +44,12 @@ interface EditorDashboardProps {
   onCreateNewPost: () => void;
   onOpenObsidianModal: () => void;
   onOpenTeamSyncModal?: () => void;
-  onSubmitPostForReview?: (postId: string) => void;
-  onDeletePost: (postId: string) => void;
+  onSubmitPostForReview?: (postId: string) => Promise<boolean>;
+  onDeletePost: (postId: string) => Promise<boolean>;
   onNavigateFiles: () => void;
 }
 
 export const EditorDashboardView: React.FC<EditorDashboardProps> = ({
-  posts,
   fieldDefinitions,
   currentUser,
   offlineModeActive = false,
@@ -68,47 +67,151 @@ export const EditorDashboardView: React.FC<EditorDashboardProps> = ({
   >('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [fieldFilters, setFieldFilters] = useState<Record<string, string>>({});
+  const [debouncedSearch, setDebouncedSearch] = useState(searchQuery);
+  const [debouncedFieldFilters, setDebouncedFieldFilters] =
+    useState(fieldFilters);
+  const [posts, setPosts] = useState<PostRecord[]>([]);
+  const [archiveLoading, setArchiveLoading] = useState(true);
+  const [archiveLoadingMore, setArchiveLoadingMore] = useState(false);
+  const [archivePage, setArchivePage] = useState(1);
+  const [archiveTotal, setArchiveTotal] = useState(0);
+  const [archiveTotalPages, setArchiveTotalPages] = useState(1);
+  const [statusCounts, setStatusCounts] = useState<Record<string, number>>({});
+  const [reloadToken, setReloadToken] = useState(0);
+  const archiveRequestRef = useRef(0);
+  const graphRequestedRef = useRef(false);
   const [showVaultGraph, setShowVaultGraph] = useState<boolean>(false);
+  const [graphPosts, setGraphPosts] = useState<PostRecord[] | null>(null);
+  const [graphLoading, setGraphLoading] = useState(false);
 
-  const filteredPosts = posts.filter((post) => {
-    if (statusFilter === 'RELEASED' && post.status !== 'RELEASED') return false;
-    if (statusFilter === 'PENDING_REVIEW' && post.status !== 'PENDING_REVIEW') return false;
-    if (statusFilter === 'REJECTED' && post.status !== 'REJECTED') return false;
-    if (statusFilter === 'DRAFT' && post.status !== 'DRAFT') return false;
-    if (statusFilter === 'LOCKED' && !post.lock) return false;
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(searchQuery.trim());
+      setDebouncedFieldFilters(fieldFilters);
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [searchQuery, fieldFilters]);
 
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
-      const matchTitle = post.title.toLowerCase().includes(q);
-      const matchSubtitle = String(post.fields.subtitle || '').toLowerCase().includes(q);
-      const matchAbstract = String(
-        post.fields.abstract || post.fields.description || ''
-      )
-        .toLowerCase()
-        .includes(q);
-      if (!matchTitle && !matchSubtitle && !matchAbstract) return false;
+  useEffect(() => {
+    let cancelled = false;
+    const requestId = ++archiveRequestRef.current;
+    setArchiveLoading(true);
+    setPosts([]);
+    fetchPostsPage({
+      page: 1,
+      pageSize: 24,
+      sort: 'NEWEST',
+      status:
+        statusFilter === 'ALL' || statusFilter === 'LOCKED'
+          ? undefined
+          : statusFilter,
+      locked: statusFilter === 'LOCKED' ? true : undefined,
+      search: debouncedSearch,
+      dynamicFilters: debouncedFieldFilters,
+      includeCounts: true,
+    })
+      .then((data) => {
+        if (cancelled || archiveRequestRef.current !== requestId) return;
+        setPosts(data.posts);
+        setArchivePage(data.pagination.page);
+        setArchiveTotal(data.pagination.total);
+        setArchiveTotalPages(data.pagination.totalPages);
+        if (data.counts) setStatusCounts(data.counts);
+      })
+      .catch(() => {
+        if (cancelled || archiveRequestRef.current !== requestId) return;
+        setPosts([]);
+        setArchiveTotal(0);
+        setArchiveTotalPages(1);
+      })
+      .finally(() => {
+        if (!cancelled && archiveRequestRef.current === requestId) {
+          setArchiveLoading(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [statusFilter, debouncedSearch, debouncedFieldFilters, reloadToken, offlineModeActive]);
+
+  const loadMorePosts = useCallback(async () => {
+    if (archiveLoading || archiveLoadingMore || archivePage >= archiveTotalPages) return;
+    const requestId = ++archiveRequestRef.current;
+    setArchiveLoadingMore(true);
+    try {
+      const data = await fetchPostsPage({
+        page: archivePage + 1,
+        pageSize: 24,
+        sort: 'NEWEST',
+        status:
+          statusFilter === 'ALL' || statusFilter === 'LOCKED'
+            ? undefined
+            : statusFilter,
+        locked: statusFilter === 'LOCKED' ? true : undefined,
+        search: debouncedSearch,
+        dynamicFilters: debouncedFieldFilters,
+      });
+      if (archiveRequestRef.current !== requestId) return;
+      setPosts((previous) => {
+        const seen = new Set(previous.map((post) => post.id));
+        return [...previous, ...data.posts.filter((post) => !seen.has(post.id))];
+      });
+      setArchivePage(data.pagination.page);
+      setArchiveTotal(data.pagination.total);
+      setArchiveTotalPages(data.pagination.totalPages);
+    } catch {
+      // Keep the current page on failure.
+    } finally {
+      setArchiveLoadingMore(false);
     }
+  }, [
+    archiveLoading,
+    archiveLoadingMore,
+    archivePage,
+    archiveTotalPages,
+    statusFilter,
+    debouncedSearch,
+    debouncedFieldFilters,
+  ]);
 
-    for (const [fName, fVal] of Object.entries(fieldFilters)) {
-      if (!fVal || fVal === 'ALL') continue;
-      const pv = post.fields[fName];
-      if (pv === undefined || pv === null) return false;
-      if (!String(pv).toLowerCase().includes(fVal.toLowerCase())) return false;
-    }
+  useEffect(() => {
+    if (!showVaultGraph || graphRequestedRef.current) return;
+    graphRequestedRef.current = true;
+    let cancelled = false;
+    setGraphLoading(true);
+    fetchGraphPosts()
+      .then((fetched) => {
+        if (!cancelled) setGraphPosts(fetched);
+      })
+      .catch(() => {
+        if (!cancelled) setGraphPosts([]);
+      })
+      .finally(() => {
+        if (!cancelled) setGraphLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [showVaultGraph]);
 
-    return true;
-  });
-
-  const draftCount = posts.filter((p) => p.status === 'DRAFT').length;
-  const pendingCount = posts.filter((p) => p.status === 'PENDING_REVIEW').length;
-  const rejectedCount = posts.filter((p) => p.status === 'REJECTED').length;
-  const releasedCount = posts.filter((p) => p.status === 'RELEASED').length;
-  const lockedCount = posts.filter((p) => Boolean(p.lock)).length;
+  const draftCount = statusCounts.DRAFT || 0;
+  const pendingCount = statusCounts.PENDING_REVIEW || 0;
+  const rejectedCount = statusCounts.REJECTED || 0;
+  const releasedCount = statusCounts.RELEASED || 0;
+  const lockedCount = statusCounts.LOCKED || 0;
+  const allCount = draftCount + pendingCount + rejectedCount + releasedCount;
   const isLocalZeroAuth = currentUser.id === 'usr-local-vault' || offlineModeActive;
 
-  const dashboardPagination = useLoadMore(filteredPosts, 24, {
-    getItemKey: (post) => post.id,
-  });
+  const handleDelete = async (postId: string) => {
+    const deleted = await onDeletePost(postId);
+    if (deleted) setReloadToken((value) => value + 1);
+  };
+
+  const handleSubmitForReview = async (postId: string) => {
+    if (!onSubmitPostForReview) return;
+    const submitted = await onSubmitPostForReview(postId);
+    if (submitted) setReloadToken((value) => value + 1);
+  };
 
   return (
     <div className="max-w-7xl mx-auto px-6 py-8 font-sans-ui space-y-6" dir="rtl">
@@ -194,11 +297,17 @@ export const EditorDashboardView: React.FC<EditorDashboardProps> = ({
       </div>
 
       {showVaultGraph && (
-        <KnowledgeGraphView
-          posts={filteredPosts}
-          onNavigatePost={onOpenEditor}
-          heightClass="h-[440px]"
-        />
+        graphLoading && !graphPosts ? (
+          <div className="rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/70 dark:bg-[#111A2E] px-5 py-10 text-center text-xs text-[#64748B] dark:text-[#94A3B8]">
+            {t('common.loading')}
+          </div>
+        ) : (
+          <KnowledgeGraphView
+            posts={graphPosts || []}
+            onNavigatePost={onOpenEditor}
+            heightClass="h-[440px]"
+          />
+        )
       )}
 
       {/* Editor Filter Bar (Status Tabs + Dynamic Field Filters) */}
@@ -209,7 +318,7 @@ export const EditorDashboardView: React.FC<EditorDashboardProps> = ({
               [
                 {
                   id: 'ALL',
-                  label: `${t('editor.filter.all')} (${toPersianDigits(posts.length)})`,
+                  label: `${t('editor.filter.all')} (${toPersianDigits(allCount)})`,
                 },
                 {
                   id: 'RELEASED',
@@ -313,8 +422,22 @@ export const EditorDashboardView: React.FC<EditorDashboardProps> = ({
       </div>
 
       {/* Editor Post Cards Grid */}
+      {archiveLoading && posts.length === 0 ? (
+        <div className="rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/70 dark:bg-[#111A2E] px-5 py-12 text-center text-xs text-[#64748B] dark:text-[#94A3B8]">
+          {t('common.loading')}
+        </div>
+      ) : posts.length === 0 ? (
+        <div className="rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/70 dark:bg-[#111A2E] px-5 py-12 text-center space-y-1.5">
+          <h3 className="text-sm font-serif-display font-semibold text-[#0F172A] dark:text-[#F8FAFC]">
+            {t('editor.empty.title')}
+          </h3>
+          <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+            {t('editor.empty.desc')}
+          </p>
+        </div>
+      ) : (
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {dashboardPagination.visibleItems.map((post) => {
+        {posts.map((post) => {
           const isLocked = Boolean(post.lock);
           const lockedByOther = Boolean(post.lock && post.lock.userId !== currentUser.id);
 
@@ -492,7 +615,7 @@ export const EditorDashboardView: React.FC<EditorDashboardProps> = ({
                     onSubmitPostForReview && (
                       <button
                         type="button"
-                        onClick={() => onSubmitPostForReview(post.id)}
+                        onClick={() => void handleSubmitForReview(post.id)}
                         className="px-2.5 py-1 rounded bg-[#1E40AF] text-white text-[11px] font-medium hover:bg-[#1E3A8A] transition-colors whitespace-nowrap shrink-0"
                       >
                         {t('editor.action.submit_for_review')}
@@ -510,7 +633,7 @@ export const EditorDashboardView: React.FC<EditorDashboardProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => onDeletePost(post.id)}
+                    onClick={() => void handleDelete(post.id)}
                     className="p-1 text-[#64748B] hover:text-red-600"
                     title={t('common.delete')}
                   >
@@ -522,10 +645,12 @@ export const EditorDashboardView: React.FC<EditorDashboardProps> = ({
           );
         })}
       </div>
+      )}
       <LoadMoreButton
-        hasMore={dashboardPagination.hasMore}
-        remaining={dashboardPagination.remaining}
-        onClick={dashboardPagination.loadMore}
+        hasMore={archivePage < archiveTotalPages}
+        remaining={Math.max(0, archiveTotal - posts.length)}
+        onClick={() => void loadMorePosts()}
+        loading={archiveLoadingMore}
       />
     </div>
   );

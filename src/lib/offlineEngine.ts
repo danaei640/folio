@@ -835,6 +835,7 @@ export async function handleOfflineApiRequest(
       query.has('sort') ||
       query.has('type') ||
       query.has('tag') ||
+      query.has('locked') ||
       query.has('status') ||
       query.has('q') ||
       query.has('facets') ||
@@ -873,6 +874,10 @@ export async function handleOfflineApiRequest(
       filtered = filtered.filter((post) => (post.tags || []).includes(tagFilter));
     }
 
+    if (query.get('locked') === '1' || query.get('locked') === 'true') {
+      filtered = filtered.filter((post) => Boolean(post.lock));
+    }
+
     for (const [key, rawValue] of query.entries()) {
       if (!key.startsWith('field.')) continue;
       const fieldName = key.slice('field.'.length);
@@ -888,7 +893,9 @@ export async function handleOfflineApiRequest(
     if (searchTerm) {
       const needle = searchTerm.toLowerCase();
       filtered = filtered.filter((post) =>
-        `${post.title} ${post.rawMarkdown || ''} ${post.fields?.abstract || ''}`
+        `${post.title} ${post.rawMarkdown || ''} ${Object.values(post.fields || {})
+          .map((value) => String(value ?? ''))
+          .join(' ')}`
           .toLowerCase()
           .includes(needle)
       );

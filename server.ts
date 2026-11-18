@@ -1618,6 +1618,7 @@ interface PagedPostsParams {
   sort: PostSortMode;
   type?: string;
   tag?: string;
+  locked?: boolean;
   dynamicFilters: Record<string, string>;
   search?: string;
   includeFacets: boolean;
@@ -1656,6 +1657,15 @@ function getPagedPosts(params: PagedPostsParams) {
        )`
     );
     values.push(params.tag);
+  }
+
+  if (params.locked) {
+    where.push(
+      `EXISTS (
+         SELECT 1 FROM document_locks dl
+         WHERE dl.post_id = p.id
+       )`
+    );
   }
 
   for (const [fieldName, rawValue] of Object.entries(params.dynamicFilters || {})) {
@@ -2585,6 +2595,7 @@ async function startServer() {
       req.query.sort !== undefined ||
       req.query.type !== undefined ||
       req.query.tag !== undefined ||
+      req.query.locked !== undefined ||
       req.query.status !== undefined ||
       req.query.q !== undefined ||
       req.query.facets !== undefined ||
@@ -2642,6 +2653,7 @@ async function startServer() {
         sort,
         type: readFilterValue(req.query.type),
         tag: readFilterValue(req.query.tag),
+        locked: req.query.locked === '1' || req.query.locked === 'true',
         dynamicFilters,
         search,
         includeFacets: req.query.facets === '1' || req.query.facets === 'true',

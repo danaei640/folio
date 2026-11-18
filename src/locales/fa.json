@@ -191,6 +191,9 @@
   "posts.section.completed": "مطالعه شده",
 
   "posts.archive.filtered_title": "نتایج فیلترشده در آرشیو",
+  "posts.archive.search_placeholder": "جستجوی ساده در آرشیو (عنوان، متن یا موضوع...)",
+  "posts.archive.search_aria_label": "جستجوی متنی در آرشیو رساله‌ها و جستارها",
+  "posts.archive.search_results_count": "{count} نتیجه برای «{query}»",
   "posts.count.monographs": "{count} رساله",
   "posts.card.abstract_label": "چکیده:",
   "posts.card.read_more": "مطالعه جستار",
@@ -423,6 +426,8 @@
   "editor.filter.draft": "پیش‌نویس‌ها",
   "editor.filter.rejected": "نیازمند اصلاح",
   "editor.filter.locked": "در حال ویرایش",
+  "editor.empty.title": "نوشته‌ای در این فهرست وجود ندارد",
+  "editor.empty.desc": "فیلترها یا عبارت جستجو را تغییر دهید تا نتیجه‌ای پیدا شود.",
   "editor.status.released": "منتشرشده",
   "editor.status.draft": "پیش‌نویس",
   "editor.status.pending": "در نوبت بررسی مدیر",
@@ -765,5 +770,12 @@
   "reader.resources_heading": "منابع، مآخذ و ارجاعات مرتبط",
   "reader.selection.add_note": "افزودن یادداشت شخصی",
   "reader.selection.note_placeholder": "یادداشت یا برداشت خود را درباره این بخش بنویسید...",
-  "reader.selection.save_note": "ثبت یادداشت"
+  "reader.selection.save_note": "ثبت یادداشت",
+  "reader.notes.export_dropdown": "خروجی یادداشت‌ها",
+  "reader.notes.export_pdf": "خروجی پی‌دی‌اف (PDF)",
+  "reader.notes.export_markdown": "خروجی مارک‌داون (Markdown)",
+  "reader.notes.export_single_pdf": "خروجی PDF این یادداشت",
+  "reader.notes.export_single_markdown": "خروجی Markdown این یادداشت",
+  "reader.notes.export_empty": "یادداشتی برای دریافت خروجی ثبت نشده است",
+  "reader.notes.more_options": "گزینه‌های بیشتر یادداشت‌ها"
 }

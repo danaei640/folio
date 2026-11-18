@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useCallback, useState, useEffect, useMemo, useRef } from 'react';
 import {
   Shield,
   UserPlus,
@@ -43,6 +43,7 @@ import {
   writeBrowserCookie,
 } from '../lib/utils';
 import { t, toPersianDigits } from '../lib/i18n';
+import { fetchPostDetail, fetchPostsPage } from '../lib/postsApi';
 import { PaginationControls, usePagination } from './Pagination';
 
 // ============================================================================
@@ -225,7 +226,6 @@ export const AuthLoginView: React.FC<AuthLoginViewProps> = ({
 // ============================================================================
 interface AdminDashboardProps {
   currentUser: UserRecord;
-  posts?: PostRecord[];
   fieldDefinitions: FieldDefinition[];
   tags: TagRecord[];
   onRefreshSchema: () => void;
@@ -235,7 +235,6 @@ interface AdminDashboardProps {
 
 export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
   currentUser,
-  posts = [],
   fieldDefinitions,
   tags,
   onRefreshSchema,
@@ -264,6 +263,16 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
   const [reviewNotesDraft, setReviewNotesDraft] = useState<Record<string, string>>({});
   const [expandedPostPreviewId, setExpandedPostPreviewId] = useState<string | null>(null);
   const [reviewingPostId, setReviewingPostId] = useState<string | null>(null);
+  const [moderationPosts, setModerationPosts] = useState<PostRecord[]>([]);
+  const [moderationPage, setModerationPage] = useState(1);
+  const [moderationTotal, setModerationTotal] = useState(0);
+  const [moderationTotalPages, setModerationTotalPages] = useState(1);
+  const [moderationCounts, setModerationCounts] = useState<Record<string, number>>({});
+  const [moderationLoading, setModerationLoading] = useState(true);
+  const [moderationReloadToken, setModerationReloadToken] = useState(0);
+  const [previewPosts, setPreviewPosts] = useState<Record<string, PostRecord>>({});
+  const [previewLoadingId, setPreviewLoadingId] = useState<string | null>(null);
+  const moderationRequestRef = useRef(0);
 
   const [newUsername, setNewUsername] = useState('');
   const [newDisplayName, setNewDisplayName] = useState('');
@@ -283,13 +292,6 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
   const [editingTagId, setEditingTagId] = useState<string | null>(null);
   const [editingTagDesc, setEditingTagDesc] = useState<string>('');
 
-  const moderationQueuePosts = useMemo(
-    () => posts.filter((p) => p.status === queueFilter),
-    [posts, queueFilter]
-  );
-  const moderationPagination = usePagination(moderationQueuePosts, 20, {
-    getItemKey: (post) => post.id,
-  });
   const usersPagination = usePagination(users, 20, {
     getItemKey: (user) => user.id,
   });
@@ -338,6 +340,44 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
       setAnalyticsLoading(false);
     }
   };
+
+  const loadModerationQueue = useCallback(async () => {
+    const requestId = ++moderationRequestRef.current;
+    setModerationLoading(true);
+    try {
+      const data = await fetchPostsPage({
+        page: moderationPage,
+        pageSize: 20,
+        sort: 'NEWEST',
+        status: queueFilter,
+        includeCounts: true,
+      });
+      if (moderationRequestRef.current !== requestId) return;
+      const totalPages = Math.max(1, data.pagination.totalPages);
+      if (moderationPage > totalPages) {
+        setModerationPage(totalPages);
+        return;
+      }
+      setModerationPosts(data.posts);
+      setModerationTotal(data.pagination.total);
+      setModerationTotalPages(totalPages);
+      if (data.counts) setModerationCounts(data.counts);
+    } catch {
+      if (moderationRequestRef.current === requestId) {
+        setModerationPosts([]);
+        setModerationTotal(0);
+        setModerationTotalPages(1);
+      }
+    } finally {
+      if (moderationRequestRef.current === requestId) {
+        setModerationLoading(false);
+      }
+    }
+  }, [moderationPage, queueFilter, moderationReloadToken]);
+
+  useEffect(() => {
+    void loadModerationQueue();
+  }, [loadModerationQueue]);
 
   useEffect(() => {
     fetchUsersAndAudit();
@@ -398,11 +438,32 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
         }),
       });
       if (res.ok) {
-        onRefreshSchema();
+        setPreviewPosts((previous) => {
+          const { [postId]: _removed, ...rest } = previous;
+          return rest;
+        });
+        setModerationReloadToken((value) => value + 1);
         fetchUsersAndAudit();
+        fetchCookieAnalytics();
       }
     } finally {
       setReviewingPostId(null);
+    }
+  };
+
+  const togglePostPreview = async (postId: string) => {
+    const opening = expandedPostPreviewId !== postId;
+    setExpandedPostPreviewId(opening ? postId : null);
+    if (!opening || previewPosts[postId] || previewLoadingId === postId) return;
+    setPreviewLoadingId(postId);
+    try {
+      const fullPost = await fetchPostDetail(postId);
+      if (!fullPost) return;
+      setPreviewPosts((previous) => ({ ...previous, [postId]: fullPost }));
+    } catch {
+      // Keep the summary view; the editor remains available from the actions.
+    } finally {
+      setPreviewLoadingId((current) => (current === postId ? null : current));
     }
   };
 
@@ -562,9 +623,7 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
             <FileCheck className="w-3.5 h-3.5" />
             <span>
               {t('admin.tab.moderation', {
-                count: toPersianDigits(
-                  posts.filter((p) => p.status === 'PENDING_REVIEW').length
-                ),
+                count: toPersianDigits(moderationCounts.PENDING_REVIEW || 0),
               })}
             </span>
           </button>
@@ -804,7 +863,7 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
                       id: 'PENDING_REVIEW',
                       label: t('admin.moderation.tab_pending', {
                         count: toPersianDigits(
-                          posts.filter((p) => p.status === 'PENDING_REVIEW').length
+                          moderationCounts.PENDING_REVIEW || 0
                         ),
                       }),
                     },
@@ -812,7 +871,7 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
                       id: 'REJECTED',
                       label: t('admin.moderation.tab_rejected', {
                         count: toPersianDigits(
-                          posts.filter((p) => p.status === 'REJECTED').length
+                          moderationCounts.REJECTED || 0
                         ),
                       }),
                     },
@@ -820,7 +879,7 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
                       id: 'RELEASED',
                       label: t('admin.moderation.tab_released', {
                         count: toPersianDigits(
-                          posts.filter((p) => p.status === 'RELEASED').length
+                          moderationCounts.RELEASED || 0
                         ),
                       }),
                     },
@@ -829,7 +888,10 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
                   <button
                     key={tab.id}
                     type="button"
-                    onClick={() => setQueueFilter(tab.id)}
+                    onClick={() => {
+                      setQueueFilter(tab.id);
+                      setModerationPage(1);
+                    }}
                     className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                       queueFilter === tab.id
                         ? 'bg-[#F8FAFC] dark:bg-[#0B111E] text-[#1E40AF] dark:text-[#38BDF8] shadow-2xs font-semibold'
@@ -842,7 +904,11 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
               </div>
             </div>
 
-            {moderationQueuePosts.length === 0 ? (
+            {moderationLoading && moderationPosts.length === 0 ? (
+              <div className="p-10 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-center text-xs text-[#64748B]">
+                {t('common.loading')}
+              </div>
+            ) : moderationPosts.length === 0 ? (
               <div className="p-10 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-center space-y-2">
                 <div className="text-sm font-serif-display font-semibold text-[#0F172A] dark:text-[#F1F5F9]">
                   {t('admin.moderation.empty_title')}
@@ -853,7 +919,7 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
               </div>
             ) : (
               <div ref={moderationListRef} className="space-y-4">
-                {moderationPagination.visibleItems
+                {moderationPosts
                   .map((post) => {
                     const isExpanded = expandedPostPreviewId === post.id;
                     const isBusy = reviewingPostId === post.id;
@@ -861,6 +927,7 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
                       reviewNotesDraft[post.id] !== undefined
                         ? reviewNotesDraft[post.id]
                         : post.reviewNote || '';
+                    const previewPost = previewPosts[post.id];
 
                     return (
                       <div
@@ -894,9 +961,7 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
                           <div className="flex items-center gap-2">
                             <button
                               type="button"
-                              onClick={() =>
-                                setExpandedPostPreviewId(isExpanded ? null : post.id)
-                              }
+                              onClick={() => void togglePostPreview(post.id)}
                               className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] text-xs font-medium text-[#475569] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-white"
                             >
                               <Eye className="w-3.5 h-3.5" />
@@ -929,22 +994,32 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
 
                         {isExpanded && (
                           <div className="p-4 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/40 dark:bg-[#111A2E] space-y-2.5 max-h-64 overflow-y-auto text-xs leading-relaxed">
-                            <div className="text-[11px] font-semibold text-[#1E40AF] dark:text-[#38BDF8] border-b border-[#E2E8F0] dark:border-[#1E293B] pb-1.5">
-                              {t('teamsync.blocks_count', {
-                                count: toPersianDigits(post.contentBlocks?.length || 0),
-                              })}
-                            </div>
-                            {(post.contentBlocks || []).map((blk) => (
-                              <div key={blk.id} className="text-[#0F172A] dark:text-[#F1F5F9]">
-                                {blk.type.startsWith('h') ? (
-                                  <strong className="block font-serif-display text-sm mt-2">
-                                    {blk.content}
-                                  </strong>
-                                ) : (
-                                  <p>{blk.content}</p>
-                                )}
+                            {previewLoadingId === post.id ? (
+                              <div className="text-[11px] text-[#64748B]">
+                                {t('common.loading')}
                               </div>
-                            ))}
+                            ) : previewPost ? (
+                              <>
+                                <div className="text-[11px] font-semibold text-[#1E40AF] dark:text-[#38BDF8] border-b border-[#E2E8F0] dark:border-[#1E293B] pb-1.5">
+                                  {t('teamsync.blocks_count', {
+                                    count: toPersianDigits(
+                                      previewPost.contentBlocks?.length || 0
+                                    ),
+                                  })}
+                                </div>
+                                {(previewPost.contentBlocks || []).map((blk) => (
+                                  <div key={blk.id} className="text-[#0F172A] dark:text-[#F1F5F9]">
+                                    {blk.type.startsWith('h') ? (
+                                      <strong className="block font-serif-display text-sm mt-2">
+                                        {blk.content}
+                                      </strong>
+                                    ) : (
+                                      <p>{blk.content}</p>
+                                    )}
+                                  </div>
+                                ))}
+                              </>
+                            ) : null}
                           </div>
                         )}
 
@@ -993,12 +1068,14 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
                     );
                   })}
                 <PaginationControls
-                  page={moderationPagination.page}
-                  totalPages={moderationPagination.totalPages}
-                  onChange={moderationPagination.setPage}
-                  rangeStart={moderationPagination.rangeStart}
-                  rangeEnd={moderationPagination.rangeEnd}
-                  totalItems={moderationPagination.totalItems}
+                  page={moderationPage}
+                  totalPages={moderationTotalPages}
+                  onChange={setModerationPage}
+                  rangeStart={
+                    moderationTotal === 0 ? 0 : (moderationPage - 1) * 20 + 1
+                  }
+                  rangeEnd={Math.min(moderationPage * 20, moderationTotal)}
+                  totalItems={moderationTotal}
                   showSummary
                   scrollTargetRef={moderationListRef}
                 />

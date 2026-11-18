@@ -1,6 +1,7 @@
 # Server-Side Pagination Plan
 
-Status: **Phase 0 + Phase 1 implemented** (Phase 2–5 deferred).
+Status: **Phase 0 + Phase 1 implemented; Phase 2 partially implemented** — editor
+dashboard and admin moderation queue are server-paged (Phase 3–5 deferred).
 
 This document records the impact analysis and the agreed phased migration from
 a single global `/api/posts` fetch to server-side pagination.
@@ -116,7 +117,7 @@ GET /api/graph                            lightweight titles/tags for the graph
 | --- | --- | --- |
 | **0 — Foundations** | Indexes; scoped hydration; summary projection; `mediaPlateCount`; single-post endpoint; summaries-by-IDs; recommended endpoint; graph endpoint; facets/counts; gzip; offline-sync guard; legacy back-compat | **Implemented** |
 | **1 — Guest feed** | `/posts` grid fetches pages from the server; filters/sort become query params; facets rendered from the server; shelves use summaries; recommendations use the server endpoint; search lazily fetches the full corpus; graph loads `/api/graph`; `/posts/:id` uses the single-post loader | **Implemented** |
-| **2 — Staff lists** | Editor dashboard and moderation use paginated staff queries with status counts; users/fields/tags/files and analytics top-posts paginate | Planned |
+| **2 — Staff lists** | Editor dashboard and moderation use paginated staff queries with status counts; users/fields/tags/files and analytics top-posts paginate | **Implemented for editor dashboard and moderation queue**; remaining admin lists keep the legacy full archive until Phase 5 |
 | **3 — Reader library** | `/api/visitor/library` paginates drawer tabs; shelves stop fetching summaries separately | Planned |
 | **4 — Search & tags** | FTS5 search with server snippets; tag directory counts; tag-prose paragraph index; remove lazy full-corpus fetch | Planned |
 | **5 — Cleanup** | Remove legacy full fetches from staff/tag routes; keep client pagination only for offline mode | Planned |
@@ -180,9 +181,42 @@ Estimated effort: P0+P1 ≈ 4–5 dev-days; full migration ≈ 10–15 dev-days.
 - Guest `/tags`, tag articles, staff editor/files/admin screens, and offline
   local mode were exercised in a headless browser with no app exceptions.
 
-## 6. Deferred work
+## 6. Phase 2 implementation notes
 
-- Phase 2 staff pagination and analytics join.
+- `src/components/EditorDashboardAndFiles.tsx`
+  - Replaced full-corpus `posts` prop with a self-owned page: server
+    `GET /api/posts?page=1&pageSize=24&sort=newest&counts=1` plus optional
+    `status` and `locked` filters; search and dynamic `field.*` filters are
+    debounced (300 ms) before requesting.
+  - Status tab counts come from the server `counts` block (`ALL` is the sum of
+    the four status counts; `LOCKED` is reported separately). Empty state and
+    server-driven `LoadMoreButton` (page size 24 for card grids).
+  - Knowledge graph loads `/api/graph` independently on toggle instead of
+    slicing the current page.
+- `src/components/StaffPostEditorLoader.tsx` (new)
+  - Loads one post via `GET /api/posts/:idOrSlug` plus the lightweight
+    `/api/graph` link corpus, then renders `PlateEditorView`. Staff editors no
+    longer download the full archive to open a single draft.
+- `src/components/AdminAndAuthViews.tsx`
+  - Moderation queue fetches `GET /api/posts?page=&pageSize=20&status=…&counts=1`
+    per queue tab with numbered pages; expanded previews load the single post
+    detail instead of relying on `contentBlocks` from a full fetch.
+  - Tab counts come from server counts, not the local array.
+- `src/App.tsx`
+  - `/editor` and `/editor?id=...` no longer trigger the legacy full
+    `/api/posts` fetch; the dashboard and editor loader fetch their own data.
+  - `/admin` still fetches the full archive for analytics/users/fields/tags
+    until Phase 5.
+- `server.ts` — `getPagedPosts` accepts `locked` (posts with an active
+  `document_locks` row) and `locked` counts as a paging intent.
+- `src/lib/postsApi.ts` — `FetchPostsPageParams.locked`.
+- `src/lib/offlineEngine.ts` — offline parity for `locked` filtering; search
+  haystack now includes all field values.
+
+## 7. Deferred work
+
+- Phase 2 editor dashboard and moderation queue implemented; remaining admin
+  lists and analytics keep the legacy full archive until Phase 5.
 - Phase 3 visitor library pagination.
 - Phase 4 FTS search + tag paragraph index (the largest write-path change).
 - Phase 5 cleanup and removal of the lazy full-corpus search fallback.

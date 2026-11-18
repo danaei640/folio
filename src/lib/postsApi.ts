@@ -36,6 +36,7 @@ export interface FetchPostsPageParams {
   status?: string;
   type?: string;
   tag?: string;
+  locked?: boolean;
   dynamicFilters?: Record<string, string>;
   includeFacets?: boolean;
   includeCounts?: boolean;
@@ -50,6 +51,7 @@ function buildPageQuery(params: FetchPostsPageParams): string {
   if (params.status) query.set('status', params.status);
   if (params.type && params.type !== 'ALL') query.set('type', params.type);
   if (params.tag && params.tag !== 'ALL') query.set('tag', params.tag);
+  if (params.locked) query.set('locked', '1');
   if (params.search && params.search.trim()) query.set('q', params.search.trim());
   if (params.includeFacets) query.set('facets', '1');
   if (params.includeCounts) query.set('counts', '1');

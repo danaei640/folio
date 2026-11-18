@@ -25,7 +25,7 @@ import {
   EditorDashboardView,
   EditorFilesView,
 } from './components/EditorDashboardAndFiles';
-import { PlateEditorView } from './components/PlateEditorView';
+import { StaffPostEditorLoader } from './components/StaffPostEditorLoader';
 import { ObsidianImportModal } from './components/ObsidianImportModal';
 import {
   AuthLoginView,
@@ -80,6 +80,9 @@ export default function App() {
   const [darkMode, setDarkMode] = useState<boolean>(false);
   const [visitorProfile, setVisitorProfile] = useState<VisitorProfile | null>(null);
   const [historyDrawerOpen, setHistoryDrawerOpen] = useState<boolean>(false);
+  const [historyDrawerTab, setHistoryDrawerTab] = useState<
+    'history' | 'read-later' | 'notes' | 'liked' | 'preferences'
+  >('history');
   const [accountMergeModalOpen, setAccountMergeModalOpen] = useState<boolean>(false);
   const [pendingLikePostId, setPendingLikePostId] = useState<string | null>(null);
   const [pendingReadLaterPostId, setPendingReadLaterPostId] = useState<string | null>(null);
@@ -117,12 +120,14 @@ export default function App() {
         setCurrentUser(meUser);
       }
 
-      // The guest /posts feed loads its own pages. Staff screens still need the
-      // full archive during Phase 1; tag routes fetch it on demand below.
-      const isStaff = Boolean(
-        meUser && (meUser.role === 'ADMIN' || meUser.role === 'EDITOR')
+      // Guest and editor feeds load their own pages. Only the admin dashboard
+      // still needs the full archive during Phase 2; tag routes fetch it on
+      // demand in the route effect below.
+      const needsFullPosts = Boolean(
+        meUser &&
+          meUser.role === 'ADMIN' &&
+          window.location.pathname.startsWith('/admin')
       );
-      const needsFullPosts = isStaff;
 
       if (needsFullPosts) {
         lastFullPostsFetchRef.current = `${window.location.pathname}${window.location.search}`;
@@ -452,10 +457,17 @@ export default function App() {
   useEffect(() => {
     const isTagRoute =
       route.pathname === '/tags' || route.pathname.startsWith('/tags/');
-    const isStaff = Boolean(
-      currentUser && (currentUser.role === 'ADMIN' || currentUser.role === 'EDITOR')
-    );
-    if (!isTagRoute && !isStaff && !offlineModeActive) return;
+    const isAdmin =
+      Boolean(currentUser && currentUser.role === 'ADMIN');
+    const isAdminRoute = route.pathname.startsWith('/admin');
+    const isEditorRoute =
+      route.pathname === '/editor' || route.pathname.startsWith('/editor/');
+    const needsFullArchive =
+      isTagRoute ||
+      (isAdmin && isAdminRoute) ||
+      (offlineModeActive && !isEditorRoute);
+
+    if (!needsFullArchive) return;
 
     const routeKey = `${route.pathname}${route.searchParams.toString() ? `?${route.searchParams.toString()}` : ''}`;
     if (lastFullPostsFetchRef.current === routeKey) return;
@@ -536,6 +548,7 @@ export default function App() {
     if (res.ok) {
       setPosts((prev) => prev.filter((p) => p.id !== postId));
     }
+    return res.ok;
   };
 
   const handleSubmitPostForReview = async (postId: string) => {
@@ -550,6 +563,7 @@ export default function App() {
         setPosts((prev) => prev.map((p) => (p.id === data.post.id ? data.post : p)));
       }
     }
+    return res.ok;
   };
 
   // Production Role-Gating Flags
@@ -621,32 +635,22 @@ export default function App() {
 
       const editingPostId = route.searchParams.get('id');
       if (editingPostId) {
-        const targetPost = posts.find(
-          (p) => p.id === editingPostId || p.slug === editingPostId
+        return (
+          <StaffPostEditorLoader
+            key={editingPostId}
+            postIdOrSlug={editingPostId}
+            fieldDefinitions={fieldDefinitions}
+            availableTags={tags}
+            currentUser={effectiveEditorUser}
+            offlineModeActive={offlineModeActive}
+            onBackToDashboard={() => navigate('/editor')}
+            onNavigatePost={(postId) => navigate(`/posts/${postId}`)}
+          />
         );
-        if (targetPost) {
-          return (
-            <PlateEditorView
-              key={targetPost.id}
-              post={targetPost}
-              allPosts={posts}
-              fieldDefinitions={fieldDefinitions}
-              availableTags={tags}
-              currentUser={effectiveEditorUser}
-              offlineModeActive={offlineModeActive}
-              onBackToDashboard={() => navigate('/editor')}
-              onPostUpdated={(updated) =>
-                setPosts((prev) => prev.map((p) => (p.id === updated.id ? updated : p)))
-              }
-              onNavigatePost={(postId) => navigate(`/posts/${postId}`)}
-            />
-          );
-        }
       }
 
       return (
         <EditorDashboardView
-          posts={posts}
           fieldDefinitions={fieldDefinitions}
           currentUser={effectiveEditorUser}
           offlineModeActive={offlineModeActive}
@@ -699,7 +703,6 @@ export default function App() {
       return (
         <AdminDashboardView
           currentUser={currentUser}
-          posts={posts}
           fieldDefinitions={fieldDefinitions}
           tags={tags}
           onRefreshSchema={fetchAllData}
@@ -861,7 +864,7 @@ export default function App() {
         </div>
 
         {/* Zone 2: Role-Gated Navigation Links */}
-        <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-[#475569] dark:text-[#94A3B8] font-sans-ui">
+        <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-[#64748B] dark:text-[#94A3B8] font-sans-ui">
           <a
             href="/posts"
             onClick={(e) => {
