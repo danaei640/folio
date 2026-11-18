@@ -191,7 +191,6 @@
   "posts.section.completed": "مطالعه شده",
 
   "posts.archive.filtered_title": "نتایج فیلترشده در آرشیو",
-  "posts.archive.showing_count": "نمایش {shown} از {total} رساله",
   "posts.count.monographs": "{count} رساله",
   "posts.card.abstract_label": "چکیده:",
   "posts.card.read_more": "مطالعه جستار",

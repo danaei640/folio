@@ -291,7 +291,7 @@ const WikiLinkToken: React.FC<{
         <span
           role="tooltip"
           dir="rtl"
-          className="absolute right-0 bottom-full mb-2 z-40 w-72 sm:w-80 p-3.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#111A2E] shadow-xl text-right font-sans-ui block pointer-events-auto"
+          className="absolute right-0 bottom-full mb-2 z-20 w-72 sm:w-80 p-3.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#111A2E] shadow-xl text-right font-sans-ui block pointer-events-auto"
         >
           {matchedPost.coverImage && (
             <span className="block w-full h-28 rounded overflow-hidden mb-2.5 bg-[#E2E8F0] dark:bg-[#1E293B]">
@@ -402,7 +402,7 @@ const ReaderHighlightMark: React.FC<ReaderHighlightMarkProps> = ({
           onMouseEnter={openMenu}
           onMouseLeave={scheduleCloseMenu}
           onClick={(e) => e.stopPropagation()}
-          className="absolute z-40 bottom-full right-0 mb-2 w-72 sm:w-80 p-3.5 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#111A2E] shadow-2xl font-sans-ui text-right block"
+          className="absolute z-20 bottom-full right-0 mb-2 w-72 sm:w-80 p-3.5 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#111A2E] shadow-2xl font-sans-ui text-right block"
         >
           <span className="flex items-center justify-between gap-2 pb-2 mb-2 border-b border-[#E2E8F0] dark:border-[#1E293B]">
             <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#1E40AF] dark:text-[#38BDF8]">

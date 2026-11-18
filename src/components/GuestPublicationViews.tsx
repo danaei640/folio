@@ -2608,19 +2608,13 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
               )}
 
               {/* STICKY SECTION HEADER with Filter Trigger Button & Applied Filters Badge */}
-              <div className="sticky top-0 z-30 -mx-2 px-2 py-3 bg-[#F8FAFC]/95 dark:bg-[#0B111E]/95 backdrop-blur-md border-b border-[#E2E8F0] dark:border-[#1E293B] flex flex-wrap items-center justify-between gap-3">
+              <div className="sticky top-[68px] z-20 -mx-2 px-2 py-3 bg-[#F8FAFC]/95 dark:bg-[#0B111E]/95 backdrop-blur-md border-b border-[#E2E8F0] dark:border-[#1E293B] flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap items-baseline gap-2.5">
                   <h2 className="text-lg sm:text-xl font-serif-display font-semibold text-[#0F172A] dark:text-[#F8FAFC]">
                     {hasActiveFilters
                       ? t('posts.archive.filtered_title')
                       : t('posts.section.all_posts')}
                   </h2>
-                  <span className="text-xs text-[#64748B] font-mono-tabular">
-                    {t('posts.archive.showing_count', {
-                      shown: filteredPosts.length,
-                      total: releasedPosts.length,
-                    })}
-                  </span>
                 </div>
 
                 <div className="flex items-center gap-2 font-sans-ui">

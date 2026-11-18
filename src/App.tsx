@@ -743,7 +743,7 @@ export default function App() {
       dir="rtl"
     >
       {/* ROLE-GATED COOL EDITORIAL TOP BAR */}
-      <header className="flex items-center justify-between gap-6 px-6 py-4 border-b border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC]/95 dark:bg-[#0B111E]/95 backdrop-blur-sm sticky top-0 z-30">
+      <header className="flex items-center justify-between gap-6 px-6 h-[68px] border-b border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC]/95 dark:bg-[#0B111E]/95 backdrop-blur-sm sticky top-0 z-30">
         {/* Zone 1: Editorial Wordmark */}
         <div className="flex items-center gap-3.5 shrink-0">
           <a
