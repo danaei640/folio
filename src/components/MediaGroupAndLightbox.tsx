@@ -12,6 +12,7 @@ import {
 import type { MediaGroupItem } from '../types/folio';
 import { isAudioMedia, isVideoMedia } from '../lib/utils';
 import { t, toPersianDigits } from '../lib/i18n';
+import { Portal } from './Portal';
 
 interface MediaGroupGridProps {
   items: MediaGroupItem[];
@@ -265,24 +266,25 @@ export const MediaGroupGrid: React.FC<MediaGroupGridProps> = ({
 
       {/* Full-Screen Lightbox Modal with Caption Text & Bottom Media Rail */}
       {lightboxIndex !== null && items[lightboxIndex] && (
-        <div
-          className="fixed inset-0 z-50 bg-[#0B111E]/95 backdrop-blur-md flex flex-col justify-between p-4 sm:p-6"
-          onClick={() => setLightboxIndex(null)}
-        >
+        <Portal>
+          <div
+            className="fixed inset-0 z-50 bg-[#0B111E]/95 backdrop-blur-md flex flex-col justify-between p-4 sm:p-6"
+            onClick={() => setLightboxIndex(null)}
+          >
           {/* Top Bar */}
           <div
             className="flex items-center justify-between text-white/80 max-w-6xl w-full mx-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center gap-3 text-xs font-sans-ui">
-              <span className="font-mono-tabular text-white font-medium">
+              <span className=" text-white font-medium">
                 {t('lightbox.image_counter', {
                   current: lightboxIndex + 1,
                   total: items.length,
                 })}
               </span>
               <span aria-hidden="true" className="text-white/30">
-                ·
+                •
               </span>
               <span className="text-white/70 truncate max-w-md">
                 {toPersianDigits(
@@ -386,6 +388,7 @@ export const MediaGroupGrid: React.FC<MediaGroupGridProps> = ({
             </div>
           </div>
         </div>
+        </Portal>
       )}
     </div>
   );

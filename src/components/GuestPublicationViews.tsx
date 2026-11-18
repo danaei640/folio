@@ -1448,139 +1448,141 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
 
                 {/* '?' HANDY & SIMPLE SEARCH RULES DIALOG */}
                 {isSearchHelpDialogOpen && (
-                  <div
-                    dir="rtl"
-                    onClick={() => setIsSearchHelpDialogOpen(false)}
-                    className="fixed inset-0 z-50 bg-black/45 backdrop-blur-[1px] flex items-center justify-center p-4 font-sans-ui"
-                  >
+                  <Portal>
                     <div
-                      onClick={(e) => e.stopPropagation()}
-                      className="w-full max-w-lg rounded-2xl border border-[#CBD5E1] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-[#0F172A] dark:text-[#F8FAFC] shadow-2xl overflow-hidden"
+                      dir="rtl"
+                      onClick={() => setIsSearchHelpDialogOpen(false)}
+                      className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 font-sans-ui"
                     >
-                      <div className="px-5 py-4 border-b border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9] dark:bg-[#111A2E] flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2">
-                          <HelpCircle className="w-4 h-4 text-[#1E40AF] dark:text-[#38BDF8]" />
-                          <h3 className="text-sm sm:text-base font-serif-display font-bold">
-                            {t('posts.search.help_title')}
-                          </h3>
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="w-full max-w-lg rounded-2xl border border-[#CBD5E1] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-[#0F172A] dark:text-[#F8FAFC] shadow-2xl overflow-hidden"
+                      >
+                        <div className="px-5 py-4 border-b border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9] dark:bg-[#111A2E] flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <HelpCircle className="w-4 h-4 text-[#1E40AF] dark:text-[#38BDF8]" />
+                            <h3 className="text-sm sm:text-base font-serif-display font-bold">
+                              {t('posts.search.help_title')}
+                            </h3>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setIsSearchHelpDialogOpen(false)}
+                            className="p-1 rounded-md text-[#64748B] hover:text-[#0F172A] dark:hover:text-white"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => setIsSearchHelpDialogOpen(false)}
-                          className="p-1 rounded-md text-[#64748B] hover:text-[#0F172A] dark:hover:text-white"
-                        >
-                          <X className="w-4 h-4" />
-                        </button>
-                      </div>
 
-                      <div className="p-5 space-y-3 text-xs leading-relaxed">
-                        <p className="text-[#475569] dark:text-[#94A3B8]">
-                          {t('posts.search.help_intro')}
-                        </p>
+                        <div className="p-5 space-y-3 text-xs leading-relaxed">
+                          <p className="text-[#475569] dark:text-[#94A3B8]">
+                            {t('posts.search.help_intro')}
+                          </p>
 
-                        <div className="space-y-2">
-                          <div className="p-3 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/65 dark:bg-[#111A2E] flex items-center justify-between gap-3">
-                            <div className="space-y-0.5">
-                              <div className="font-bold text-[#1E40AF] dark:text-[#38BDF8]">
-                                {t('posts.search.rule_exact_title')}
+                          <div className="space-y-2">
+                            <div className="p-3 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/65 dark:bg-[#111A2E] flex items-center justify-between gap-3">
+                              <div className="space-y-0.5">
+                                <div className="font-bold text-[#1E40AF] dark:text-[#38BDF8]">
+                                  {t('posts.search.rule_exact_title')}
+                                </div>
+                                <div className="text-[#475569] dark:text-[#94A3B8]">
+                                  {t('posts.search.rule_exact_desc')}
+                                </div>
                               </div>
-                              <div className="text-[#475569] dark:text-[#94A3B8]">
-                                {t('posts.search.rule_exact_desc')}
-                              </div>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setHeroSearchQuery(`${t('posts.search.sample_exact')} `);
+                                  setIsSearchHelpDialogOpen(false);
+                                  heroSearchInputRef.current?.focus();
+                                }}
+                                className="px-2.5 py-1.5 rounded-lg border border-[#CBD5E1] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] hover:border-[#1E40AF]  text-[11px] shrink-0"
+                              >
+                                {t('posts.search.sample_exact')}
+                              </button>
                             </div>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setHeroSearchQuery(`${t('posts.search.sample_exact')} `);
-                                setIsSearchHelpDialogOpen(false);
-                                heroSearchInputRef.current?.focus();
-                              }}
-                              className="px-2.5 py-1.5 rounded-lg border border-[#CBD5E1] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] hover:border-[#1E40AF] font-mono-tabular text-[11px] shrink-0"
-                            >
-                              {t('posts.search.sample_exact')}
-                            </button>
-                          </div>
 
-                          <div className="p-3 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/65 dark:bg-[#111A2E] flex items-center justify-between gap-3">
-                            <div className="space-y-0.5">
-                              <div className="font-bold text-[#0F172A] dark:text-[#F8FAFC]">
-                                {t('posts.search.rule_and_title')}
+                            <div className="p-3 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/65 dark:bg-[#111A2E] flex items-center justify-between gap-3">
+                              <div className="space-y-0.5">
+                                <div className="font-bold text-[#0F172A] dark:text-[#F8FAFC]">
+                                  {t('posts.search.rule_and_title')}
+                                </div>
+                                <div className="text-[#475569] dark:text-[#94A3B8]">
+                                  {t('posts.search.rule_and_desc')}
+                                </div>
                               </div>
-                              <div className="text-[#475569] dark:text-[#94A3B8]">
-                                {t('posts.search.rule_and_desc')}
-                              </div>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setHeroSearchQuery(`${t('posts.search.sample_and')} `);
+                                  setIsSearchHelpDialogOpen(false);
+                                  heroSearchInputRef.current?.focus();
+                                }}
+                                className="px-2.5 py-1.5 rounded-lg border border-[#CBD5E1] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] hover:border-[#1E40AF]  text-[11px] shrink-0"
+                              >
+                                {t('posts.search.sample_and')}
+                              </button>
                             </div>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setHeroSearchQuery(`${t('posts.search.sample_and')} `);
-                                setIsSearchHelpDialogOpen(false);
-                                heroSearchInputRef.current?.focus();
-                              }}
-                              className="px-2.5 py-1.5 rounded-lg border border-[#CBD5E1] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] hover:border-[#1E40AF] font-mono-tabular text-[11px] shrink-0"
-                            >
-                              {t('posts.search.sample_and')}
-                            </button>
-                          </div>
 
-                          <div className="p-3 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/65 dark:bg-[#111A2E] flex items-center justify-between gap-3">
-                            <div className="space-y-0.5">
-                              <div className="font-bold text-[#0284C7] dark:text-[#38BDF8]">
-                                {t('posts.search.rule_or_title')}
+                            <div className="p-3 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/65 dark:bg-[#111A2E] flex items-center justify-between gap-3">
+                              <div className="space-y-0.5">
+                                <div className="font-bold text-[#0284C7] dark:text-[#38BDF8]">
+                                  {t('posts.search.rule_or_title')}
+                                </div>
+                                <div className="text-[#475569] dark:text-[#94A3B8]">
+                                  {t('posts.search.rule_or_desc')}
+                                </div>
                               </div>
-                              <div className="text-[#475569] dark:text-[#94A3B8]">
-                                {t('posts.search.rule_or_desc')}
-                              </div>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setHeroSearchQuery(`${t('posts.search.sample_or')} `);
+                                  setIsSearchHelpDialogOpen(false);
+                                  heroSearchInputRef.current?.focus();
+                                }}
+                                className="px-2.5 py-1.5 rounded-lg border border-[#CBD5E1] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] hover:border-[#1E40AF]  text-[11px] shrink-0"
+                              >
+                                {t('posts.search.sample_or')}
+                              </button>
                             </div>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setHeroSearchQuery(`${t('posts.search.sample_or')} `);
-                                setIsSearchHelpDialogOpen(false);
-                                heroSearchInputRef.current?.focus();
-                              }}
-                              className="px-2.5 py-1.5 rounded-lg border border-[#CBD5E1] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] hover:border-[#1E40AF] font-mono-tabular text-[11px] shrink-0"
-                            >
-                              {t('posts.search.sample_or')}
-                            </button>
-                          </div>
 
-                          <div className="p-3 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/65 dark:bg-[#111A2E] flex items-center justify-between gap-3">
-                            <div className="space-y-0.5">
-                              <div className="font-bold text-[#DC2626] dark:text-[#F87171]">
-                                {t('posts.search.rule_not_title')}
+                            <div className="p-3 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/65 dark:bg-[#111A2E] flex items-center justify-between gap-3">
+                              <div className="space-y-0.5">
+                                <div className="font-bold text-[#DC2626] dark:text-[#F87171]">
+                                  {t('posts.search.rule_not_title')}
+                                </div>
+                                <div className="text-[#475569] dark:text-[#94A3B8]">
+                                  {t('posts.search.rule_not_desc')}
+                                </div>
                               </div>
-                              <div className="text-[#475569] dark:text-[#94A3B8]">
-                                {t('posts.search.rule_not_desc')}
-                              </div>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setHeroSearchQuery(`${t('posts.search.sample_not')} `);
+                                  setIsSearchHelpDialogOpen(false);
+                                  heroSearchInputRef.current?.focus();
+                                }}
+                                className="px-2.5 py-1.5 rounded-lg border border-[#CBD5E1] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] hover:border-[#1E40AF]  text-[11px] shrink-0"
+                              >
+                                {t('posts.search.sample_not')}
+                              </button>
                             </div>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setHeroSearchQuery(`${t('posts.search.sample_not')} `);
-                                setIsSearchHelpDialogOpen(false);
-                                heroSearchInputRef.current?.focus();
-                              }}
-                              className="px-2.5 py-1.5 rounded-lg border border-[#CBD5E1] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] hover:border-[#1E40AF] font-mono-tabular text-[11px] shrink-0"
-                            >
-                              {t('posts.search.sample_not')}
-                            </button>
                           </div>
                         </div>
-                      </div>
 
-                      <div className="px-5 py-3 border-t border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9] dark:bg-[#111A2E] flex items-center justify-between text-[11px] text-[#64748B]">
-                        <span>{t('posts.search.shortcut_hint')}</span>
-                        <button
-                          type="button"
-                          onClick={() => setIsSearchHelpDialogOpen(false)}
-                          className="px-3.5 py-1.5 rounded-lg bg-[#1E40AF] text-white font-semibold hover:bg-[#1E3A8A] transition-colors"
-                        >
-                          {t('posts.search.got_it')}
-                        </button>
+                        <div className="px-5 py-3 border-t border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9] dark:bg-[#111A2E] flex items-center justify-between text-[11px] text-[#64748B]">
+                          <span>{t('posts.search.shortcut_hint')}</span>
+                          <button
+                            type="button"
+                            onClick={() => setIsSearchHelpDialogOpen(false)}
+                            className="px-3.5 py-1.5 rounded-lg bg-[#1E40AF] text-white font-semibold hover:bg-[#1E3A8A] transition-colors"
+                          >
+                            {t('posts.search.got_it')}
+                          </button>
+                        </div>
                       </div>
                     </div>
-                  </div>
+                  </Portal>
                 )}
 
                 {/* Quick Interactive Search Prompts OR Active Realtime Breakdown Strip */}
@@ -2738,26 +2740,34 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
         {/* RESPONSIVE FILTER MENU FORMS */}
         {isFilterMenuOpen && !isHeroSearchActive && (
           <>
-            <aside className="hidden lg:block w-80 xl:w-84 shrink-0 sticky top-4 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] shadow-sm overflow-hidden font-sans-ui">
+            <aside className="hidden lg:block w-80 xl:w-84 shrink-0 sticky top-[84px] rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] shadow-sm overflow-hidden font-sans-ui">
               {renderCollapsibleFilterMenuContent(false)}
             </aside>
 
-            <aside
-              aria-label={t('posts.filter.drawer_title')}
-              className="hidden md:flex lg:hidden fixed top-0 bottom-0 left-0 z-40 w-80 flex-col border-r border-[#CBD5E1] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] shadow-2xl font-sans-ui"
-            >
-              {renderCollapsibleFilterMenuContent(false)}
-            </aside>
-
-            <div className="md:hidden fixed inset-x-0 bottom-0 z-50 flex flex-col max-h-[80vh] rounded-t-2xl border-t border-[#CBD5E1] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] shadow-[0_-12px_32px_rgba(15,23,42,0.18)] font-sans-ui">
+            <Portal>
+              {/* Dimmed backdrop for tablet drawer & mobile bottom sheet */}
               <div
                 onClick={() => setIsFilterMenuOpen(false)}
-                className="pt-2.5 pb-1 flex justify-center cursor-pointer shrink-0 bg-[#F1F5F9] dark:bg-[#111A2E] rounded-t-2xl"
+                className="lg:hidden fixed inset-0 z-50 bg-black/45 backdrop-blur-[2px] transition-opacity"
+              />
+
+              <aside
+                aria-label={t('posts.filter.drawer_title')}
+                className="hidden md:flex lg:hidden fixed top-0 bottom-0 left-0 z-50 w-80 flex-col border-r border-[#CBD5E1] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] shadow-2xl font-sans-ui"
               >
-                <span className="w-10 h-1 rounded-full bg-[#CBD5E1] dark:bg-[#334155]" />
+                {renderCollapsibleFilterMenuContent(false)}
+              </aside>
+
+              <div className="md:hidden fixed inset-x-0 bottom-0 z-50 flex flex-col max-h-[80vh] rounded-t-2xl border-t border-[#CBD5E1] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] shadow-[0_-12px_32px_rgba(15,23,42,0.18)] font-sans-ui">
+                <div
+                  onClick={() => setIsFilterMenuOpen(false)}
+                  className="pt-2.5 pb-1 flex justify-center cursor-pointer shrink-0 bg-[#F1F5F9] dark:bg-[#111A2E] rounded-t-2xl"
+                >
+                  <span className="w-10 h-1 rounded-full bg-[#CBD5E1] dark:bg-[#334155]" />
+                </div>
+                {renderCollapsibleFilterMenuContent(true)}
               </div>
-              {renderCollapsibleFilterMenuContent(true)}
-            </div>
+            </Portal>
           </>
         )}
       </div>
@@ -3799,84 +3809,86 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
           >
             <List className="w-4 h-4 text-[#38BDF8] dark:text-[#1E40AF]" />
             <span>{t('post.outline.title')}</span>
-            <span className="px-1.5 py-0.5 rounded-full bg-white/15 dark:bg-black/10 text-[10px] font-mono-tabular">
+            <span className="px-1.5 py-0.5 rounded-full bg-white/15 dark:bg-black/10 text-[10px] ">
               {toPersianDigits(outlineHeadings.length)}
             </span>
           </button>
 
           {outlineSheetOpen && (
-            <div
-              dir="rtl"
-              onClick={() => setOutlineSheetOpen(false)}
-              className="lg:hidden fixed inset-0 z-50 bg-black/40 backdrop-blur-[1px] flex flex-col justify-end font-sans-ui"
-            >
+            <Portal>
               <div
-                onClick={(e) => e.stopPropagation()}
-                className="w-full max-h-[75vh] rounded-t-2xl border-t border-[#CBD5E1] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] shadow-2xl flex flex-col overflow-hidden"
+                dir="rtl"
+                onClick={() => setOutlineSheetOpen(false)}
+                className="lg:hidden fixed inset-0 z-50 bg-black/45 backdrop-blur-[2px] flex flex-col justify-end font-sans-ui"
               >
                 <div
-                  onClick={() => setOutlineSheetOpen(false)}
-                  className="pt-2.5 pb-1 flex justify-center cursor-pointer shrink-0 bg-[#F1F5F9] dark:bg-[#111A2E]"
+                  onClick={(e) => e.stopPropagation()}
+                  className="w-full max-h-[75vh] rounded-t-2xl border-t border-[#CBD5E1] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] shadow-2xl flex flex-col overflow-hidden"
                 >
-                  <span className="w-10 h-1 rounded-full bg-[#CBD5E1] dark:bg-[#334155]" />
-                </div>
-
-                <div className="px-5 py-3 border-b border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9] dark:bg-[#111A2E] flex items-center justify-between gap-2 shrink-0">
-                  <div className="flex items-center gap-2">
-                    <List className="w-4 h-4 text-[#1E40AF] dark:text-[#38BDF8]" />
-                    <span className="text-sm font-serif-display font-bold text-[#0F172A] dark:text-[#F8FAFC]">
-                      {t('post.outline.mobile_button')}
-                    </span>
-                  </div>
-                  <button
-                    type="button"
+                  <div
                     onClick={() => setOutlineSheetOpen(false)}
-                    className="p-1 rounded-md text-[#64748B] hover:text-[#0F172A] dark:hover:text-white"
+                    className="pt-2.5 pb-1 flex justify-center cursor-pointer shrink-0 bg-[#F1F5F9] dark:bg-[#111A2E]"
                   >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
+                    <span className="w-10 h-1 rounded-full bg-[#CBD5E1] dark:bg-[#334155]" />
+                  </div>
 
-                <div className="p-4 overflow-y-auto divide-y divide-[#E2E8F0]/60 dark:divide-[#1E293B]/60">
-                  {outlineHeadings.map((item) => {
-                    const isActive = activeHeadingId === item.id;
-                    const indentClass =
-                      item.level === 1
-                        ? 'pr-1 font-serif-display font-bold text-sm'
-                        : item.level === 2
-                        ? 'pr-5 font-semibold text-xs'
-                        : 'pr-9 font-normal text-xs text-[#475569] dark:text-[#94A3B8]';
+                  <div className="px-5 py-3 border-b border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9] dark:bg-[#111A2E] flex items-center justify-between gap-2 shrink-0">
+                    <div className="flex items-center gap-2">
+                      <List className="w-4 h-4 text-[#1E40AF] dark:text-[#38BDF8]" />
+                      <span className="text-sm font-serif-display font-bold text-[#0F172A] dark:text-[#F8FAFC]">
+                        {t('post.outline.mobile_button')}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setOutlineSheetOpen(false)}
+                      className="p-1 rounded-md text-[#64748B] hover:text-[#0F172A] dark:hover:text-white"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
 
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => handleScrollToOutlineHeading(item.id)}
-                        className={`w-full py-2.5 px-2 text-right flex items-center justify-between gap-3 rounded-lg transition-colors ${indentClass} ${
-                          isActive
-                            ? 'bg-[#1E40AF]/10 text-[#1E40AF] dark:text-[#38BDF8]'
-                            : 'text-[#0F172A] dark:text-[#F8FAFC] hover:bg-[#F1F5F9] dark:hover:bg-[#111A2E]'
-                        }`}
-                      >
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span
-                            className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                              isActive
-                                ? 'bg-[#1E40AF] dark:bg-[#38BDF8]'
-                                : 'bg-[#CBD5E1] dark:bg-[#334155]'
-                            }`}
-                          />
-                          <span className="truncate">{item.text}</span>
-                        </div>
-                        <span className="text-[10px] font-mono-tabular text-[#64748B] shrink-0">
-                          {toPersianDigits(item.type.toUpperCase())}
-                        </span>
-                      </button>
-                    );
-                  })}
+                  <div className="p-4 overflow-y-auto divide-y divide-[#E2E8F0]/60 dark:divide-[#1E293B]/60">
+                    {outlineHeadings.map((item) => {
+                      const isActive = activeHeadingId === item.id;
+                      const indentClass =
+                        item.level === 1
+                          ? 'pr-1 font-serif-display font-bold text-sm'
+                          : item.level === 2
+                          ? 'pr-5 font-semibold text-xs'
+                          : 'pr-9 font-normal text-xs text-[#475569] dark:text-[#94A3B8]';
+
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => handleScrollToOutlineHeading(item.id)}
+                          className={`w-full py-2.5 px-2 text-right flex items-center justify-between gap-3 rounded-lg transition-colors ${indentClass} ${
+                            isActive
+                              ? 'bg-[#1E40AF]/10 text-[#1E40AF] dark:text-[#38BDF8]'
+                              : 'text-[#0F172A] dark:text-[#F8FAFC] hover:bg-[#F1F5F9] dark:hover:bg-[#111A2E]'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span
+                              className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                                isActive
+                                  ? 'bg-[#1E40AF] dark:bg-[#38BDF8]'
+                                  : 'bg-[#CBD5E1] dark:bg-[#334155]'
+                              }`}
+                            />
+                            <span className="truncate">{item.text}</span>
+                          </div>
+                          <span className="text-[10px]  text-[#64748B] shrink-0">
+                            {toPersianDigits(item.type.toUpperCase())}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
-            </div>
+            </Portal>
           )}
         </>
       )}

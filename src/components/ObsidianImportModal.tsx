@@ -23,6 +23,7 @@ import {
   uploadMediaFileToMinio,
 } from '../lib/utils';
 import { t, toPersianDigits } from '../lib/i18n';
+import { Portal } from './Portal';
 
 interface ObsidianImportModalProps {
   isOpen: boolean;
@@ -407,11 +408,12 @@ export const ObsidianImportModal: React.FC<ObsidianImportModalProps> = ({
   const attachmentCount = stagedFiles.filter((f) => !f.isMarkdown).length;
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4"
-      dir="rtl"
-      onClick={onClose}
-    >
+    <Portal>
+      <div
+        className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4"
+        dir="rtl"
+        onClick={onClose}
+      >
       <div
         className="w-full max-w-2xl rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] shadow-2xl overflow-hidden font-sans-ui"
         onClick={(e) => e.stopPropagation()}
@@ -568,5 +570,6 @@ export const ObsidianImportModal: React.FC<ObsidianImportModalProps> = ({
         </div>
       </div>
     </div>
+    </Portal>
   );
 };

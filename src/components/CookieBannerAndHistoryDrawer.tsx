@@ -30,6 +30,7 @@ import type {
 } from '../types/folio';
 import { formatDateShort } from '../lib/utils';
 import { t, toPersianDigits } from '../lib/i18n';
+import { Portal } from './Portal';
 
 // ============================================================================
 // 1. PERSISTENT BOTTOM COOKIE CONSENT BANNER
@@ -190,10 +191,11 @@ export const ReaderAccountMergeModal: React.FC<ReaderAccountMergeModalProps> = (
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 font-sans-ui"
-      dir="rtl"
-    >
+    <Portal>
+      <div
+        className="fixed inset-0 z-50 flex items-center justify-center p-4 font-sans-ui"
+        dir="rtl"
+      >
       <div
         onClick={onClose}
         className="fixed inset-0 bg-black/45 backdrop-blur-[2px] transition-opacity"
@@ -435,6 +437,7 @@ export const ReaderAccountMergeModal: React.FC<ReaderAccountMergeModalProps> = (
         </div>
       </div>
     </div>
+    </Portal>
   );
 };
 
@@ -523,11 +526,12 @@ export const ReaderHistoryDrawer: React.FC<ReaderHistoryDrawerProps> = ({
     currentUser?.displayName || visitorProfile.linkedDisplayName || null;
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end font-sans-ui" dir="rtl">
-      <div
-        onClick={onClose}
-        className="fixed inset-0 bg-black/35 backdrop-blur-[1px] transition-opacity"
-      />
+    <Portal>
+      <div className="fixed inset-0 z-50 flex justify-end font-sans-ui" dir="rtl">
+        <div
+          onClick={onClose}
+          className="fixed inset-0 bg-black/45 backdrop-blur-[2px] transition-opacity"
+        />
 
       <aside
         aria-label={t('drawer.title')}
@@ -1125,5 +1129,6 @@ export const ReaderHistoryDrawer: React.FC<ReaderHistoryDrawerProps> = ({
         </div>
       </aside>
     </div>
+    </Portal>
   );
 };

@@ -67,6 +67,7 @@ import type {
 import { BlockRenderer, renderInlineObsidianContent } from './BlockRenderer';
 import { MediaGroupGrid, ImageWithFallback } from './MediaGroupAndLightbox';
 import { KnowledgeGraphView } from './KnowledgeGraphView';
+import { Portal } from './Portal';
 import { blocksToObsidianMarkdown, parseObsidianMarkdown } from '../lib/obsidianParser';
 import { apiFetch, uploadMediaFileToMinio, isVideoMedia, formatBytes } from '../lib/utils';
 import { t, toPersianDigits } from '../lib/i18n';
@@ -3692,11 +3693,12 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
 
       {/* MEDIA ASSET PICKER MODAL */}
       {mediaModalOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4"
-          dir="rtl"
-          onClick={() => setMediaModalOpen(false)}
-        >
+        <Portal>
+          <div
+            className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4"
+            dir="rtl"
+            onClick={() => setMediaModalOpen(false)}
+          >
           <div
             className="w-full max-w-3xl rounded-2xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
@@ -3806,6 +3808,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
             </div>
           </div>
         </div>
+        </Portal>
       )}
     </div>
   );

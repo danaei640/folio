@@ -20,6 +20,7 @@ import {
 import type { PostRecord, VisitorProfile } from '../types/folio';
 import { formatDateShort } from '../lib/utils';
 import { t, toPersianDigits } from '../lib/i18n';
+import { Portal } from './Portal';
 
 export function extractWikiLinkTargets(raw: string): string[] {
   if (!raw) return [];
@@ -1309,9 +1310,11 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
       {renderGraphWorkspace(false)}
 
       {isExpandedModal && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4 md:p-8">
-          <div className="w-full max-w-6xl">{renderGraphWorkspace(true)}</div>
-        </div>
+        <Portal>
+          <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4 md:p-8">
+            <div className="w-full max-w-6xl">{renderGraphWorkspace(true)}</div>
+          </div>
+        </Portal>
       )}
     </>
   );

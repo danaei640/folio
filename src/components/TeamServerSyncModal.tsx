@@ -29,6 +29,7 @@ import {
   writeBrowserCookie,
 } from '../lib/utils';
 import { t, toPersianDigits } from '../lib/i18n';
+import { Portal } from './Portal';
 
 interface TeamServerSyncModalProps {
   isOpen: boolean;
@@ -266,11 +267,12 @@ export const TeamServerSyncModal: React.FC<TeamServerSyncModalProps> = ({
   const connState = getLocalServerConnectionState();
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs font-sans-ui"
-      dir="rtl"
-      onClick={onClose}
-    >
+    <Portal>
+      <div
+        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs font-sans-ui"
+        dir="rtl"
+        onClick={onClose}
+      >
       <div
         className="w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-2xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-[#0F172A] dark:text-[#F1F5F9] shadow-2xl"
         onClick={(e) => e.stopPropagation()}
@@ -803,5 +805,6 @@ export const TeamServerSyncModal: React.FC<TeamServerSyncModalProps> = ({
         </div>
       </div>
     </div>
+    </Portal>
   );
 };

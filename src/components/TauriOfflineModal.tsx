@@ -26,6 +26,7 @@ import {
 } from '../lib/offlineEngine';
 import { apiFetch, formatBytes } from '../lib/utils';
 import { t, toPersianDigits } from '../lib/i18n';
+import { Portal } from './Portal';
 
 interface TauriPlatformItem {
   id: 'windows' | 'linux' | 'macos' | 'android';
@@ -201,10 +202,11 @@ export const TauriOfflineModal: React.FC<TauriOfflineModalProps> = ({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4 font-sans-ui"
-      dir="rtl"
-    >
+    <Portal>
+      <div
+        className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4 font-sans-ui"
+        dir="rtl"
+      >
       <div className="w-full max-w-4xl max-h-[90vh] flex flex-col rounded-2xl bg-[#F8FAFC] dark:bg-[#0B111E] border border-[#E2E8F0] dark:border-[#1E293B] shadow-2xl overflow-hidden text-[#0F172A] dark:text-[#F1F5F9]">
         {/* Modal Header */}
         <div className="flex items-center justify-between gap-4 px-6 py-4 border-b border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9] dark:bg-[#111A2E]">
@@ -645,5 +647,6 @@ export const TauriOfflineModal: React.FC<TauriOfflineModalProps> = ({
         </div>
       </div>
     </div>
+    </Portal>
   );
 };
