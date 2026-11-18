@@ -196,17 +196,31 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
       (post.tags || []).forEach((tg) => {
         if (tg.trim()) postTags.add(tg.trim());
       });
-      (post.contentBlocks || []).forEach((b) => {
-        const inlineTags = Array.from(
-          (b.content || '').matchAll(/(?:^|\s)#([a-zA-Z0-9_\u0600-\u06FF-]+)/g)
-        ).map((m) => m[1]);
-        inlineTags.forEach((tg) => {
-          if (tg.trim()) {
-            postTags.add(tg.trim());
-            tagPassageCounts.set(tg.trim(), (tagPassageCounts.get(tg.trim()) || 0) + 1);
-          }
+
+      if (post.inlineTags && post.inlineTags.length > 0) {
+        for (const inlineTag of post.inlineTags) {
+          const normalized = inlineTag.trim();
+          if (!normalized) continue;
+          postTags.add(normalized);
+          tagPassageCounts.set(
+            normalized,
+            (tagPassageCounts.get(normalized) || 0) +
+              Math.max(1, Number(post.inlineTagCounts?.[normalized] || 1))
+          );
+        }
+      } else {
+        (post.contentBlocks || []).forEach((b) => {
+          const inlineTags = Array.from(
+            (b.content || '').matchAll(/(?:^|\s)#([a-zA-Z0-9_\u0600-\u06FF-]+)/g)
+          ).map((m) => m[1]);
+          inlineTags.forEach((tg) => {
+            if (tg.trim()) {
+              postTags.add(tg.trim());
+              tagPassageCounts.set(tg.trim(), (tagPassageCounts.get(tg.trim()) || 0) + 1);
+            }
+          });
         });
-      });
+      }
 
       postToTags.set(post.id, postTags);
       postTags.forEach((tg) => {
@@ -240,7 +254,8 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
         degree: 0,
         weight: Math.max(
           1,
-          pTags.length + Math.round((post.contentBlocks?.length || 1) / 3)
+          pTags.length +
+            Math.round((post.blockCount ?? post.contentBlocks?.length ?? 1) / 3)
         ),
         clusterId,
         clusterColor: palette[clusterId % palette.length],
@@ -284,9 +299,11 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
       pTags.forEach((tg) => {
         const source = `post:${post.id}`;
         const target = `tag:${tg}`;
-        const blockHits = (post.contentBlocks || []).filter((b) =>
-          (b.content || '').includes(`#${tg}`)
-        ).length;
+        const blockHits =
+          post.inlineTagCounts?.[tg] ??
+          (post.contentBlocks || []).filter((b) =>
+            (b.content || '').includes(`#${tg}`)
+          ).length;
         const w = Math.max(1, blockHits);
         edgesList.push({
           id: `edge:pt:${post.id}:${tg}`,

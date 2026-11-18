@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import {
   Search,
   SlidersHorizontal,
@@ -47,10 +47,19 @@ import { Portal } from './Portal';
 import { LoadMoreButton, useLoadMore } from './Pagination';
 import {
   apiFetch,
-  computeRecommendedPosts,
+  buildRecommendedItem,
   formatDateShort,
   trackVisitorEvent,
 } from '../lib/utils';
+import {
+  fetchAllPostsLegacy,
+  fetchGraphPosts,
+  fetchPostDetail,
+  fetchPostSummaries,
+  fetchPostsPage,
+  fetchRecommendedPosts,
+  type PostFacets,
+} from '../lib/postsApi';
 import { t, toPersianDigits } from '../lib/i18n';
 
 interface ContentMatchSnippet {
@@ -648,7 +657,6 @@ function buildContentSnippets(
 // GUEST MAGAZINE INDEX VIEW (/posts)
 // ============================================================================
 interface GuestPostsIndexProps {
-  posts: PostRecord[];
   fieldDefinitions: FieldDefinition[];
   tags: TagRecord[];
   visitorProfile?: VisitorProfile | null;
@@ -661,7 +669,6 @@ interface GuestPostsIndexProps {
 }
 
 export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
-  posts,
   fieldDefinitions,
   visitorProfile,
   onToggleLikePost,
@@ -716,20 +723,154 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [heroSearchQuery, isSearchHelpDialogOpen]);
 
-  const releasedPosts = useMemo(
-    () => posts.filter((p) => p.status === 'RELEASED'),
-    [posts]
+  const [archivePosts, setArchivePosts] = useState<PostRecord[]>([]);
+  const [archivePage, setArchivePage] = useState(1);
+  const [archiveTotal, setArchiveTotal] = useState(0);
+  const [archiveTotalPages, setArchiveTotalPages] = useState(1);
+  const [archiveLoading, setArchiveLoading] = useState(true);
+  const [archiveLoadingMore, setArchiveLoadingMore] = useState(false);
+  const [facets, setFacets] = useState<PostFacets | null>(null);
+  const [searchCorpus, setSearchCorpus] = useState<PostRecord[] | null>(null);
+  const [searchCorpusLoading, setSearchCorpusLoading] = useState(false);
+  const [searchCorpusError, setSearchCorpusError] = useState(false);
+  const searchCorpusRequestedRef = useRef(false);
+  const graphRequestedRef = useRef(false);
+  const archiveRequestRef = useRef(0);
+  const [recommendedPosts, setRecommendedPosts] = useState<PostRecord[]>([]);
+  const [libraryPostsById, setLibraryPostsById] = useState<Record<string, PostRecord>>({});
+  const [graphPosts, setGraphPosts] = useState<PostRecord[] | null>(null);
+  const [graphLoading, setGraphLoading] = useState(false);
+
+  const dynamicFiltersSignature = useMemo(
+    () => JSON.stringify(dynamicFilters),
+    [dynamicFilters]
   );
 
-  const recommendedItems = useMemo(
-    () => computeRecommendedPosts(releasedPosts, visitorProfile || null, { limit: 3 }),
-    [releasedPosts, visitorProfile]
-  );
+  useEffect(() => {
+    let cancelled = false;
+    const requestId = ++archiveRequestRef.current;
+    setArchiveLoading(true);
+    fetchPostsPage({
+      page: 1,
+      pageSize: 24,
+      sort: sortBy,
+      status: 'RELEASED',
+      type: selectedType,
+      tag: selectedTag,
+      dynamicFilters,
+      includeFacets: true,
+    })
+      .then((data) => {
+        if (cancelled || archiveRequestRef.current !== requestId) return;
+        setArchivePosts(data.posts);
+        setArchivePage(data.pagination.page);
+        setArchiveTotal(data.pagination.total);
+        setArchiveTotalPages(data.pagination.totalPages);
+        if (data.facets) setFacets(data.facets);
+      })
+      .catch(() => {
+        if (cancelled || archiveRequestRef.current !== requestId) return;
+        setArchivePosts([]);
+        setArchiveTotal(0);
+        setArchiveTotalPages(1);
+      })
+      .finally(() => {
+        if (!cancelled && archiveRequestRef.current === requestId) {
+          setArchiveLoading(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedType, selectedTag, sortBy, dynamicFiltersSignature]);
+
+  const loadMoreArchive = useCallback(async () => {
+    if (archiveLoading || archiveLoadingMore || archivePage >= archiveTotalPages) return;
+    const requestId = ++archiveRequestRef.current;
+    setArchiveLoadingMore(true);
+    try {
+      const data = await fetchPostsPage({
+        page: archivePage + 1,
+        pageSize: 24,
+        sort: sortBy,
+        status: 'RELEASED',
+        type: selectedType,
+        tag: selectedTag,
+        dynamicFilters,
+      });
+      if (archiveRequestRef.current !== requestId) return;
+      setArchivePosts((previous) => {
+        const seen = new Set(previous.map((post) => post.id));
+        return [...previous, ...data.posts.filter((post) => !seen.has(post.id))];
+      });
+      setArchivePage(data.pagination.page);
+      setArchiveTotal(data.pagination.total);
+      setArchiveTotalPages(data.pagination.totalPages);
+    } catch {
+      // keep the current page on failure
+    } finally {
+      setArchiveLoadingMore(false);
+    }
+  }, [
+    archiveLoading,
+    archiveLoadingMore,
+    archivePage,
+    archiveTotalPages,
+    selectedType,
+    selectedTag,
+    sortBy,
+    dynamicFiltersSignature,
+  ]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchRecommendedPosts(undefined, 3)
+      .then((posts) => {
+        if (!cancelled) setRecommendedPosts(posts);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [visitorProfile]);
+
+  const recommendedItems = useMemo(() => {
+    const source = recommendedPosts.length > 0 ? recommendedPosts : archivePosts.slice(0, 3);
+    return source.map((post) => buildRecommendedItem(post, visitorProfile || null));
+  }, [recommendedPosts, archivePosts, visitorProfile]);
 
   const hasPersonalHistory = Boolean(
     visitorProfile &&
       (visitorProfile.readingHistory.length > 0 || visitorProfile.likedPostIds.length > 0)
   );
+
+  const libraryPostIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const entry of visitorProfile?.readingHistory || []) ids.add(entry.postId);
+    for (const id of visitorProfile?.readLaterPostIds || []) ids.add(id);
+    return Array.from(ids).filter(Boolean);
+  }, [visitorProfile]);
+
+  const libraryPostIdsSignature = libraryPostIds.join('|');
+
+  useEffect(() => {
+    if (libraryPostIds.length === 0) {
+      setLibraryPostsById({});
+      return;
+    }
+    let cancelled = false;
+    fetchPostSummaries(libraryPostIds)
+      .then((posts) => {
+        if (cancelled) return;
+        const next: Record<string, PostRecord> = {};
+        for (const post of posts) next[post.id] = post;
+        setLibraryPostsById(next);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [libraryPostIdsSignature]);
 
   const continueReadingItems = useMemo(() => {
     if (!visitorProfile?.readingHistory?.length) return [];
@@ -740,24 +881,39 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
       })
       .sort((a, b) => Date.parse(b.lastReadAt || '') - Date.parse(a.lastReadAt || ''))
       .map((entry) => {
-        const post = releasedPosts.find((p) => p.id === entry.postId);
+        const post = libraryPostsById[entry.postId];
         return post ? { entry, post } : null;
       })
       .filter((item): item is { entry: NonNullable<typeof visitorProfile.readingHistory[0]>; post: PostRecord } => Boolean(item))
       .slice(0, 4);
-  }, [visitorProfile?.readingHistory, releasedPosts]);
+  }, [visitorProfile?.readingHistory, libraryPostsById]);
 
   const readLaterQueueItems = useMemo(() => {
     const ids = visitorProfile?.readLaterPostIds || [];
     if (ids.length === 0) return [];
     return ids
-      .map((id) => releasedPosts.find((p) => p.id === id))
+      .map((id) => libraryPostsById[id])
       .filter((p): p is PostRecord => Boolean(p));
-  }, [visitorProfile?.readLaterPostIds, releasedPosts]);
+  }, [visitorProfile?.readLaterPostIds, libraryPostsById]);
 
-  const allDistinctTagsWithCounts = useMemo(() => {
+  const facetTags = useMemo(
+    () => (facets?.tags || []).map((item) => ({ name: item.name, count: item.count })),
+    [facets]
+  );
+
+  const facetTypes = useMemo(
+    () => (facets?.types || []).map((item) => ({ name: item.name, count: item.count })),
+    [facets]
+  );
+
+  const searchCorpusPosts = useMemo(
+    () => (searchCorpus || []).filter((post) => post.status === 'RELEASED'),
+    [searchCorpus]
+  );
+
+  const searchCorpusTagsWithCounts = useMemo(() => {
     const map = new Map<string, { name: string; count: number; posts: PostRecord[] }>();
-    for (const post of releasedPosts) {
+    for (const post of searchCorpusPosts) {
       for (const tg of post.tags) {
         const existing = map.get(tg);
         if (existing) {
@@ -769,23 +925,23 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
       }
     }
     return Array.from(map.values()).sort((a, b) => b.count - a.count);
-  }, [releasedPosts]);
+  }, [searchCorpusPosts]);
 
-  const allDistinctTypesWithCounts = useMemo(() => {
+  const searchCorpusTypesWithCounts = useMemo(() => {
     const map = new Map<string, { name: string; count: number; posts: PostRecord[] }>();
-    for (const post of releasedPosts) {
-      const tVal = String(post.fields.type || '').trim();
-      if (!tVal) continue;
-      const existing = map.get(tVal);
+    for (const post of searchCorpusPosts) {
+      const typeValue = String(post.fields.type || '').trim();
+      if (!typeValue) continue;
+      const existing = map.get(typeValue);
       if (existing) {
         existing.count += 1;
         existing.posts.push(post);
       } else {
-        map.set(tVal, { name: tVal, count: 1, posts: [post] });
+        map.set(typeValue, { name: typeValue, count: 1, posts: [post] });
       }
     }
     return Array.from(map.values()).sort((a, b) => b.count - a.count);
-  }, [releasedPosts]);
+  }, [searchCorpusPosts]);
 
   const filterableFields = useMemo(() => {
     return fieldDefinitions.filter(
@@ -807,6 +963,21 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
   );
 
   const isHeroSearchActive = parsedHeroQuery.clauses.length > 0;
+
+  // Search still needs the whole corpus until the Phase 4 search endpoint.
+  // Fetch it lazily, only once, the first time the reader actually searches.
+  useEffect(() => {
+    if (!isHeroSearchActive || searchCorpus || searchCorpusRequestedRef.current) return;
+    searchCorpusRequestedRef.current = true;
+    setSearchCorpusLoading(true);
+    fetchAllPostsLegacy()
+      .then((posts) => setSearchCorpus(posts))
+      .catch(() => setSearchCorpusError(true))
+      .finally(() => {
+        searchCorpusRequestedRef.current = false;
+        setSearchCorpusLoading(false);
+      });
+  }, [isHeroSearchActive, searchCorpus]);
 
   const handleToggleJoinOperator = (clauseIdx: number) => {
     const nextClauses = inlineSearchSplit.committedClauses.map((c, idx) =>
@@ -883,7 +1054,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
       };
     }
 
-    const matchedTags = allDistinctTagsWithCounts.filter((tagItem) => {
+    const matchedTags = searchCorpusTagsWithCounts.filter((tagItem) => {
       const tagCorpus = [
         tagItem.name,
         `#${tagItem.name}`,
@@ -894,7 +1065,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
       return evaluateParsedQueryOnCorpus(parsedHeroQuery, tagCorpus);
     });
 
-    const matchedTypes = allDistinctTypesWithCounts.filter((typeItem) => {
+    const matchedTypes = searchCorpusTypesWithCounts.filter((typeItem) => {
       const typeCorpus = [
         typeItem.name,
         ...typeItem.posts.map(
@@ -911,7 +1082,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
       inSubSubtitle: boolean;
     }[] = [];
 
-    for (const post of releasedPosts) {
+    for (const post of searchCorpusPosts) {
       const titleStr = post.title || '';
       const subStr = String(post.fields.subtitle || '');
       const subSubStr = String(post.fields.subSubtitle || '');
@@ -945,7 +1116,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
       snippets: ContentMatchSnippet[];
     }[] = [];
 
-    for (const post of releasedPosts) {
+    for (const post of searchCorpusPosts) {
       const bodyText = [
         String(post.fields.abstract || ''),
         String(post.fields.description || ''),
@@ -992,55 +1163,24 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
     isHeroSearchActive,
     parsedHeroQuery,
     heroSearchQuery,
-    allDistinctTagsWithCounts,
-    allDistinctTypesWithCounts,
-    releasedPosts,
+    searchCorpusTagsWithCounts,
+    searchCorpusTypesWithCounts,
+    searchCorpusPosts,
   ]);
 
-  const filteredPosts = useMemo(() => {
-    const matched = releasedPosts.filter((post) => {
-      if (selectedType !== 'ALL' && String(post.fields.type || '') !== selectedType) {
-        return false;
-      }
-
-      if (selectedTag !== 'ALL' && !post.tags.includes(selectedTag)) {
-        return false;
-      }
-
-      for (const [fieldName, filterVal] of Object.entries(dynamicFilters)) {
-        const trimmed = String(filterVal || '').trim();
-        if (!trimmed || trimmed === 'ALL') continue;
-        const postFieldVal = post.fields[fieldName];
-        if (postFieldVal === undefined || postFieldVal === null) return false;
-        if (
-          !String(postFieldVal)
-            .toLowerCase()
-            .includes(trimmed.toLowerCase())
-        ) {
-          return false;
-        }
-      }
-
-      return true;
-    });
-
-    return [...matched].sort((a, b) => {
-      if (sortBy === 'OLDEST') {
-        const da = Date.parse(String(a.fields.issueDate || a.publishedAt || a.createdAt));
-        const db = Date.parse(String(b.fields.issueDate || b.publishedAt || b.createdAt));
-        return da - db;
-      }
-      if (sortBy === 'READING_TIME') {
-        return Number(b.fields.readingTime || 0) - Number(a.fields.readingTime || 0);
-      }
-      if (sortBy === 'TITLE') {
-        return a.title.localeCompare(b.title, 'fa');
-      }
-      const da = Date.parse(String(a.fields.issueDate || a.publishedAt || a.createdAt));
-      const db = Date.parse(String(b.fields.issueDate || b.publishedAt || b.createdAt));
-      return db - da;
-    });
-  }, [releasedPosts, selectedType, selectedTag, dynamicFilters, sortBy]);
+  // Load the lightweight graph corpus only when the graph is opened.
+  useEffect(() => {
+    if (!showGlobalGraph || graphPosts || graphRequestedRef.current) return;
+    graphRequestedRef.current = true;
+    setGraphLoading(true);
+    fetchGraphPosts(true)
+      .then((posts) => setGraphPosts(posts))
+      .catch(() => setGraphPosts([]))
+      .finally(() => {
+        graphRequestedRef.current = false;
+        setGraphLoading(false);
+      });
+  }, [showGlobalGraph, graphPosts]);
 
   const dynamicFilterActiveCount = Object.values(dynamicFilters).filter(
     (v) => v && v !== 'ALL'
@@ -1051,11 +1191,6 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
     (selectedTag !== 'ALL' ? 1 : 0) +
     (sortBy !== 'NEWEST' ? 1 : 0) +
     dynamicFilterActiveCount;
-
-  // Progressive reveal for the main archive grid (24 cards per batch).
-  const archivePagination = useLoadMore(filteredPosts, 24, {
-    getItemKey: (post) => post.id,
-  });
 
   // Progressive reveal for each live-search result category.
   const searchTagPagination = useLoadMore(realtimeSearchResults.matchedTags, 24, {
@@ -1225,9 +1360,9 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                     : 'bg-[#F8FAFC] dark:bg-[#0B111E] border border-[#E2E8F0] dark:border-[#1E293B] text-[#475569] dark:text-[#94A3B8]'
                 }`}
               >
-                {t('posts.filter.all_types', { count: releasedPosts.length })}
+                {t('posts.filter.all_types', { count: facets?.total ?? 0 })}
               </button>
-              {allDistinctTypesWithCounts.map((tp) => (
+              {facetTypes.map((tp) => (
                 <button
                   key={tp.name}
                   type="button"
@@ -1282,7 +1417,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
               >
                 {t('posts.filter.all_tags')}
               </button>
-              {allDistinctTagsWithCounts.map((tg) => (
+              {facetTags.map((tg) => (
                 <button
                   key={tg.name}
                   type="button"
@@ -1327,17 +1462,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
           {openFilterSections.fields && (
             <div className="mt-3 space-y-3">
               {filterableFields.map((fieldDef) => {
-                const distinctValues = Array.from(
-                  new Set(
-                    releasedPosts
-                      .map((p) => p.fields[fieldDef.name])
-                      .filter(
-                        (v): v is string | number =>
-                          v !== undefined && v !== null && String(v).trim() !== ''
-                      )
-                      .map((v) => String(v))
-                  )
-                );
+                const distinctValues = facets?.fieldValues?.[fieldDef.name] || [];
 
                 return (
                   <div key={fieldDef.id} className="space-y-1">
@@ -1465,7 +1590,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                 <div className="flex items-center gap-2 shrink-0 font-sans-ui text-xs">
                   <div className="px-3 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC]/85 dark:bg-[#0B111E]/85">
                     <span className=" font-bold text-[#0F172A] dark:text-[#F8FAFC]">
-                      {toPersianDigits(releasedPosts.length)}
+                      {toPersianDigits(facets?.total ?? archiveTotal)}
                     </span>{' '}
                     <span className="text-[#64748B] dark:text-[#94A3B8]">
                       {t('posts.hero.stat_posts')}
@@ -1473,7 +1598,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                   </div>
                   <div className="px-3 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC]/85 dark:bg-[#0B111E]/85">
                     <span className=" font-bold text-[#1E40AF] dark:text-[#38BDF8]">
-                      {toPersianDigits(allDistinctTagsWithCounts.length)}
+                      {toPersianDigits(facetTags.length)}
                     </span>{' '}
                     <span className="text-[#64748B] dark:text-[#94A3B8]">
                       {t('posts.hero.stat_tags')}
@@ -1783,7 +1908,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                       <span className="text-[11px] text-[#64748B]">
                         {t('posts.search.quick_explore')}
                       </span>
-                      {allDistinctTypesWithCounts.slice(0, 2).map((tp) => (
+                      {facetTypes.slice(0, 2).map((tp) => (
                         <button
                           key={`suggest-type-${tp.name}`}
                           type="button"
@@ -1793,7 +1918,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                           {t('posts.search.type_prefix', { name: tp.name })}
                         </button>
                       ))}
-                      {allDistinctTagsWithCounts.slice(0, 4).map((tg) => (
+                      {facetTags.slice(0, 4).map((tg) => (
                         <button
                           key={`suggest-tag-${tg.name}`}
                           type="button"
@@ -1871,7 +1996,11 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
              ========================================================================== */}
           {isHeroSearchActive ? (
             <section className="space-y-8 pt-1 pb-12 font-sans-ui">
-              {realtimeSearchResults.totalCount === 0 ? (
+              {(!searchCorpus && !searchCorpusError) || searchCorpusLoading ? (
+                <div className="py-16 text-center text-xs text-[#64748B] dark:text-[#94A3B8]">
+                  {t('common.loading')}
+                </div>
+              ) : realtimeSearchResults.totalCount === 0 ? (
                 <div className="py-16 px-6 text-center rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/60 dark:bg-[#111A2E]/60 space-y-4">
                   <Search className="w-8 h-8 text-[#1E40AF] dark:text-[#38BDF8] mx-auto opacity-75" />
                   <div className="space-y-1">
@@ -2688,17 +2817,26 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
               {showGlobalGraph && (
                 <div className="pt-1">
                   <KnowledgeGraphView
-                    posts={releasedPosts}
+                    posts={graphPosts || []}
                     onNavigatePost={onOpenPost}
                     onNavigateTag={onOpenTag}
                     visitorProfile={visitorProfile}
                     heightClass="h-[460px]"
                   />
+                  {graphLoading && (
+                    <p className="py-2 text-center text-[11px] text-[#64748B]">
+                      {t('common.loading')}
+                    </p>
+                  )}
                 </div>
               )}
 
               {/* MONOGRAPH CARDS GRID */}
-              {filteredPosts.length === 0 ? (
+              {archiveLoading && archivePosts.length === 0 ? (
+                <div className="py-16 text-center text-xs text-[#64748B] dark:text-[#94A3B8] font-sans-ui">
+                  {t('common.loading_archive')}
+                </div>
+              ) : archiveTotal === 0 ? (
                 <div className="py-16 text-center rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/40 dark:bg-[#111A2E]/40 space-y-3 font-sans-ui">
                   <BookOpen className="w-7 h-7 text-[#64748B] mx-auto opacity-60" />
                   <div className="text-base font-serif-display font-medium">
@@ -2722,19 +2860,14 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                       isFilterMenuOpen ? 'lg:grid-cols-2 xl:grid-cols-3' : 'lg:grid-cols-3'
                     } gap-7`}
                   >
-                    {archivePagination.visibleItems.map((post) => {
-                    const mediaGroupBlock = post.contentBlocks.find(
-                      (b) => b.type === 'media-group'
-                    );
-                    const mediaPlateCount = mediaGroupBlock?.mediaItems?.length || 0;
-
+                    {archivePosts.map((post) => {
                     return (
                       <article
                         key={post.id}
                         onClick={() => onOpenPost(post.id)}
                         className="group cursor-pointer flex flex-col justify-between border-b border-[#E2E8F0] dark:border-[#1E293B] pb-6"
                       >
-                        <div className="space-y-3">
+                        <div className="space-y-3 min-w-0">
                           <div className="aspect-[16/10] w-full overflow-hidden rounded-md border border-[#E2E8F0] dark:border-[#1E293B] bg-[#E2E8F0] dark:bg-[#1E293B]">
                             <ImageWithFallback
                               src={post.coverImage || ''}
@@ -2743,8 +2876,8 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                             />
                           </div>
 
-                          <div className="flex flex-wrap items-center gap-1.5 text-xs text-[#64748B] dark:text-[#94A3B8] font-sans-ui">
-                            <span className="text-[#1E40AF] dark:text-[#38BDF8] font-semibold">
+                          <div className="flex flex-nowrap items-center gap-1.5 min-w-0 text-xs text-[#64748B] dark:text-[#94A3B8] font-sans-ui">
+                            <span className="shrink-0 text-[#1E40AF] dark:text-[#38BDF8] font-semibold">
                               {String(
                                 post.fields.type ||
                                   post.tags[0] ||
@@ -2752,20 +2885,12 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                               )}
                             </span>
                             {post.fields.subSubtitle && (
-                              <>
-                                <span aria-hidden="true">•</span>
-                                <span className="font-serif-display font-semibold text-[#475569] dark:text-[#94A3B8] truncate max-w-[180px]">
+                              <span className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
+                                <span aria-hidden="true" className="shrink-0">•</span>
+                                <span className="min-w-0 truncate font-serif-display font-semibold text-[#475569] dark:text-[#94A3B8]">
                                   {String(post.fields.subSubtitle)}
                                 </span>
-                              </>
-                            )}
-                            {mediaPlateCount > 0 && (
-                              <>
-                                <span aria-hidden="true">•</span>
-                                <span className="">
-                                  {t('posts.card.media_plates', { count: mediaPlateCount })}
-                                </span>
-                              </>
+                              </span>
                             )}
                           </div>
 
@@ -2774,7 +2899,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                           </h3>
 
                           {post.fields.subtitle && (
-                            <p className="font-serif-display font-medium text-sm text-[#334155] dark:text-[#CBD5E1] line-clamp-2 leading-relaxed">
+                            <p className="font-serif-display font-medium text-sm text-[#334155] dark:text-[#CBD5E1] truncate leading-relaxed">
                               {String(post.fields.subtitle)}
                             </p>
                           )}
@@ -2784,7 +2909,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                           </p>
 
                           {post.tags.length > 0 && (
-                            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                            <div className="truncate pt-0.5 text-[11px] text-[#64748B]">
                               {post.tags.slice(0, 4).map((tName) => (
                                 <button
                                   key={tName}
@@ -2795,7 +2920,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                                       onOpenTag(tName);
                                     }
                                   }}
-                                  className="text-[11px]  text-[#64748B] hover:text-[#1E40AF] dark:hover:text-[#38BDF8] hover:underline transition-colors"
+                                  className="inline whitespace-nowrap me-1.5 hover:text-[#1E40AF] dark:hover:text-[#38BDF8] hover:underline transition-colors"
                                 >
                                   #{tName}
                                 </button>
@@ -2804,11 +2929,11 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                           )}
                         </div>
 
-                        <div className="pt-4 mt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-[#64748B] font-sans-ui">
-                          <div className="flex items-center gap-2">
-                            <span>{post.authorName}</span>
-                            <span aria-hidden="true">•</span>
-                            <span className="">
+                        <div className="@container pt-3 flex flex-nowrap items-center justify-between gap-2 min-w-0 text-xs text-[#64748B] font-sans-ui">
+                          <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
+                            <span className="truncate">{post.authorName}</span>
+                            <span aria-hidden="true" className="shrink-0">•</span>
+                            <span className="shrink-0 whitespace-nowrap">
                               {formatDateShort(
                                 String(
                                   post.fields.issueDate || post.publishedAt || post.updatedAt
@@ -2817,7 +2942,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                             </span>
                           </div>
 
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex shrink-0 items-center gap-1.5">
                             {(() => {
                               const histEntry = visitorProfile?.readingHistory?.find(
                                 (h) => h.postId === post.id
@@ -2834,10 +2959,11 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                                       onOpenPost(post.id, true);
                                     }}
                                     title={t('posts.section.continue_reading')}
-                                    className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[#1E40AF]/40 bg-[#1E40AF]/10 text-[#1E40AF] dark:text-[#38BDF8] hover:bg-[#1E40AF] hover:text-white text-[11px]  font-semibold transition-colors"
+                                    aria-label={t('posts.section.continue_reading')}
+                                    className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap px-2 py-1 rounded border border-[#1E40AF]/40 bg-[#1E40AF]/10 text-[#1E40AF] dark:text-[#38BDF8] hover:bg-[#1E40AF] hover:text-white text-[11px]  font-semibold transition-colors"
                                   >
-                                    <PlayCircle className="w-3 h-3" />
-                                    <span>
+                                    <PlayCircle className="w-3 h-3 shrink-0" />
+                                    <span className="hidden @min-[24rem]:inline">
                                       {t('posts.card.resume_short', { percent: resumePct })}
                                     </span>
                                   </button>
@@ -2857,20 +2983,25 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                                   ? t('post.action.saved_read_later')
                                   : t('post.action.read_later')
                               }
-                              className={`inline-flex items-center gap-1 px-2 py-1 rounded border text-[11px] transition-colors ${
+                              aria-label={
+                                visitorProfile?.readLaterPostIds?.includes(post.id)
+                                  ? t('post.action.saved_read_later')
+                                  : t('post.action.read_later')
+                              }
+                              className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap px-2 py-1 rounded border text-[11px] transition-colors ${
                                 visitorProfile?.readLaterPostIds?.includes(post.id)
                                   ? 'border-[#CA8A04] bg-[#CA8A04]/12 text-[#A16207] dark:text-[#EAB308] font-semibold'
                                   : 'border-[#E2E8F0] dark:border-[#1E293B] text-[#64748B] hover:border-[#CA8A04] hover:text-[#A16207]'
                               }`}
                             >
                               <Bookmark
-                                className={`w-3 h-3 ${
+                                className={`w-3 h-3 shrink-0 ${
                                   visitorProfile?.readLaterPostIds?.includes(post.id)
                                     ? 'fill-current'
                                     : ''
                                 }`}
                               />
-                              <span>
+                              <span className="hidden @min-[24rem]:inline">
                                 {visitorProfile?.readLaterPostIds?.includes(post.id)
                                   ? t('post.action.saved_short')
                                   : t('post.action.read_later')}
@@ -2884,20 +3015,28 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                                 onToggleLikePost?.(post.id);
                               }}
                               title={t('post.action.like')}
-                              className={`inline-flex items-center gap-1 px-2 py-1 rounded border text-[11px]  transition-colors ${
+                              aria-label={t('post.action.like')}
+                              className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap px-2 py-1 rounded border text-[11px]  transition-colors ${
                                 visitorProfile?.likedPostIds?.includes(post.id)
                                   ? 'border-[#1E40AF] bg-[#1E40AF]/12 text-[#1E40AF] dark:text-[#38BDF8] font-semibold'
                                   : 'border-[#E2E8F0] dark:border-[#1E293B] text-[#64748B] hover:border-[#1E40AF] hover:text-[#1E40AF]'
                               }`}
                             >
                               <Heart
-                                className={`w-3 h-3 ${
+                                className={`w-3 h-3 shrink-0 ${
                                   visitorProfile?.likedPostIds?.includes(post.id)
                                     ? 'fill-current'
                                     : ''
                                 }`}
                               />
-                              <span>
+                              <span
+                                className={
+                                  visitorProfile?.postLikeCounts?.[post.id] ||
+                                  visitorProfile?.likedPostIds?.includes(post.id)
+                                    ? 'whitespace-nowrap'
+                                    : 'hidden @min-[24rem]:inline'
+                                }
+                              >
                                 {visitorProfile?.postLikeCounts?.[post.id]
                                   ? toPersianDigits(visitorProfile.postLikeCounts[post.id])
                                   : visitorProfile?.likedPostIds?.includes(post.id)
@@ -2912,9 +3051,10 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                   })}
                   </div>
                   <LoadMoreButton
-                    hasMore={archivePagination.hasMore}
-                    remaining={archivePagination.remaining}
-                    onClick={archivePagination.loadMore}
+                    hasMore={archivePage < archiveTotalPages}
+                    remaining={Math.max(0, archiveTotal - archivePosts.length)}
+                    loading={archiveLoadingMore}
+                    onClick={loadMoreArchive}
                   />
                 </>
               )}
@@ -2966,6 +3106,8 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
 interface GuestPostDetailProps {
   post: PostRecord;
   allPosts: PostRecord[];
+  /** Server-selected related posts; falls back to the local corpus when absent. */
+  relatedPosts?: PostRecord[];
   fieldDefinitions: FieldDefinition[];
   canEdit: boolean;
   visitorProfile?: VisitorProfile | null;
@@ -2992,6 +3134,7 @@ interface GuestPostDetailProps {
 export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
   post,
   allPosts,
+  relatedPosts,
   fieldDefinitions,
   canEdit,
   visitorProfile,
@@ -3288,14 +3431,15 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
     return () => window.removeEventListener('scroll', onScroll);
   }, [outlineHeadings]);
 
-  const recommendedFooterItems = useMemo(
-    () =>
-      computeRecommendedPosts(allPosts, visitorProfile || null, {
-        excludePostId: post.id,
-        limit: 3,
-      }),
-    [allPosts, visitorProfile, post.id]
-  );
+  const recommendedFooterItems = useMemo(() => {
+    const source =
+      relatedPosts && relatedPosts.length > 0
+        ? relatedPosts
+        : allPosts
+            .filter((candidate) => candidate.status === 'RELEASED' && candidate.id !== post.id)
+            .slice(0, 3);
+    return source.map((candidate) => buildRecommendedItem(candidate, visitorProfile || null));
+  }, [allPosts, relatedPosts, visitorProfile, post.id]);
 
   const isPostLiked = Boolean(visitorProfile?.likedPostIds?.includes(post.id));
   const isPostReadLater = Boolean(
@@ -4108,5 +4252,105 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
         </div>
       )}
     </div>
+  );
+};
+
+// ============================================================================
+// GUEST DOCUMENT DEEP-LINK LOADER (/posts/[idOrSlug])
+// ============================================================================
+interface GuestPostDetailLoaderProps
+  extends Omit<GuestPostDetailProps, 'post' | 'allPosts' | 'relatedPosts'> {
+  postIdOrSlug: string;
+}
+
+/**
+ * Deep links are no longer guaranteed to be part of the loaded feed page.
+ * This loader fetches the single post, its server-ranked related posts, and a
+ * lightweight corpus index for wiki links and the knowledge graph.
+ */
+export const GuestPostDetailLoader: React.FC<GuestPostDetailLoaderProps> = ({
+  postIdOrSlug,
+  onBack,
+  ...rest
+}) => {
+  const [post, setPost] = useState<PostRecord | null>(null);
+  const [relatedPosts, setRelatedPosts] = useState<PostRecord[]>([]);
+  const [graphPosts, setGraphPosts] = useState<PostRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setPost(null);
+    setRelatedPosts([]);
+    setGraphPosts([]);
+
+    fetchPostDetail(postIdOrSlug)
+      .then((loadedPost) => {
+        if (cancelled) return;
+        if (!loadedPost) {
+          setLoading(false);
+          return;
+        }
+        setPost(loadedPost);
+        setLoading(false);
+
+        fetchRecommendedPosts(loadedPost.id, 3)
+          .then((posts) => {
+            if (!cancelled) setRelatedPosts(posts);
+          })
+          .catch(() => {});
+
+        fetchGraphPosts()
+          .then((posts) => {
+            if (!cancelled) setGraphPosts(posts);
+          })
+          .catch(() => {});
+      })
+      .catch(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [postIdOrSlug]);
+
+  if (loading) {
+    return (
+      <div className="max-w-4xl mx-auto px-6 py-16 text-center text-xs text-[#64748B] dark:text-[#94A3B8] font-sans-ui">
+        {t('common.loading')}
+      </div>
+    );
+  }
+
+  if (!post) {
+    return (
+      <div className="max-w-xl mx-auto px-6 py-20 text-center space-y-4 font-sans-ui">
+        <Search className="w-8 h-8 text-[#1E40AF] dark:text-[#38BDF8] mx-auto opacity-70" />
+        <h1 className="text-xl font-serif-display font-semibold text-[#0F172A] dark:text-[#F8FAFC]">
+          {t('posts.empty.title')}
+        </h1>
+        <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">{t('posts.empty.desc')}</p>
+        <button
+          type="button"
+          onClick={onBack}
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#1E40AF] text-white text-xs font-medium hover:bg-[#1E3A8A] transition-colors"
+        >
+          <ArrowRight className="w-3.5 h-3.5" />
+          <span>{t('post.back_to_posts')}</span>
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <GuestPostDetailView
+      post={post}
+      allPosts={graphPosts.length > 0 ? graphPosts : [post]}
+      relatedPosts={relatedPosts}
+      onBack={onBack}
+      {...rest}
+    />
   );
 };

@@ -130,6 +130,12 @@ export interface PostRecord {
   justifyParagraphs: boolean;
   contentBlocks: PlateBlock[];
   rawMarkdown: string;
+  /** Precomputed card badge count; present on summary projections. */
+  mediaPlateCount?: number;
+  /** Lightweight graph metadata; present on summary projections. */
+  blockCount?: number;
+  inlineTags?: string[];
+  inlineTagCounts?: Record<string, number>;
   obsidianFolder?: string | null;
   authorId: string;
   authorName: string;

@@ -111,10 +111,14 @@ export async function apiFetch(input: string, init: RequestInit = {}): Promise<R
   try {
     const res = await fetch(input, { ...init, headers, credentials: 'include' });
     const contentType = res.headers.get('content-type') || '';
+    const isJsonResponse = contentType.includes('application/json');
 
-    // If backend returns HTML (e.g. Cloudflare Pages SPA fallback catching /api/*),
-    // or if the backend returns 404/502/503:
-    if (contentType.includes('text/html') || res.status === 404 || res.status === 502 || res.status === 503) {
+    // A JSON 404 is a real API answer (for example a missing post), not a
+    // broken/static deployment. Only HTML or non-JSON 404s indicate that the
+    // SPA fallback swallowed the API route and the local vault should take over.
+    const looksLikeSpaFallback =
+      contentType.includes('text/html') || (res.status === 404 && !isJsonResponse);
+    if (looksLikeSpaFallback || res.status === 502 || res.status === 503) {
       if (!isOfflineEngineActive()) {
         setForcedOfflineLocalMode(true);
       }
@@ -226,6 +230,46 @@ export function computeRecommendedPosts(
     .slice(0, limit);
 }
 
+/**
+ * Builds the presentation metadata for a post that was already selected by the
+ * server recommendation endpoint. Keeps reason labels localized on the client.
+ */
+export function buildRecommendedItem(
+  post: PostRecord,
+  profile: VisitorProfile | null
+): RecommendedPostItem {
+  const history = (profile?.readingHistory || []).find((entry) => entry.postId === post.id);
+  const isLiked = Boolean(history?.isLiked || profile?.likedPostIds?.includes(post.id));
+  const maxScrollPct = Math.round(history?.maxScrollPct || 0);
+  const matchedTags = post.tags.filter(
+    (tag) => Number(profile?.tagAffinity?.[tag] || 0) > 0
+  );
+
+  const reasons: string[] = [];
+  if (isLiked) {
+    reasons.push(t('rec.editorial_pick'));
+  }
+  if (history && maxScrollPct > 0 && maxScrollPct < 80) {
+    reasons.push(t('posts.section.reading_progress', { percent: maxScrollPct }));
+  }
+  if (matchedTags.length > 0) {
+    reasons.push(t('rec.match_tags', { tags: matchedTags.slice(0, 2).join('، ') }));
+  }
+  if (reasons.length === 0) {
+    reasons.push(t('rec.editorial_pick'));
+  }
+
+  return {
+    post,
+    affinityScore: 0,
+    reasons,
+    matchedTags,
+    isUnread: !history || history.viewCount === 0,
+    isLiked,
+    maxScrollPct,
+  };
+}
+
 export function fileToBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -293,6 +337,26 @@ export function formatDateShort(iso: string | null | undefined): string {
       day: 'numeric',
     });
     return toPersianDigits(formatted);
+  } catch {
+    return toPersianDigits(iso);
+  }
+}
+
+export function formatDateTime(iso: string | null | undefined): string {
+  if (!iso) return '—';
+  try {
+    const d = new Date(iso);
+    const dateFormatted = d.toLocaleDateString('fa-IR', {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+    });
+    const timeFormatted = d.toLocaleTimeString('fa-IR', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    });
+    return `${toPersianDigits(dateFormatted)}، ساعت ${toPersianDigits(timeFormatted)}`;
   } catch {
     return toPersianDigits(iso);
   }

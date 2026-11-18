@@ -266,6 +266,7 @@ export interface LoadMoreButtonProps {
   hasMore: boolean;
   remaining: number;
   onClick: () => void;
+  loading?: boolean;
   className?: string;
   /** Label override; defaults to "نمایش {count} مورد بیشتر". */
   label?: string;
@@ -278,6 +279,7 @@ export const LoadMoreButton: React.FC<LoadMoreButtonProps> = ({
   hasMore,
   remaining,
   onClick,
+  loading = false,
   className = '',
   label,
 }) => {
@@ -287,10 +289,15 @@ export const LoadMoreButton: React.FC<LoadMoreButtonProps> = ({
       <button
         type="button"
         onClick={onClick}
-        className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg border border-[#CBD5E1] dark:border-[#1E293B] bg-white dark:bg-[#111A2E] text-xs font-semibold text-[#1E40AF] dark:text-[#38BDF8] transition-colors hover:border-[#1E40AF] hover:bg-[#1E40AF]/5"
+        disabled={loading}
+        className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg border border-[#CBD5E1] dark:border-[#1E293B] bg-white dark:bg-[#111A2E] text-xs font-semibold text-[#1E40AF] dark:text-[#38BDF8] transition-colors hover:border-[#1E40AF] hover:bg-[#1E40AF]/5 disabled:opacity-60 disabled:pointer-events-none"
       >
         <ChevronLeft className="w-4 h-4 -rotate-90" />
-        <span>{label ?? t('common.load_more_count', { count: remaining })}</span>
+        <span>
+          {loading
+            ? t('common.loading')
+            : label ?? t('common.load_more_count', { count: remaining })}
+        </span>
       </button>
     </div>
   );

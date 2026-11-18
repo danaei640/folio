@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { BookMarked, Moon, Sun, MonitorSmartphone } from 'lucide-react';
 import type {
   FieldDefinition,
@@ -15,7 +15,7 @@ import type {
 } from './types/folio';
 import {
   GuestPostsIndexView,
-  GuestPostDetailView,
+  GuestPostDetailLoader,
 } from './components/GuestPublicationViews';
 import {
   TagsDirectoryView,
@@ -51,6 +51,7 @@ import {
   VISITOR_COOKIE_NAME,
   writeBrowserCookie,
 } from './lib/utils';
+import { fetchPostSummaries } from './lib/postsApi';
 import { t, toPersianDigits } from './lib/i18n';
 
 interface RouteState {
@@ -70,6 +71,9 @@ export default function App() {
   const [authChecked, setAuthChecked] = useState<boolean>(false);
 
   const [posts, setPosts] = useState<PostRecord[]>([]);
+  const [postsLoading, setPostsLoading] = useState<boolean>(false);
+  const [readerPostCache, setReaderPostCache] = useState<Record<string, PostRecord>>({});
+  const lastFullPostsFetchRef = useRef<string | null>(null);
   const [fieldDefinitions, setFieldDefinitions] = useState<FieldDefinition[]>([]);
   const [tags, setTags] = useState<TagRecord[]>([]);
   const [obsidianModalOpen, setObsidianModalOpen] = useState<boolean>(false);
@@ -105,25 +109,42 @@ export default function App() {
 
   const fetchAllData = useCallback(async () => {
     try {
-      const [meRes, fieldsRes, postsRes, visitorRes] = await Promise.all([
-        apiFetch('/api/auth/me'),
-        apiFetch('/api/fields'),
-        apiFetch('/api/posts'),
-        apiFetch('/api/visitor/profile'),
-      ]);
-
+      const meRes = await apiFetch('/api/auth/me');
+      let meUser: UserRecord | null = null;
       if (meRes.ok) {
         const meData = await meRes.json();
-        setCurrentUser(meData.user || null);
+        meUser = meData.user || null;
+        setCurrentUser(meUser);
       }
+
+      // The guest /posts feed loads its own pages. Staff screens still need the
+      // full archive during Phase 1; tag routes fetch it on demand below.
+      const isStaff = Boolean(
+        meUser && (meUser.role === 'ADMIN' || meUser.role === 'EDITOR')
+      );
+      const needsFullPosts = isStaff;
+
+      if (needsFullPosts) {
+        lastFullPostsFetchRef.current = `${window.location.pathname}${window.location.search}`;
+        setPostsLoading(true);
+      }
+
+      const [fieldsRes, visitorRes, postsRes] = await Promise.all([
+        apiFetch('/api/fields'),
+        apiFetch('/api/visitor/profile'),
+        needsFullPosts ? apiFetch('/api/posts') : Promise.resolve(null),
+      ]);
+
       if (fieldsRes.ok) {
         const fieldsData = await fieldsRes.json();
         setFieldDefinitions(fieldsData.fields || []);
         setTags(fieldsData.tags || []);
       }
-      if (postsRes.ok) {
+      if (postsRes && postsRes.ok) {
         const postsData = await postsRes.json();
         setPosts(postsData.posts || []);
+      } else if (!needsFullPosts) {
+        setPosts([]);
       }
       if (visitorRes.ok) {
         const visitorData = await visitorRes.json();
@@ -135,6 +156,7 @@ export default function App() {
         }
       }
     } finally {
+      setPostsLoading(false);
       setAuthChecked(true);
     }
   }, []);
@@ -151,6 +173,46 @@ export default function App() {
     window.addEventListener('folio-offline-mode-changed', handleOfflineChanged);
     return () => window.removeEventListener('folio-offline-mode-changed', handleOfflineChanged);
   }, [fetchAllData]);
+
+  // Guests no longer hold the full corpus, so reader UI (drawer, pending-like
+  // modal) resolves only the summaries it actually needs.
+  const ensureReaderPosts = useCallback(
+    async (ids: string[]) => {
+      const missing = Array.from(new Set(ids.filter(Boolean))).filter(
+        (id) => !readerPostCache[id]
+      );
+      if (missing.length === 0) return;
+      try {
+        const fetched = await fetchPostSummaries(missing);
+        if (fetched.length === 0) return;
+        setReaderPostCache((previous) => {
+          const next = { ...previous };
+          for (const post of fetched) next[post.id] = post;
+          return next;
+        });
+      } catch {
+        // Keep whatever summaries are already cached.
+      }
+    },
+    [readerPostCache]
+  );
+
+  const postsForReader = useMemo(() => {
+    const isStaff = Boolean(
+      currentUser && (currentUser.role === 'ADMIN' || currentUser.role === 'EDITOR')
+    );
+    if (isStaff && posts.length > 0) return posts;
+    return Object.values(readerPostCache);
+  }, [currentUser, posts, readerPostCache]);
+
+  useEffect(() => {
+    if (!historyDrawerOpen) return;
+    const ids = new Set<string>();
+    for (const entry of visitorProfile?.readingHistory || []) ids.add(entry.postId);
+    for (const id of visitorProfile?.readLaterPostIds || []) ids.add(id);
+    for (const note of visitorProfile?.notes || []) ids.add(note.postId);
+    if (ids.size > 0) void ensureReaderPosts(Array.from(ids));
+  }, [historyDrawerOpen, visitorProfile, ensureReaderPosts]);
 
   const handleAcceptCookieConsent = useCallback(async () => {
     const res = await apiFetch('/api/visitor/consent', { method: 'POST' });
@@ -210,6 +272,7 @@ export default function App() {
   const handleToggleLikePost = useCallback(
     async (postId: string) => {
       if (!currentUser) {
+        void ensureReaderPosts([postId]);
         setPendingLikePostId(postId);
         setPendingReadLaterPostId(null);
         setAccountMergeModalOpen(true);
@@ -217,7 +280,7 @@ export default function App() {
       }
       await handleDirectCookieLike(postId);
     },
-    [currentUser, handleDirectCookieLike]
+    [currentUser, ensureReaderPosts, handleDirectCookieLike]
   );
 
   const handleToggleReadLaterPost = useCallback(
@@ -387,13 +450,37 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    const isTagRoute =
+      route.pathname === '/tags' || route.pathname.startsWith('/tags/');
+    const isStaff = Boolean(
+      currentUser && (currentUser.role === 'ADMIN' || currentUser.role === 'EDITOR')
+    );
+    if (!isTagRoute && !isStaff && !offlineModeActive) return;
+
+    const routeKey = `${route.pathname}${route.searchParams.toString() ? `?${route.searchParams.toString()}` : ''}`;
+    if (lastFullPostsFetchRef.current === routeKey) return;
+    lastFullPostsFetchRef.current = routeKey;
+
+    let cancelled = false;
+    setPostsLoading(true);
     apiFetch('/api/posts')
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
-        if (d?.posts) setPosts(d.posts);
+        if (!cancelled && d?.posts) setPosts(d.posts);
       })
-      .catch(() => {});
-  }, [route.pathname, route.searchParams.toString()]);
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setPostsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    route.pathname,
+    route.searchParams.toString(),
+    currentUser,
+    offlineModeActive,
+  ]);
 
   const handleLogout = async () => {
     await apiFetch('/api/auth/logout', { method: 'POST' });
@@ -622,6 +709,18 @@ export default function App() {
       );
     }
 
+    if (
+      (route.pathname === '/tags' || route.pathname.startsWith('/tags/')) &&
+      postsLoading &&
+      posts.length === 0
+    ) {
+      return (
+        <div className="max-w-6xl mx-auto px-6 py-16 text-center text-xs text-[#64748B] dark:text-[#94A3B8] font-sans-ui">
+          {t('common.loading_archive')}
+        </div>
+      );
+    }
+
     // 4. Synthesized Tag Monograph View: /tags/:tag
     if (route.pathname.startsWith('/tags/')) {
       const tagName = decodeURIComponent(route.pathname.replace('/tags/', ''));
@@ -669,51 +768,44 @@ export default function App() {
       );
     }
 
-    // 6. Guest Reader Detail View: /posts/:id
+    // 6. Guest Reader Detail View: /posts/:idOrSlug
     if (route.pathname.startsWith('/posts/')) {
       const postIdOrSlug = decodeURIComponent(route.pathname.replace('/posts/', ''));
-      const foundPost = posts.find(
-        (p) => p.id === postIdOrSlug || p.slug === postIdOrSlug
+      return (
+        <GuestPostDetailLoader
+          key={postIdOrSlug}
+          postIdOrSlug={postIdOrSlug}
+          fieldDefinitions={fieldDefinitions}
+          canEdit={canAccessEditor}
+          visitorProfile={visitorProfile}
+          autoResumeOnMount={route.searchParams.get('resume') === '1'}
+          onToggleLikePost={handleToggleLikePost}
+          onToggleReadLaterPost={handleToggleReadLaterPost}
+          onCreateReaderNote={handleCreateReaderNote}
+          onUpdateReaderNote={handleUpdateReaderNote}
+          onDeleteReaderNote={handleDeleteReaderNote}
+          onOpenNotesDrawer={() => setHistoryDrawerOpen(true)}
+          onRecordReadingProgress={handleRecordReadingProgress}
+          onUpdateVisitorPreferences={handleUpdateVisitorPreferences}
+          onBack={() => navigate('/posts')}
+          onNavigatePost={(id) => navigate(`/posts/${id}`)}
+          onEditPost={(id) => navigate(`/editor?id=${id}`)}
+          onOpenTag={(tagName) => {
+            trackVisitorEvent({
+              category: 'FEATURE_USE',
+              action: 'tag_article_view',
+              targetId: tagName,
+              metadata: { tag: tagName },
+            });
+            navigate(`/tags/${encodeURIComponent(tagName)}`);
+          }}
+        />
       );
-      if (foundPost) {
-        return (
-          <GuestPostDetailView
-            key={foundPost.id}
-            post={foundPost}
-            allPosts={posts}
-            fieldDefinitions={fieldDefinitions}
-            canEdit={canAccessEditor}
-            visitorProfile={visitorProfile}
-            autoResumeOnMount={route.searchParams.get('resume') === '1'}
-            onToggleLikePost={handleToggleLikePost}
-            onToggleReadLaterPost={handleToggleReadLaterPost}
-            onCreateReaderNote={handleCreateReaderNote}
-            onUpdateReaderNote={handleUpdateReaderNote}
-            onDeleteReaderNote={handleDeleteReaderNote}
-            onOpenNotesDrawer={() => setHistoryDrawerOpen(true)}
-            onRecordReadingProgress={handleRecordReadingProgress}
-            onUpdateVisitorPreferences={handleUpdateVisitorPreferences}
-            onBack={() => navigate('/posts')}
-            onNavigatePost={(id) => navigate(`/posts/${id}`)}
-            onEditPost={(id) => navigate(`/editor?id=${id}`)}
-            onOpenTag={(tagName) => {
-              trackVisitorEvent({
-                category: 'FEATURE_USE',
-                action: 'tag_article_view',
-                targetId: tagName,
-                metadata: { tag: tagName },
-              });
-              navigate(`/tags/${encodeURIComponent(tagName)}`);
-            }}
-          />
-        );
-      }
     }
 
     // 7. Default Guest Magazine Index View: /posts
     return (
       <GuestPostsIndexView
-        posts={posts}
         fieldDefinitions={fieldDefinitions}
         tags={tags}
         visitorProfile={visitorProfile}
@@ -1018,7 +1110,7 @@ export default function App() {
         onClose={() => setHistoryDrawerOpen(false)}
         visitorProfile={visitorProfile}
         currentUser={currentUser}
-        posts={posts}
+        posts={postsForReader}
         darkMode={darkMode}
         onToggleDarkMode={handleToggleDarkMode}
         onUpdatePreferences={handleUpdateVisitorPreferences}
@@ -1049,11 +1141,13 @@ export default function App() {
         }}
         visitorProfile={visitorProfile}
         pendingLikePost={
-          pendingLikePostId ? posts.find((p) => p.id === pendingLikePostId) || null : null
+          pendingLikePostId
+            ? postsForReader.find((p) => p.id === pendingLikePostId) || null
+            : null
         }
         pendingReadLaterPost={
           pendingReadLaterPostId
-            ? posts.find((p) => p.id === pendingReadLaterPostId) || null
+            ? postsForReader.find((p) => p.id === pendingReadLaterPostId) || null
             : null
         }
         onRegisterReaderAndMerge={handleRegisterReaderAndMerge}

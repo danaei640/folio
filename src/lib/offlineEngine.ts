@@ -507,10 +507,17 @@ export function syncOnlineResponseToOfflineVault(
   const vault = loadLocalOfflineVault(visitorHash);
   let changed = false;
 
-  if (urlPath.startsWith('/api/posts') && Array.isArray(data.posts)) {
+  const pathOnly = urlPath.split('?')[0];
+  if (
+    pathOnly === '/api/posts' &&
+    Array.isArray(data.posts) &&
+    !data.pagination
+  ) {
+    // Only a legacy full archive may replace the vault. Paginated, summary,
+    // recommendation, and graph responses are partial projections.
     vault.posts = data.posts;
     changed = true;
-  } else if (urlPath.startsWith('/api/posts') && data.post) {
+  } else if (pathOnly.startsWith('/api/posts/') && data.post) {
     const idx = vault.posts.findIndex((p) => p.id === data.post.id);
     if (idx >= 0) vault.posts[idx] = data.post;
     else vault.posts.unshift(data.post);
@@ -622,6 +629,87 @@ function jsonResponse(body: any, status = 200): Response {
     status,
     headers: { 'Content-Type': 'application/json' },
   });
+}
+
+function summarizeOfflinePost(post: PostRecord): PostRecord {
+  const contentBlocks = post.contentBlocks || [];
+  const mediaPlateCount =
+    post.mediaPlateCount ??
+    contentBlocks.reduce((count, block) => {
+      if (block?.type !== 'media-group' || !Array.isArray(block.mediaItems)) return count;
+      return count + block.mediaItems.length;
+    }, 0);
+
+  const inlineTagCounts: Record<string, number> = {};
+  for (const block of contentBlocks) {
+    const content = typeof block?.content === 'string' ? block.content : '';
+    if (!content) continue;
+    for (const match of content.matchAll(/(?:^|\s)#([a-zA-Z0-9_\u0600-\u06FF-]+)/g)) {
+      const tagName = match[1];
+      if (tagName) inlineTagCounts[tagName] = (inlineTagCounts[tagName] || 0) + 1;
+    }
+  }
+
+  return {
+    ...post,
+    contentBlocks: [],
+    rawMarkdown: '',
+    mediaPlateCount,
+    blockCount: post.blockCount ?? contentBlocks.length,
+    inlineTags: post.inlineTags ?? Object.keys(inlineTagCounts),
+    inlineTagCounts: post.inlineTagCounts ?? inlineTagCounts,
+  };
+}
+
+function offlinePostTime(post: PostRecord): number {
+  const parsed = Date.parse(
+    String(post.fields?.issueDate || post.publishedAt || post.updatedAt || post.createdAt || '')
+  );
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function buildOfflineFacets(posts: PostRecord[]) {
+  const released = posts.filter((post) => post.status === 'RELEASED');
+  const tagMap = new Map<string, number>();
+  const typeMap = new Map<string, number>();
+  const fieldValues: Record<string, string[]> = {};
+  const excluded = new Set([
+    'description',
+    'abstract',
+    'subtitle',
+    'subSubtitle',
+    'type',
+    'resources',
+  ]);
+
+  for (const post of released) {
+    for (const tag of post.tags || []) {
+      tagMap.set(tag, (tagMap.get(tag) || 0) + 1);
+    }
+    const typeValue = String(post.fields?.type || '').trim();
+    if (typeValue) typeMap.set(typeValue, (typeMap.get(typeValue) || 0) + 1);
+
+    for (const [fieldName, rawValue] of Object.entries(post.fields || {})) {
+      if (excluded.has(fieldName)) continue;
+      if (rawValue === undefined || rawValue === null || String(rawValue).trim() === '') continue;
+      if (!fieldValues[fieldName]) fieldValues[fieldName] = [];
+      if (!fieldValues[fieldName].includes(String(rawValue))) {
+        fieldValues[fieldName].push(String(rawValue));
+      }
+    }
+  }
+
+  const toSorted = (map: Map<string, number>) =>
+    Array.from(map.entries())
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+
+  return {
+    total: released.length,
+    tags: toSorted(tagMap),
+    types: toSorted(typeMap),
+    fieldValues,
+  };
 }
 
 /**
@@ -740,7 +828,187 @@ export async function handleOfflineApiRequest(
 
   // 3. POSTS CRUD
   if (url === '/api/posts' && method === 'GET') {
-    return jsonResponse({ posts: vault.posts });
+    const query = new URLSearchParams(input.split('?')[1] || '');
+    const hasPagingIntent =
+      query.has('page') ||
+      query.has('pageSize') ||
+      query.has('sort') ||
+      query.has('type') ||
+      query.has('tag') ||
+      query.has('status') ||
+      query.has('q') ||
+      query.has('facets') ||
+      query.has('counts') ||
+      Array.from(query.keys()).some((key) => key.startsWith('field.'));
+
+    if (!hasPagingIntent) {
+      return jsonResponse({ posts: vault.posts });
+    }
+
+    const includeDrafts = Boolean(
+      vault.currentUser &&
+        (vault.currentUser.role === 'ADMIN' || vault.currentUser.role === 'EDITOR')
+    );
+    let filtered = vault.posts.filter(
+      (post) => includeDrafts || post.status === 'RELEASED'
+    );
+
+    const statusParam = query.get('status');
+    if (includeDrafts && statusParam) {
+      const statuses = new Set(
+        statusParam.split(',').map((status) => status.trim().toUpperCase())
+      );
+      filtered = filtered.filter((post) => statuses.has(post.status));
+    }
+
+    const typeFilter = query.get('type');
+    if (typeFilter && typeFilter !== 'ALL') {
+      filtered = filtered.filter(
+        (post) => String(post.fields?.type || '') === typeFilter
+      );
+    }
+
+    const tagFilter = query.get('tag');
+    if (tagFilter && tagFilter !== 'ALL') {
+      filtered = filtered.filter((post) => (post.tags || []).includes(tagFilter));
+    }
+
+    for (const [key, rawValue] of query.entries()) {
+      if (!key.startsWith('field.')) continue;
+      const fieldName = key.slice('field.'.length);
+      const value = String(rawValue || '').trim();
+      if (!fieldName || !value || value === 'ALL') continue;
+      const needle = value.toLowerCase();
+      filtered = filtered.filter((post) =>
+        String(post.fields?.[fieldName] ?? '').toLowerCase().includes(needle)
+      );
+    }
+
+    const searchTerm = query.get('q');
+    if (searchTerm) {
+      const needle = searchTerm.toLowerCase();
+      filtered = filtered.filter((post) =>
+        `${post.title} ${post.rawMarkdown || ''} ${post.fields?.abstract || ''}`
+          .toLowerCase()
+          .includes(needle)
+      );
+    }
+
+    const sort = String(query.get('sort') || 'newest').toUpperCase();
+    filtered.sort((a, b) => {
+      if (sort === 'OLDEST') return offlinePostTime(a) - offlinePostTime(b);
+      if (sort === 'TITLE') return a.title.localeCompare(b.title, 'fa');
+      if (sort === 'READING_TIME') {
+        return Number(b.fields?.readingTime || 0) - Number(a.fields?.readingTime || 0);
+      }
+      return offlinePostTime(b) - offlinePostTime(a);
+    });
+
+    const rawPage = Number.parseInt(query.get('page') || '1', 10);
+    const rawPageSize = Number.parseInt(query.get('pageSize') || '24', 10);
+    const page = Number.isFinite(rawPage) && rawPage > 0 ? rawPage : 1;
+    const pageSize = Number.isFinite(rawPageSize)
+      ? Math.min(100, Math.max(1, rawPageSize))
+      : 24;
+    const total = filtered.length;
+    const totalPages = Math.max(1, Math.ceil(total / pageSize));
+    const startIndex = (page - 1) * pageSize;
+    const pagePosts = filtered
+      .slice(startIndex, startIndex + pageSize)
+      .map(summarizeOfflinePost);
+
+    const response: any = {
+      posts: pagePosts,
+      pagination: { page, pageSize, total, totalPages },
+    };
+
+    if (query.get('facets') === '1' || query.get('facets') === 'true') {
+      response.facets = buildOfflineFacets(vault.posts);
+    }
+    if (
+      (query.get('counts') === '1' || query.get('counts') === 'true') &&
+      includeDrafts
+    ) {
+      const counts: Record<string, number> = {
+        DRAFT: 0,
+        PENDING_REVIEW: 0,
+        REJECTED: 0,
+        RELEASED: 0,
+        LOCKED: 0,
+      };
+      for (const post of vault.posts) {
+        counts[post.status] = (counts[post.status] || 0) + 1;
+      }
+      counts.LOCKED = vault.posts.filter((post) => post.lock).length;
+      response.counts = counts;
+    }
+
+    return jsonResponse(response);
+  }
+
+  if (url === '/api/posts/summaries' && method === 'GET') {
+    const query = new URLSearchParams(input.split('?')[1] || '');
+    const ids = String(query.get('ids') || '')
+      .split(',')
+      .map((id) => id.trim())
+      .filter(Boolean)
+      .slice(0, 100);
+    const byId = new Map(vault.posts.map((post) => [post.id, post]));
+    const posts = ids
+      .map((id) => byId.get(id))
+      .filter((post): post is PostRecord => Boolean(post))
+      .map(summarizeOfflinePost);
+    return jsonResponse({ posts });
+  }
+
+  if (url === '/api/posts/recommended' && method === 'GET') {
+    const query = new URLSearchParams(input.split('?')[1] || '');
+    const rawLimit = Number.parseInt(query.get('limit') || '3', 10);
+    const limit = Number.isFinite(rawLimit) ? Math.min(10, Math.max(1, rawLimit)) : 3;
+    const excludeId = query.get('excludeId');
+    const affinity = vault.visitorProfile?.tagAffinity || {};
+    const liked = new Set(vault.visitorProfile?.likedPostIds || []);
+
+    const scored = vault.posts
+      .filter((post) => post.status === 'RELEASED' && post.id !== excludeId)
+      .map((post) => {
+        let score = (post.tags || []).reduce(
+          (sum, tag) => sum + Number(affinity[tag] || 0) * 3,
+          0
+        );
+        if (liked.has(post.id)) score += 6;
+        if (score === 0) score += 1;
+        return { post, score };
+      })
+      .sort(
+        (a, b) =>
+          b.score - a.score || offlinePostTime(b.post) - offlinePostTime(a.post)
+      );
+
+    return jsonResponse({
+      posts: scored.slice(0, limit).map((item) => summarizeOfflinePost(item.post)),
+    });
+  }
+
+  if (url === '/api/graph' && method === 'GET') {
+    const includeDrafts = Boolean(
+      vault.currentUser &&
+        (vault.currentUser.role === 'ADMIN' || vault.currentUser.role === 'EDITOR')
+    );
+    return jsonResponse({
+      posts: vault.posts
+        .filter((post) => includeDrafts || post.status === 'RELEASED')
+        .map(summarizeOfflinePost),
+    });
+  }
+
+  if (url.startsWith('/api/posts/') && method === 'GET') {
+    const idOrSlug = decodeURIComponent(url.replace('/api/posts/', '').split('/')[0]);
+    const post = vault.posts.find(
+      (candidate) => candidate.id === idOrSlug || candidate.slug === idOrSlug
+    );
+    if (!post) return jsonResponse({ error: 'Post not found' }, 404);
+    return jsonResponse({ post });
   }
 
   if (url === '/api/posts' && method === 'POST') {
