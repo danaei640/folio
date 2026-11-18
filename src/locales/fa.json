@@ -82,6 +82,11 @@
   "common.showing_range": "نمایش {start} تا {end} از {total} جستار",
   "common.prev_page": "صفحه قبل",
   "common.next_page": "صفحه بعد",
+  "common.pagination": "صفحه‌بندی",
+  "common.pagination_range": "نمایش {start} تا {end} از {total} مورد",
+  "common.pagination_page": "صفحه {page}",
+  "common.load_more": "نمایش موارد بیشتر",
+  "common.load_more_count": "نمایش {count} مورد بیشتر",
 
   "units.bytes": "بایت",
   "units.kb": "کیلوبایت",
