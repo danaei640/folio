@@ -43,6 +43,7 @@ import {
   writeBrowserCookie,
 } from '../lib/utils';
 import { t, toPersianDigits } from '../lib/i18n';
+import { PaginationControls, usePagination } from './Pagination';
 
 // ============================================================================
 // 1. AUTHENTICATION PAGE (/auth)
@@ -281,6 +282,32 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
   const [newTagDescription, setNewTagDescription] = useState('');
   const [editingTagId, setEditingTagId] = useState<string | null>(null);
   const [editingTagDesc, setEditingTagDesc] = useState<string>('');
+
+  const moderationQueuePosts = useMemo(
+    () => posts.filter((p) => p.status === queueFilter),
+    [posts, queueFilter]
+  );
+  const moderationPagination = usePagination(moderationQueuePosts, 20, {
+    getItemKey: (post) => post.id,
+  });
+  const usersPagination = usePagination(users, 20, {
+    getItemKey: (user) => user.id,
+  });
+  const fieldsPagination = usePagination(fieldDefinitions, 20, {
+    getItemKey: (field) => field.id,
+  });
+  const tagsPagination = usePagination(tags, 20, {
+    getItemKey: (tagItem) => tagItem.id,
+  });
+  const topPostsPagination = usePagination(analyticsData?.topPosts || [], 20, {
+    getItemKey: (row) => row.postId,
+  });
+
+  const moderationListRef = useRef<HTMLDivElement | null>(null);
+  const usersTableRef = useRef<HTMLDivElement | null>(null);
+  const fieldsTableRef = useRef<HTMLDivElement | null>(null);
+  const tagsListRef = useRef<HTMLDivElement | null>(null);
+  const analyticsTableRef = useRef<HTMLDivElement | null>(null);
 
   const fetchUsersAndAudit = async () => {
     const res = await apiFetch('/api/admin/users');
@@ -825,9 +852,8 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
                 </p>
               </div>
             ) : (
-              <div className="space-y-4">
-                {posts
-                  .filter((p) => p.status === queueFilter)
+              <div ref={moderationListRef} className="space-y-4">
+                {moderationPagination.visibleItems
                   .map((post) => {
                     const isExpanded = expandedPostPreviewId === post.id;
                     const isBusy = reviewingPostId === post.id;
@@ -966,6 +992,16 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
                       </div>
                     );
                   })}
+                <PaginationControls
+                  page={moderationPagination.page}
+                  totalPages={moderationPagination.totalPages}
+                  onChange={moderationPagination.setPage}
+                  rangeStart={moderationPagination.rangeStart}
+                  rangeEnd={moderationPagination.rangeEnd}
+                  totalItems={moderationPagination.totalItems}
+                  showSummary
+                  scrollTargetRef={moderationListRef}
+                />
               </div>
             )}
           </div>
@@ -1071,9 +1107,9 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E2E8F0] dark:divide-[#1E293B]">
-                  {users.map((u) => (
+                  {usersPagination.visibleItems.map((u) => (
                     <tr key={u.id} className="hover:bg-[#F1F5F9]/50 dark:hover:bg-[#111A2E]/50">
-                      <td className="py-2.5 px-4 font-mono-tabular font-medium" dir="ltr">
+                      <td className="py-2.5 px-4  font-medium" dir="ltr">
                         @{u.username}
                       </td>
                       <td className="py-2.5 px-4">{u.displayName}</td>
@@ -1123,6 +1159,19 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
                   ))}
                 </tbody>
               </table>
+              <div className="px-4 py-3 border-t border-[#E2E8F0] dark:border-[#1E293B]">
+                <PaginationControls
+                  page={usersPagination.page}
+                  totalPages={usersPagination.totalPages}
+                  onChange={usersPagination.setPage}
+                  rangeStart={usersPagination.rangeStart}
+                  rangeEnd={usersPagination.rangeEnd}
+                  totalItems={usersPagination.totalItems}
+                  showSummary
+                  size="sm"
+                  scrollTargetRef={usersTableRef}
+                />
+              </div>
             </div>
 
             {/* Audit Log */}
@@ -1284,13 +1333,13 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E2E8F0] dark:divide-[#1E293B]">
-                  {fieldDefinitions.map((f) => (
+                  {fieldsPagination.visibleItems.map((f) => (
                     <tr key={f.id}>
                       <td className="py-2.5 px-4 font-medium">{f.label}</td>
-                      <td className="py-2.5 px-4 font-mono-tabular text-[#64748B]" dir="ltr">
+                      <td className="py-2.5 px-4  text-[#64748B]" dir="ltr">
                         {f.name}
                       </td>
-                      <td className="py-2.5 px-4 font-mono-tabular">{f.type}</td>
+                      <td className="py-2.5 px-4 ">{f.type}</td>
                       <td className="py-2.5 px-4 text-left">
                         {!f.isDefault && (
                           <button
@@ -1307,16 +1356,32 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
                   ))}
                 </tbody>
               </table>
+              <div className="px-4 py-3 border-t border-[#E2E8F0] dark:border-[#1E293B]">
+                <PaginationControls
+                  page={fieldsPagination.page}
+                  totalPages={fieldsPagination.totalPages}
+                  onChange={fieldsPagination.setPage}
+                  rangeStart={fieldsPagination.rangeStart}
+                  rangeEnd={fieldsPagination.rangeEnd}
+                  totalItems={fieldsPagination.totalItems}
+                  showSummary
+                  size="sm"
+                  scrollTargetRef={fieldsTableRef}
+                />
+              </div>
             </div>
 
-            <div className="p-5 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] space-y-3">
+            <div
+              ref={tagsListRef}
+              className="p-5 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] space-y-3"
+            >
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold">
                   {t('admin.tags.list_title', { count: toPersianDigits(tags.length) })}
                 </span>
               </div>
               <div className="space-y-2.5">
-                {tags.map((tagItem) => {
+                {tagsPagination.visibleItems.map((tagItem) => {
                   const isEditingThis = editingTagId === tagItem.id;
                   return (
                     <div
@@ -1383,6 +1448,17 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
                   );
                 })}
               </div>
+              <PaginationControls
+                page={tagsPagination.page}
+                totalPages={tagsPagination.totalPages}
+                onChange={tagsPagination.setPage}
+                rangeStart={tagsPagination.rangeStart}
+                rangeEnd={tagsPagination.rangeEnd}
+                totalItems={tagsPagination.totalItems}
+                showSummary
+                size="sm"
+                scrollTargetRef={tagsListRef}
+              />
             </div>
           </div>
         </div>
@@ -1486,7 +1562,7 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#E2E8F0] dark:divide-[#1E293B]">
-                      {analyticsData.topPosts.map((tp) => (
+                      {topPostsPagination.visibleItems.map((tp) => (
                         <tr key={tp.postId} className="hover:bg-[#F1F5F9]/50 dark:hover:bg-[#111A2E]/50">
                           <td className="py-2.5 px-4 font-serif-display font-bold text-sm">
                             {tp.title}
@@ -1515,6 +1591,19 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
                       ))}
                     </tbody>
                   </table>
+                </div>
+                <div className="px-4 py-3 border-t border-[#E2E8F0] dark:border-[#1E293B]">
+                  <PaginationControls
+                    page={topPostsPagination.page}
+                    totalPages={topPostsPagination.totalPages}
+                    onChange={topPostsPagination.setPage}
+                    rangeStart={topPostsPagination.rangeStart}
+                    rangeEnd={topPostsPagination.rangeEnd}
+                    totalItems={topPostsPagination.totalItems}
+                    showSummary
+                    size="sm"
+                    scrollTargetRef={analyticsTableRef}
+                  />
                 </div>
               </div>
             </>

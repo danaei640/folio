@@ -43,6 +43,8 @@ import {
 } from './BlockRenderer';
 import { ImageWithFallback } from './MediaGroupAndLightbox';
 import { KnowledgeGraphView } from './KnowledgeGraphView';
+import { Portal } from './Portal';
+import { LoadMoreButton, useLoadMore } from './Pagination';
 import {
   apiFetch,
   computeRecommendedPosts,
@@ -868,6 +870,25 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
     (selectedTag !== 'ALL' ? 1 : 0) +
     (sortBy !== 'NEWEST' ? 1 : 0) +
     dynamicFilterActiveCount;
+
+  // Progressive reveal for the main archive grid (24 cards per batch).
+  const archivePagination = useLoadMore(filteredPosts, 24, {
+    getItemKey: (post) => post.id,
+  });
+
+  // Progressive reveal for each live-search result category.
+  const searchTagPagination = useLoadMore(realtimeSearchResults.matchedTags, 24, {
+    getItemKey: (tagItem) => tagItem.name,
+  });
+  const searchTypePagination = useLoadMore(realtimeSearchResults.matchedTypes, 24, {
+    getItemKey: (typeItem) => typeItem.name,
+  });
+  const searchTitlePagination = useLoadMore(realtimeSearchResults.matchedTitlePosts, 24, {
+    getItemKey: (item) => item.post.id,
+  });
+  const searchContentPagination = useLoadMore(realtimeSearchResults.matchedContentPosts, 20, {
+    getItemKey: (item) => item.post.id,
+  });
 
   const hasActiveFilters = activeFilterCount > 0;
 
@@ -1701,16 +1722,16 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                       </p>
                     ) : (
                       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                        {realtimeSearchResults.matchedTags.map((tagItem) => (
+                        {searchTagPagination.visibleItems.map((tagItem) => (
                           <div
                             key={tagItem.name}
                             className="p-3.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] hover:border-[#1E40AF] transition-colors flex flex-col justify-between gap-2.5"
                           >
                             <div className="flex items-center justify-between gap-2">
-                              <span className="text-sm font-mono-tabular font-semibold text-[#0F172A] dark:text-[#F8FAFC]">
+                              <span className="text-sm  font-semibold text-[#0F172A] dark:text-[#F8FAFC]">
                                 #{highlightMatchedTerms(tagItem.name, parsedHeroQuery.positiveTerms)}
                               </span>
-                              <span className="text-[11px] font-mono-tabular text-[#64748B]">
+                              <span className="text-[11px]  text-[#64748B]">
                                 {t('posts.count.monographs', { count: tagItem.count })}
                               </span>
                             </div>
@@ -1755,6 +1776,11 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                         ))}
                       </div>
                     )}
+                    <LoadMoreButton
+                      hasMore={searchTagPagination.hasMore}
+                      remaining={searchTagPagination.remaining}
+                      onClick={searchTagPagination.loadMore}
+                    />
                   </div>
 
                   {/* CATEGORY 2: TYPES */}
@@ -1779,7 +1805,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                       </p>
                     ) : (
                       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                        {realtimeSearchResults.matchedTypes.map((typeItem) => (
+                        {searchTypePagination.visibleItems.map((typeItem) => (
                           <div
                             key={typeItem.name}
                             className="p-3.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] hover:border-[#1E40AF] transition-colors flex flex-col justify-between gap-2.5"
@@ -1822,6 +1848,11 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                         ))}
                       </div>
                     )}
+                    <LoadMoreButton
+                      hasMore={searchTypePagination.hasMore}
+                      remaining={searchTypePagination.remaining}
+                      onClick={searchTypePagination.loadMore}
+                    />
                   </div>
 
                   {/* CATEGORY 3: POST TITLES, SUBTITLES & SUB-SUBTITLES */}
@@ -1846,7 +1877,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                       </p>
                     ) : (
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        {realtimeSearchResults.matchedTitlePosts.map(
+                        {searchTitlePagination.visibleItems.map(
                           ({ post, inTitle, inSubtitle, inSubSubtitle }) => (
                             <article
                               key={post.id}
@@ -1926,6 +1957,11 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                         )}
                       </div>
                     )}
+                    <LoadMoreButton
+                      hasMore={searchTitlePagination.hasMore}
+                      remaining={searchTitlePagination.remaining}
+                      onClick={searchTitlePagination.loadMore}
+                    />
                   </div>
 
                   {/* CATEGORY 4: POST CONTENT & ARCHIVAL BODY MATCHES */}
@@ -1950,7 +1986,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                       </p>
                     ) : (
                       <div className="space-y-3">
-                        {realtimeSearchResults.matchedContentPosts.map(({ post, snippets }) => (
+                        {searchContentPagination.visibleItems.map(({ post, snippets }) => (
                           <article
                             key={post.id}
                             onClick={() => onOpenPost(post.id)}
@@ -2001,6 +2037,11 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                         ))}
                       </div>
                     )}
+                    <LoadMoreButton
+                      hasMore={searchContentPagination.hasMore}
+                      remaining={searchContentPagination.remaining}
+                      onClick={searchContentPagination.loadMore}
+                    />
                   </div>
                 </div>
               )}
@@ -2488,12 +2529,13 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                   </button>
                 </div>
               ) : (
-                <div
-                  className={`grid grid-cols-1 md:grid-cols-2 ${
-                    isFilterMenuOpen ? 'lg:grid-cols-2 xl:grid-cols-3' : 'lg:grid-cols-3'
-                  } gap-7`}
-                >
-                  {filteredPosts.map((post) => {
+                <>
+                  <div
+                    className={`grid grid-cols-1 md:grid-cols-2 ${
+                      isFilterMenuOpen ? 'lg:grid-cols-2 xl:grid-cols-3' : 'lg:grid-cols-3'
+                    } gap-7`}
+                  >
+                    {archivePagination.visibleItems.map((post) => {
                     const mediaGroupBlock = post.contentBlocks.find(
                       (b) => b.type === 'media-group'
                     );
@@ -2681,7 +2723,13 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                       </article>
                     );
                   })}
-                </div>
+                  </div>
+                  <LoadMoreButton
+                    hasMore={archivePagination.hasMore}
+                    remaining={archivePagination.remaining}
+                    onClick={archivePagination.loadMore}
+                  />
+                </>
               )}
             </section>
           )}

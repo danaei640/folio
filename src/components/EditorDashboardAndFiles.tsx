@@ -32,6 +32,7 @@ import {
   uploadMediaFileToMinio,
 } from '../lib/utils';
 import { t, toPersianDigits } from '../lib/i18n';
+import { LoadMoreButton, PaginationControls, useLoadMore, usePagination } from './Pagination';
 
 interface EditorDashboardProps {
   posts: PostRecord[];
@@ -104,6 +105,10 @@ export const EditorDashboardView: React.FC<EditorDashboardProps> = ({
   const releasedCount = posts.filter((p) => p.status === 'RELEASED').length;
   const lockedCount = posts.filter((p) => Boolean(p.lock)).length;
   const isLocalZeroAuth = currentUser.id === 'usr-local-vault' || offlineModeActive;
+
+  const dashboardPagination = useLoadMore(filteredPosts, 24, {
+    getItemKey: (post) => post.id,
+  });
 
   return (
     <div className="max-w-7xl mx-auto px-6 py-8 font-sans-ui space-y-6" dir="rtl">
@@ -309,7 +314,7 @@ export const EditorDashboardView: React.FC<EditorDashboardProps> = ({
 
       {/* Editor Post Cards Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {filteredPosts.map((post) => {
+        {dashboardPagination.visibleItems.map((post) => {
           const isLocked = Boolean(post.lock);
           const lockedByOther = Boolean(post.lock && post.lock.userId !== currentUser.id);
 
@@ -517,6 +522,11 @@ export const EditorDashboardView: React.FC<EditorDashboardProps> = ({
           );
         })}
       </div>
+      <LoadMoreButton
+        hasMore={dashboardPagination.hasMore}
+        remaining={dashboardPagination.remaining}
+        onClick={dashboardPagination.loadMore}
+      />
     </div>
   );
 };
@@ -589,6 +599,10 @@ export const EditorFilesView: React.FC<EditorFilesViewProps> = ({
 
   const totalBytes = files.reduce((acc, f) => acc + f.sizeBytes, 0);
   const totalReferences = files.reduce((acc, f) => acc + f.linkedPosts.length, 0);
+
+  const filesPagination = usePagination(files, 20, {
+    getItemKey: (asset) => asset.id,
+  });
 
   return (
     <div className="max-w-7xl mx-auto px-6 py-8 font-sans-ui space-y-6" dir="rtl">
@@ -665,7 +679,7 @@ export const EditorFilesView: React.FC<EditorFilesViewProps> = ({
                   </td>
                 </tr>
               ) : (
-                files.map((asset) => {
+                filesPagination.visibleItems.map((asset) => {
                   const isVid = isVideoMedia(asset.originalName, asset.mimeType);
                   return (
                     <tr
@@ -761,6 +775,17 @@ export const EditorFilesView: React.FC<EditorFilesViewProps> = ({
           </table>
         </div>
       </div>
+
+      <PaginationControls
+        page={filesPagination.page}
+        totalPages={filesPagination.totalPages}
+        onChange={filesPagination.setPage}
+        rangeStart={filesPagination.rangeStart}
+        rangeEnd={filesPagination.rangeEnd}
+        totalItems={filesPagination.totalItems}
+        showSummary
+        scrollTargetRef={filesTableRef}
+      />
     </div>
   );
 };

@@ -22,6 +22,7 @@ import type {
 } from '../types/folio';
 import { apiFetch, formatDateShort } from '../lib/utils';
 import { t, toPersianDigits } from '../lib/i18n';
+import { LoadMoreButton, useLoadMore } from './Pagination';
 
 export interface SynthesizedParagraphItem {
   id: string;
@@ -320,6 +321,10 @@ export const TagsDirectoryView: React.FC<TagsDirectoryViewProps> = ({
     });
   }, [enrichedTagEntries, filterQuery, sortBy]);
 
+  const tagsPagination = useLoadMore(filteredAndSortedTags, 24, {
+    getItemKey: (tag) => tag.id,
+  });
+
   return (
     <div className="max-w-6xl mx-auto px-6 py-8 sm:py-10 space-y-8 font-sans-ui" dir="rtl">
       {/* Header Banner */}
@@ -391,14 +396,14 @@ export const TagsDirectoryView: React.FC<TagsDirectoryViewProps> = ({
 
       {/* Editorial Glossary Cards Grid */}
       <section className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {filteredAndSortedTags.map((tag) => (
+        {tagsPagination.visibleItems.map((tag) => (
           <article
             key={tag.id}
             onClick={() => onOpenTag(tag.name)}
             className="group cursor-pointer rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#111A2E] hover:border-[#1E40AF] dark:hover:border-[#38BDF8] p-6 transition-all flex flex-col justify-between gap-5 shadow-2xs"
           >
             <div className="space-y-3">
-              <div className="flex items-center justify-between gap-2 text-xs text-[#64748B] dark:text-[#94A3B8] font-mono-tabular">
+              <div className="flex items-center justify-between gap-2 text-xs text-[#64748B] dark:text-[#94A3B8] ">
                 <span>
                   {t('tags.index.card_stats', {
                     passages: tag.passageCount,
@@ -447,6 +452,11 @@ export const TagsDirectoryView: React.FC<TagsDirectoryViewProps> = ({
           </article>
         ))}
       </section>
+      <LoadMoreButton
+        hasMore={tagsPagination.hasMore}
+        remaining={tagsPagination.remaining}
+        onClick={tagsPagination.loadMore}
+      />
     </div>
   );
 };
@@ -581,6 +591,16 @@ export const TagSynthesizedArticleView: React.FC<TagSynthesizedArticleViewProps>
     }
     return Array.from(map.values());
   }, [sortedParagraphs]);
+
+  // Progressive reveal for the synthesized prose body (20 passages per batch).
+  const paragraphsPagination = useLoadMore(sortedParagraphs, 20, {
+    getItemKey: (item) => item.id,
+  });
+
+  // Progressive reveal for the source monograph footer (24 per batch).
+  const sourcePostsPagination = useLoadMore(distinctSourcePosts, 24, {
+    getItemKey: (post) => post.id,
+  });
 
   const relatedTags = useMemo(() => {
     const counts = new Map<string, number>();
@@ -873,7 +893,7 @@ export const TagSynthesizedArticleView: React.FC<TagSynthesizedArticleViewProps>
           </div>
         ) : (
           <section className="space-y-7">
-            {sortedParagraphs.map((item, index) => {
+            {paragraphsPagination.visibleItems.map((item, index) => {
               const prevItem = index > 0 ? sortedParagraphs[index - 1] : null;
               const showPostSubheader =
                 sortMode === 'BY_POST' &&
@@ -948,18 +968,23 @@ export const TagSynthesizedArticleView: React.FC<TagSynthesizedArticleViewProps>
             })}
           </section>
         )}
+        <LoadMoreButton
+          hasMore={paragraphsPagination.hasMore}
+          remaining={paragraphsPagination.remaining}
+          onClick={paragraphsPagination.loadMore}
+        />
 
         {/* Source Monographs Footer Summary */}
         {distinctSourcePosts.length > 0 && (
           <footer className="mt-14 pt-8 border-t border-[#E2E8F0] dark:border-[#1E293B] font-sans-ui space-y-4">
-            <div className="text-xs font-mono-tabular text-[#64748B] dark:text-[#94A3B8]">
+            <div className="text-xs  text-[#64748B] dark:text-[#94A3B8]">
               {t('tags.detail.related_articles', {
                 tag: activeTagName,
                 count: distinctSourcePosts.length,
               })}
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {distinctSourcePosts.map((srcPost) => (
+              {sourcePostsPagination.visibleItems.map((srcPost) => (
                 <button
                   key={srcPost.id}
                   type="button"
@@ -990,6 +1015,11 @@ export const TagSynthesizedArticleView: React.FC<TagSynthesizedArticleViewProps>
                 </button>
               ))}
             </div>
+            <LoadMoreButton
+              hasMore={sourcePostsPagination.hasMore}
+              remaining={sourcePostsPagination.remaining}
+              onClick={sourcePostsPagination.loadMore}
+            />
           </footer>
         )}
       </article>
