@@ -4,6 +4,7 @@ import cookieParser from 'cookie-parser';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
+import zlib from 'zlib';
 import Database from 'better-sqlite3';
 import { z } from 'zod';
 import { createServer as createViteServer } from 'vite';
@@ -226,6 +227,28 @@ try {
 } catch {
   // ignore if columns already exist
 }
+
+// Feed, filter, and hydration indexes (Phase 0 of docs/server-side-pagination.md)
+db.exec(`
+  CREATE INDEX IF NOT EXISTS idx_posts_feed
+    ON posts(status, published_at DESC, updated_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_posts_slug
+    ON posts(slug);
+  CREATE INDEX IF NOT EXISTS idx_post_tags_tag
+    ON post_tags(tag_id, post_id);
+  CREATE INDEX IF NOT EXISTS idx_post_tags_post
+    ON post_tags(post_id);
+  CREATE INDEX IF NOT EXISTS idx_pfv_post
+    ON post_field_values(post_id);
+  CREATE INDEX IF NOT EXISTS idx_pfv_field
+    ON post_field_values(field_definition_id);
+  CREATE INDEX IF NOT EXISTS idx_locks_post
+    ON document_locks(post_id);
+  CREATE INDEX IF NOT EXISTS idx_history_cookie
+    ON visitor_reading_history(cookie_hash, last_read_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_notes_cookie
+    ON reader_notes(cookie_hash, created_at DESC);
+`);
 
 const DEFAULT_ADMIN_MASTER_KEY = process.env.FOLIO_ADMIN_MASTER_KEY || 'FOLIO-ADMIN-MASTER-2026';
 const DEFAULT_WRITER_INVITE_KEY = process.env.FOLIO_WRITER_INVITE_KEY || 'FOLIO-WRITER-INVITE-2026';
@@ -1324,46 +1347,112 @@ function cleanupExpiredLocks() {
   db.prepare(`DELETE FROM document_locks WHERE expires_at < ?`).run(new Date().toISOString());
 }
 
-function getHydratedPosts(includeDrafts: boolean) {
+type PostSortMode = 'NEWEST' | 'OLDEST' | 'TITLE' | 'READING_TIME';
+
+const POST_FIELD_VALUE_EXPR = (alias: string) =>
+  `COALESCE(${alias}.keyword_value, ${alias}.string_value, CAST(${alias}.number_value AS TEXT), ${alias}.date_value)`;
+
+function parsePostSortMode(value: unknown): PostSortMode {
+  const raw = String(value || '').trim().toUpperCase();
+  if (raw === 'OLDEST' || raw === 'TITLE' || raw === 'READING_TIME') return raw;
+  return 'NEWEST';
+}
+
+function buildPostSortSql(sort: PostSortMode): string {
+  const issueDate = `COALESCE(
+    (SELECT pfv.date_value FROM post_field_values pfv
+     JOIN field_definitions fd ON pfv.field_definition_id = fd.id
+     WHERE pfv.post_id = p.id AND fd.name = 'issueDate'),
+    p.published_at, p.updated_at, p.created_at
+  )`;
+  switch (sort) {
+    case 'OLDEST':
+      return `${issueDate} ASC, p.id ASC`;
+    case 'TITLE':
+      return `p.title COLLATE NOCASE ASC, p.id ASC`;
+    case 'READING_TIME':
+      return `COALESCE(
+        (SELECT pfv.number_value FROM post_field_values pfv
+         JOIN field_definitions fd ON pfv.field_definition_id = fd.id
+         WHERE pfv.post_id = p.id AND fd.name = 'readingTime'),
+        0
+      ) DESC, p.id DESC`;
+    case 'NEWEST':
+    default:
+      return `${issueDate} DESC, p.id DESC`;
+  }
+}
+
+// Summary projections never select raw_markdown. content_blocks is needed
+// briefly on the server for card/graph metadata, but is stripped before send.
+const POST_SUMMARY_COLUMNS = `p.id, p.slug, p.title, p.cover_image, p.status, p.direction,
+  p.justify_paragraphs, p.content_blocks, p.obsidian_folder, p.author_id,
+  p.review_note, p.reviewed_by, p.reviewed_at, p.submitted_at,
+  p.created_at, p.updated_at, p.published_at`;
+
+/**
+ * Hydrates only the rows it is given. Child rows (fields, tags, locks) are
+ * scoped to those post IDs instead of scanning the whole archive.
+ */
+function hydratePostRows(
+  rows: any[],
+  options: { includeContent?: boolean; includeMeta?: boolean } = {}
+) {
   cleanupExpiredLocks();
-  const rows = db
-    .prepare(
-      `SELECT p.*, u.display_name as author_name, u.username as author_username
-       FROM posts p
-       JOIN users u ON p.author_id = u.id
-       ${includeDrafts ? '' : "WHERE p.status = 'RELEASED'"}
-       ORDER BY COALESCE(p.published_at, p.updated_at) DESC`
-    )
-    .all() as any[];
+  if (rows.length === 0) return [];
+  const includeContent = options.includeContent !== false;
+  const includeMeta = options.includeMeta !== false;
+  const ids = rows.map((r) => r.id);
+  const placeholders = ids.map(() => '?').join(', ');
 
   const fieldRows = db
     .prepare(
       `SELECT pfv.*, fd.name as field_name, fd.type as field_type
        FROM post_field_values pfv
-       JOIN field_definitions fd ON pfv.field_definition_id = fd.id`
+       JOIN field_definitions fd ON pfv.field_definition_id = fd.id
+       WHERE pfv.post_id IN (${placeholders})`
     )
-    .all() as any[];
+    .all(...ids) as any[];
 
   const tagRows = db
     .prepare(
       `SELECT pt.post_id, t.name
        FROM post_tags pt
-       JOIN tags t ON pt.tag_id = t.id`
+       JOIN tags t ON pt.tag_id = t.id
+       WHERE pt.post_id IN (${placeholders})`
     )
-    .all() as any[];
+    .all(...ids) as any[];
 
-  const lockRows = db.prepare(`SELECT * FROM document_locks`).all() as any[];
+  const lockRows = db
+    .prepare(`SELECT * FROM document_locks WHERE post_id IN (${placeholders})`)
+    .all(...ids) as any[];
+
+  const fieldsByPost = new Map<string, any[]>();
+  for (const fr of fieldRows) {
+    const list = fieldsByPost.get(fr.post_id);
+    if (list) list.push(fr);
+    else fieldsByPost.set(fr.post_id, [fr]);
+  }
+
+  const tagsByPost = new Map<string, string[]>();
+  for (const tr of tagRows) {
+    const list = tagsByPost.get(tr.post_id);
+    if (list) list.push(tr.name);
+    else tagsByPost.set(tr.post_id, [tr.name]);
+  }
+
+  const locksByPost = new Map<string, any>(lockRows.map((l) => [l.post_id, l]));
 
   return rows.map((r) => {
     const fields: Record<string, string | number | null> = {};
-    for (const fr of fieldRows.filter((f) => f.post_id === r.id)) {
+    for (const fr of fieldsByPost.get(r.id) || []) {
       if (fr.field_type === 'NUMBER') fields[fr.field_name] = fr.number_value;
       else if (fr.field_type === 'DATE') fields[fr.field_name] = fr.date_value;
       else if (fr.field_type === 'KEYWORD') fields[fr.field_name] = fr.keyword_value;
       else fields[fr.field_name] = fr.string_value;
     }
 
-    const tags = tagRows.filter((t) => t.post_id === r.id).map((t) => t.name);
+    const tags = tagsByPost.get(r.id) || [];
 
     // Ensure canonical post metadata fields are always normalized
     if (!fields.abstract && fields.description) {
@@ -1381,13 +1470,34 @@ function getHydratedPosts(includeDrafts: boolean) {
       fields.type = tags[0] || 'Monograph';
     }
 
-    const lockRow = lockRows.find((l) => l.post_id === r.id);
+    const lockRow = locksByPost.get(r.id);
 
-    let parsedBlocks = [];
-    try {
-      parsedBlocks = JSON.parse(r.content_blocks);
-    } catch {
-      parsedBlocks = [];
+    let parsedBlocks: any[] = [];
+    if (includeContent || includeMeta) {
+      try {
+        parsedBlocks = JSON.parse(r.content_blocks || '[]');
+      } catch {
+        parsedBlocks = [];
+      }
+    }
+
+    const mediaPlateCount = includeMeta
+      ? parsedBlocks.reduce((count, block) => {
+          if (block?.type !== 'media-group' || !Array.isArray(block.mediaItems)) return count;
+          return count + block.mediaItems.length;
+        }, 0)
+      : 0;
+
+    const inlineTagCounts: Record<string, number> = {};
+    if (includeMeta) {
+      for (const block of parsedBlocks) {
+        const content = typeof block?.content === 'string' ? block.content : '';
+        if (!content) continue;
+        for (const match of content.matchAll(/(?:^|\s)#([a-zA-Z0-9_\u0600-\u06FF-]+)/g)) {
+          const tagName = match[1];
+          if (tagName) inlineTagCounts[tagName] = (inlineTagCounts[tagName] || 0) + 1;
+        }
+      }
     }
 
     return {
@@ -1398,8 +1508,12 @@ function getHydratedPosts(includeDrafts: boolean) {
       status: r.status,
       direction: r.direction,
       justifyParagraphs: Boolean(r.justify_paragraphs),
-      contentBlocks: parsedBlocks,
-      rawMarkdown: r.raw_markdown,
+      contentBlocks: includeContent ? parsedBlocks : [],
+      rawMarkdown: includeContent ? r.raw_markdown : '',
+      mediaPlateCount,
+      blockCount: includeMeta ? parsedBlocks.length : 0,
+      inlineTags: includeMeta ? Object.keys(inlineTagCounts) : [],
+      inlineTagCounts,
       obsidianFolder: r.obsidian_folder,
       authorId: r.author_id,
       authorName: r.author_name,
@@ -1425,6 +1539,283 @@ function getHydratedPosts(includeDrafts: boolean) {
       publishedAt: r.published_at,
     };
   });
+}
+
+function getHydratedPosts(includeDrafts: boolean) {
+  const rows = db
+    .prepare(
+      `SELECT p.*, u.display_name as author_name, u.username as author_username
+       FROM posts p
+       JOIN users u ON p.author_id = u.id
+       ${includeDrafts ? '' : "WHERE p.status = 'RELEASED'"}
+       ORDER BY COALESCE(p.published_at, p.updated_at) DESC`
+    )
+    .all() as any[];
+  return hydratePostRows(rows, { includeContent: true });
+}
+
+function getReleasedFacets() {
+  const tags = db
+    .prepare(
+      `SELECT t.name as name, COUNT(DISTINCT pt.post_id) as count
+       FROM tags t
+       JOIN post_tags pt ON pt.tag_id = t.id
+       JOIN posts p ON pt.post_id = p.id
+       WHERE p.status = 'RELEASED'
+       GROUP BY t.id
+       ORDER BY count DESC, t.name ASC`
+    )
+    .all() as { name: string; count: number }[];
+
+  const types = db
+    .prepare(
+      `SELECT ${POST_FIELD_VALUE_EXPR('pfv')} as name, COUNT(DISTINCT pfv.post_id) as count
+       FROM post_field_values pfv
+       JOIN field_definitions fd ON pfv.field_definition_id = fd.id
+       JOIN posts p ON pfv.post_id = p.id
+       WHERE fd.name = 'type' AND p.status = 'RELEASED'
+         AND ${POST_FIELD_VALUE_EXPR('pfv')} IS NOT NULL
+         AND TRIM(${POST_FIELD_VALUE_EXPR('pfv')}) <> ''
+       GROUP BY 1
+       ORDER BY count DESC, name ASC`
+    )
+    .all() as { name: string; count: number }[];
+
+  const fieldRows = db
+    .prepare(
+      `SELECT fd.name as field_name, ${POST_FIELD_VALUE_EXPR('pfv')} as value
+       FROM post_field_values pfv
+       JOIN field_definitions fd ON pfv.field_definition_id = fd.id
+       JOIN posts p ON pfv.post_id = p.id
+       WHERE p.status = 'RELEASED'
+         AND fd.name NOT IN ('description', 'abstract', 'subtitle', 'subSubtitle', 'type', 'resources')
+         AND ${POST_FIELD_VALUE_EXPR('pfv')} IS NOT NULL
+         AND TRIM(${POST_FIELD_VALUE_EXPR('pfv')}) <> ''
+       GROUP BY fd.name, value
+       ORDER BY fd.name ASC, value ASC`
+    )
+    .all() as { field_name: string; value: string | number }[];
+
+  const fieldValues: Record<string, string[]> = {};
+  for (const row of fieldRows) {
+    const value = String(row.value);
+    if (!fieldValues[row.field_name]) fieldValues[row.field_name] = [];
+    fieldValues[row.field_name].push(value);
+  }
+
+  const total = (
+    db.prepare(`SELECT COUNT(*) as c FROM posts WHERE status = 'RELEASED'`).get() as { c: number }
+  ).c;
+
+  return { total, tags, types, fieldValues };
+}
+
+interface PagedPostsParams {
+  page: number;
+  pageSize: number;
+  includeDrafts: boolean;
+  statuses: string[];
+  sort: PostSortMode;
+  type?: string;
+  tag?: string;
+  dynamicFilters: Record<string, string>;
+  search?: string;
+  includeFacets: boolean;
+  includeCounts: boolean;
+}
+
+function getPagedPosts(params: PagedPostsParams) {
+  const where: string[] = [];
+  const values: any[] = [];
+
+  if (!params.includeDrafts) {
+    where.push(`p.status = 'RELEASED'`);
+  } else if (params.statuses.length > 0) {
+    where.push(`p.status IN (${params.statuses.map(() => '?').join(', ')})`);
+    values.push(...params.statuses);
+  }
+
+  if (params.type) {
+    where.push(
+      `EXISTS (
+         SELECT 1 FROM post_field_values tpfv
+         JOIN field_definitions tfd ON tpfv.field_definition_id = tfd.id
+         WHERE tpfv.post_id = p.id AND tfd.name = 'type'
+           AND ${POST_FIELD_VALUE_EXPR('tpfv')} = ?
+       )`
+    );
+    values.push(params.type);
+  }
+
+  if (params.tag) {
+    where.push(
+      `EXISTS (
+         SELECT 1 FROM post_tags tpt
+         JOIN tags tt ON tpt.tag_id = tt.id
+         WHERE tpt.post_id = p.id AND tt.name = ?
+       )`
+    );
+    values.push(params.tag);
+  }
+
+  for (const [fieldName, rawValue] of Object.entries(params.dynamicFilters || {})) {
+    const filterValue = String(rawValue ?? '').trim();
+    if (!filterValue || filterValue === 'ALL') continue;
+    where.push(
+      `EXISTS (
+         SELECT 1 FROM post_field_values fpfv
+         JOIN field_definitions ffd ON fpfv.field_definition_id = ffd.id
+         WHERE fpfv.post_id = p.id AND ffd.name = ?
+           AND LOWER(${POST_FIELD_VALUE_EXPR('fpfv')}) LIKE ?
+       )`
+    );
+    values.push(fieldName, `%${filterValue.toLowerCase()}%`);
+  }
+
+  if (params.search) {
+    const needle = `%${params.search.toLowerCase()}%`;
+    where.push(
+      `(LOWER(p.title) LIKE ?
+        OR LOWER(COALESCE(p.raw_markdown, '')) LIKE ?
+        OR EXISTS (
+          SELECT 1 FROM post_field_values spfv
+          JOIN field_definitions sfd ON spfv.field_definition_id = sfd.id
+          WHERE spfv.post_id = p.id
+            AND sfd.name IN ('description', 'abstract', 'subtitle', 'subSubtitle', 'resources')
+            AND LOWER(COALESCE(${POST_FIELD_VALUE_EXPR('spfv')}, '')) LIKE ?
+        ))`
+    );
+    values.push(needle, needle, needle);
+  }
+
+  const whereSql = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
+
+  const page = Math.max(1, params.page);
+  const pageSize = Math.max(1, params.pageSize);
+  const offset = (page - 1) * pageSize;
+
+  let total = 0;
+  let rows: any[] = [];
+
+  if (params.sort === 'TITLE') {
+    // SQLite has no Persian collation. Sort lightweight id/title rows with the
+    // same Intl collator the client used, then fetch only the page's full rows.
+    const idRows = db
+      .prepare(`SELECT p.id, p.title FROM posts p ${whereSql}`)
+      .all(...values) as { id: string; title: string }[];
+    total = idRows.length;
+    const collator = new Intl.Collator('fa');
+    idRows.sort(
+      (a, b) => collator.compare(a.title, b.title) || a.id.localeCompare(b.id)
+    );
+    const pageIds = idRows.slice(offset, offset + pageSize).map((row) => row.id);
+    if (pageIds.length > 0) {
+      const placeholders = pageIds.map(() => '?').join(', ');
+      const fetched = db
+        .prepare(
+          `SELECT ${POST_SUMMARY_COLUMNS}, u.display_name as author_name, u.username as author_username
+           FROM posts p
+           JOIN users u ON p.author_id = u.id
+           WHERE p.id IN (${placeholders})`
+        )
+        .all(...pageIds) as any[];
+      const byId = new Map(fetched.map((row) => [row.id, row]));
+      rows = pageIds.map((id) => byId.get(id)).filter(Boolean) as any[];
+    }
+  } else {
+    total = (
+      db.prepare(`SELECT COUNT(*) as c FROM posts p ${whereSql}`).get(...values) as { c: number }
+    ).c;
+    rows = db
+      .prepare(
+        `SELECT ${POST_SUMMARY_COLUMNS}, u.display_name as author_name, u.username as author_username
+         FROM posts p
+         JOIN users u ON p.author_id = u.id
+         ${whereSql}
+         ORDER BY ${buildPostSortSql(params.sort)}
+         LIMIT ? OFFSET ?`
+      )
+      .all(...values, pageSize, offset) as any[];
+  }
+
+  const posts = hydratePostRows(rows, { includeContent: false });
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+
+  const response: Record<string, any> = {
+    posts,
+    pagination: { page, pageSize, total, totalPages },
+  };
+
+  if (params.includeFacets) {
+    response.facets = getReleasedFacets();
+  }
+
+  if (params.includeCounts && params.includeDrafts) {
+    const counts: Record<string, number> = {
+      DRAFT: 0,
+      PENDING_REVIEW: 0,
+      REJECTED: 0,
+      RELEASED: 0,
+      LOCKED: 0,
+    };
+    const countRows = db
+      .prepare(`SELECT status, COUNT(*) as c FROM posts GROUP BY status`)
+      .all() as { status: string; c: number }[];
+    for (const row of countRows) counts[row.status] = row.c;
+    const locked = (
+      db.prepare(`SELECT COUNT(DISTINCT post_id) as c FROM document_locks`).get() as { c: number }
+    ).c;
+    counts.LOCKED = locked;
+    response.counts = counts;
+  }
+
+  return response;
+}
+
+function getPostSummariesByIds(ids: string[], includeDrafts: boolean) {
+  const uniqueIds = Array.from(new Set(ids.filter(Boolean))).slice(0, 100);
+  if (uniqueIds.length === 0) return [];
+  const placeholders = uniqueIds.map(() => '?').join(', ');
+  const rows = db
+    .prepare(
+      `SELECT ${POST_SUMMARY_COLUMNS}, u.display_name as author_name, u.username as author_username
+       FROM posts p
+       JOIN users u ON p.author_id = u.id
+       WHERE p.id IN (${placeholders})
+       ${includeDrafts ? '' : "AND p.status = 'RELEASED'"}`
+    )
+    .all(...uniqueIds) as any[];
+  const hydrated = hydratePostRows(rows, { includeContent: false });
+  const byId = new Map(hydrated.map((post) => [post.id, post]));
+  return uniqueIds.map((id) => byId.get(id)).filter(Boolean);
+}
+
+function getPostByIdOrSlug(idOrSlug: string, includeDrafts: boolean) {
+  const row = db
+    .prepare(
+      `SELECT p.*, u.display_name as author_name, u.username as author_username
+       FROM posts p
+       JOIN users u ON p.author_id = u.id
+       WHERE (p.id = ? OR p.slug = ?)
+       ${includeDrafts ? '' : "AND p.status = 'RELEASED'"}
+       LIMIT 1`
+    )
+    .get(idOrSlug, idOrSlug) as any;
+  if (!row) return null;
+  return hydratePostRows([row], { includeContent: true })[0];
+}
+
+function getGraphPosts(includeDrafts: boolean) {
+  const rows = db
+    .prepare(
+      `SELECT ${POST_SUMMARY_COLUMNS}, u.display_name as author_name, u.username as author_username
+       FROM posts p
+       JOIN users u ON p.author_id = u.id
+       ${includeDrafts ? '' : "WHERE p.status = 'RELEASED'"}
+       ORDER BY COALESCE(p.published_at, p.updated_at) DESC`
+    )
+    .all() as any[];
+  return hydratePostRows(rows, { includeContent: false });
 }
 
 function savePostFieldsAndTags(
@@ -1603,6 +1994,34 @@ seedPendingModerationPostIfNeeded();
 // ============================================================================
 async function startServer() {
   const app = express();
+
+  // Lightweight gzip for JSON API responses. The full archive is the largest
+  // payload in the app, so compressing JSON covers the important case without
+  // adding a dependency.
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    const acceptEncoding = String(req.headers['accept-encoding'] || '');
+    if (!acceptEncoding.includes('gzip')) {
+      next();
+      return;
+    }
+    const originalJson = res.json.bind(res);
+    (res as any).json = (body: any) => {
+      try {
+        const raw = Buffer.from(JSON.stringify(body));
+        if (raw.length < 1024) return originalJson(body);
+        const compressed = zlib.gzipSync(raw);
+        res.setHeader('Content-Encoding', 'gzip');
+        res.setHeader('Vary', 'Accept-Encoding');
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.setHeader('Content-Length', String(compressed.length));
+        return res.end(compressed);
+      } catch {
+        return originalJson(body);
+      }
+    };
+    next();
+  });
+
   app.use((req: Request, res: Response, next: NextFunction) => {
     if (req.path === '/api/files/upload-binary') {
       next();
@@ -2159,8 +2578,181 @@ async function startServer() {
   app.get('/api/posts', (req: Request, res: Response) => {
     const user = (req as any).user as SessionPayload | null;
     const includeDrafts = Boolean(user && (user.role === 'ADMIN' || user.role === 'EDITOR'));
-    const posts = getHydratedPosts(includeDrafts);
-    res.json({ posts });
+
+    const hasPagingIntent =
+      req.query.page !== undefined ||
+      req.query.pageSize !== undefined ||
+      req.query.sort !== undefined ||
+      req.query.type !== undefined ||
+      req.query.tag !== undefined ||
+      req.query.status !== undefined ||
+      req.query.q !== undefined ||
+      req.query.facets !== undefined ||
+      req.query.counts !== undefined ||
+      Object.keys(req.query).some((key) => key.startsWith('field.'));
+
+    // Back-compat: no paging intent returns the legacy full archive used by
+    // exports, tag pages, offline vault sync, and older desktop clients.
+    if (!hasPagingIntent) {
+      const posts = getHydratedPosts(includeDrafts);
+      res.json({ posts });
+      return;
+    }
+
+    const rawPage = Number.parseInt(String(req.query.page || '1'), 10);
+    const rawPageSize = Number.parseInt(String(req.query.pageSize || '24'), 10);
+    const page = Number.isFinite(rawPage) && rawPage > 0 ? rawPage : 1;
+    const pageSize = Number.isFinite(rawPageSize)
+      ? Math.min(100, Math.max(1, rawPageSize))
+      : 24;
+    const sort = parsePostSortMode(req.query.sort);
+
+    const readFilterValue = (value: unknown): string | undefined => {
+      if (typeof value !== 'string') return undefined;
+      const trimmed = value.trim();
+      if (!trimmed || trimmed === 'ALL') return undefined;
+      return trimmed;
+    };
+
+    const dynamicFilters: Record<string, string> = {};
+    for (const [key, value] of Object.entries(req.query)) {
+      if (!key.startsWith('field.')) continue;
+      const fieldName = key.slice('field.'.length);
+      const filterValue = readFilterValue(value);
+      if (fieldName && filterValue) dynamicFilters[fieldName] = filterValue;
+    }
+
+    const statuses = includeDrafts
+      ? String(req.query.status || '')
+          .split(',')
+          .map((status) => status.trim().toUpperCase())
+          .filter((status) =>
+            ['DRAFT', 'PENDING_REVIEW', 'REJECTED', 'RELEASED'].includes(status)
+          )
+      : [];
+
+    const search = readFilterValue(req.query.q);
+
+    res.json(
+      getPagedPosts({
+        page,
+        pageSize,
+        includeDrafts,
+        statuses,
+        sort,
+        type: readFilterValue(req.query.type),
+        tag: readFilterValue(req.query.tag),
+        dynamicFilters,
+        search,
+        includeFacets: req.query.facets === '1' || req.query.facets === 'true',
+        includeCounts: req.query.counts === '1' || req.query.counts === 'true',
+      })
+    );
+  });
+
+  // Summary projection for shelves, related cards, and lightweight lookups.
+  app.get('/api/posts/summaries', (req: Request, res: Response) => {
+    const user = (req as any).user as SessionPayload | null;
+    const includeDrafts = Boolean(user && (user.role === 'ADMIN' || user.role === 'EDITOR'));
+    const ids = String(req.query.ids || '')
+      .split(',')
+      .map((id) => id.trim())
+      .filter(Boolean);
+    res.json({ posts: getPostSummariesByIds(ids, includeDrafts) });
+  });
+
+  // Whole-corpus recommendation scoring. Only the selected summaries are sent
+  // to the client, so the corpus never has to be downloaded for this feature.
+  app.get('/api/posts/recommended', (req: Request, res: Response) => {
+    const hash = resolveAndEnsureVisitorCookieHash(req, res);
+    const profile = buildVisitorProfileResponse(hash);
+    const rawLimit = Number.parseInt(String(req.query.limit || '3'), 10);
+    const limit = Number.isFinite(rawLimit) ? Math.min(10, Math.max(1, rawLimit)) : 3;
+    const excludeId =
+      typeof req.query.excludeId === 'string' && req.query.excludeId.trim()
+        ? req.query.excludeId.trim()
+        : undefined;
+
+    const rows = db
+      .prepare(
+        `SELECT p.id, p.slug, p.title, p.cover_image, p.status, p.direction,
+                p.justify_paragraphs, p.obsidian_folder, p.author_id,
+                p.review_note, p.reviewed_by, p.reviewed_at, p.submitted_at,
+                p.created_at, p.updated_at, p.published_at,
+                u.display_name as author_name, u.username as author_username
+         FROM posts p
+         JOIN users u ON p.author_id = u.id
+         WHERE p.status = 'RELEASED'
+         ${excludeId ? 'AND p.id != ?' : ''}
+         ORDER BY COALESCE(p.published_at, p.updated_at) DESC`
+      )
+      .all(...(excludeId ? [excludeId] : [])) as any[];
+
+    const summaries = hydratePostRows(rows, {
+      includeContent: false,
+      includeMeta: false,
+    });
+    const historyMap = new Map<string, any>(
+      (profile.readingHistory || []).map((entry: any) => [entry.postId, entry])
+    );
+    const likedSet = new Set<string>(profile.likedPostIds || []);
+    const affinity = profile.tagAffinity || {};
+
+    const scored = summaries.map((post: any) => {
+      let score = 0;
+      let matchedTagCount = 0;
+      for (const tagName of post.tags) {
+        const weight = Number(affinity[tagName] || 0);
+        if (weight > 0) {
+          score += weight * 3;
+          matchedTagCount += 1;
+        }
+      }
+
+      const history = historyMap.get(post.id);
+      const isLiked = Boolean(history?.isLiked || likedSet.has(post.id));
+      if (isLiked) score += 6;
+      if (history && (history.maxScrollPct || 0) > 0 && (history.maxScrollPct || 0) < 80) {
+        score += 8;
+      }
+      if (matchedTagCount > 0) {
+        score += !history || history.viewCount === 0 ? 10 : 4;
+      }
+      if (score === 0) score += 1;
+
+      return { post, score };
+    });
+
+    const timeOf = (post: any) => {
+      const parsed = Date.parse(String(post.publishedAt || post.updatedAt || post.createdAt || ''));
+      return Number.isFinite(parsed) ? parsed : 0;
+    };
+
+    scored.sort((a, b) => b.score - a.score || timeOf(b.post) - timeOf(a.post));
+
+    res.json({ posts: scored.slice(0, limit).map((item) => item.post) });
+  });
+
+  // Lightweight corpus index for the knowledge graph, wiki links, and media
+  // reference resolution. No article bodies are included.
+  app.get('/api/graph', (req: Request, res: Response) => {
+    const user = (req as any).user as SessionPayload | null;
+    const releasedOnly = String(req.query.scope || '') === 'released';
+    const includeDrafts =
+      !releasedOnly && Boolean(user && (user.role === 'ADMIN' || user.role === 'EDITOR'));
+    res.json({ posts: getGraphPosts(includeDrafts) });
+  });
+
+  // Full single-post payload for deep links that are not part of the current page.
+  app.get('/api/posts/:idOrSlug', (req: Request, res: Response) => {
+    const user = (req as any).user as SessionPayload | null;
+    const includeDrafts = Boolean(user && (user.role === 'ADMIN' || user.role === 'EDITOR'));
+    const post = getPostByIdOrSlug(String(req.params.idOrSlug || ''), includeDrafts);
+    if (!post) {
+      res.status(404).json({ error: 'Post not found' });
+      return;
+    }
+    res.json({ post });
   });
 
   app.post('/api/posts', requireAuth, (req: Request, res: Response) => {
