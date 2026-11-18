@@ -304,7 +304,7 @@ export const EditorDashboardView: React.FC<EditorDashboardProps> = ({
                       setFieldFilters((prev) => ({ ...prev, [fieldDef.name]: e.target.value }))
                     }
                     placeholder={fieldDef.label}
-                    className="flex-1 px-2 py-1 rounded border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-xs font-mono-tabular"
+                    className="flex-1 px-2 py-1 rounded border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-xs "
                   />
                 )}
               </div>
@@ -351,7 +351,7 @@ export const EditorDashboardView: React.FC<EditorDashboardProps> = ({
                 </div>
 
                 <div className="p-5 space-y-2.5">
-                  <div className="flex items-center justify-between text-xs text-[#64748B] font-mono-tabular">
+                  <div className="flex items-center justify-between text-xs text-[#64748B] ">
                     <span className="flex items-center gap-1.5">
                       {post.status === 'RELEASED' ? (
                         <strong className="text-[#0284C7] dark:text-[#38BDF8] font-sans-ui">
@@ -370,7 +370,7 @@ export const EditorDashboardView: React.FC<EditorDashboardProps> = ({
                           {t('editor.status.draft')}
                         </strong>
                       )}
-                      <span aria-hidden="true">·</span>
+                      <span aria-hidden="true">•</span>
                       <span className="text-[#1E40AF] dark:text-[#38BDF8] font-sans-ui font-medium text-[11px]">
                         {String(post.fields.type || post.tags[0] || t('post.default_type'))}
                       </span>
@@ -427,7 +427,7 @@ export const EditorDashboardView: React.FC<EditorDashboardProps> = ({
                       {post.tags.map((tName) => (
                         <span
                           key={tName}
-                          className="px-1.5 py-0.5 rounded bg-[#E2E8F0] dark:bg-[#1E293B] text-[10px] font-mono-tabular text-[#475569] dark:text-[#94A3B8]"
+                          className="px-1.5 py-0.5 rounded bg-[#E2E8F0] dark:bg-[#1E293B] text-[10px]  text-[#475569] dark:text-[#94A3B8]"
                         >
                           #{tName}
                         </span>
@@ -462,7 +462,7 @@ export const EditorDashboardView: React.FC<EditorDashboardProps> = ({
                           <strong className="text-[#1E293B] dark:text-[#E2E8F0]">
                             {f.label}:
                           </strong>{' '}
-                          <span className="font-mono-tabular">
+                          <span className="">
                             {toPersianDigits(String(post.fields[f.name]))}
                           </span>
                         </span>
@@ -549,6 +549,7 @@ export const EditorFilesView: React.FC<EditorFilesViewProps> = ({
   const [uploadNotice, setUploadNotice] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const filesTableRef = useRef<HTMLDivElement | null>(null);
 
   const fetchFiles = async () => {
     setLoading(true);
@@ -611,7 +612,7 @@ export const EditorFilesView: React.FC<EditorFilesViewProps> = ({
           <h1 className="text-2xl font-serif-display font-semibold text-[#0F172A] dark:text-[#F8FAFC]">
             {t('files.title')}
           </h1>
-          <p className="text-xs text-[#64748B] mt-0.5 font-mono-tabular">
+          <p className="text-xs text-[#64748B] mt-0.5 ">
             {t('files.subtitle_stats', {
               count: files.length,
               refs: totalReferences,
@@ -658,7 +659,10 @@ export const EditorFilesView: React.FC<EditorFilesViewProps> = ({
         </div>
       )}
 
-      <div className="rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] overflow-hidden">
+      <div
+        ref={filesTableRef}
+        className="rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] overflow-hidden"
+      >
         <div className="overflow-x-auto">
           <table className="w-full text-right border-collapse text-xs">
             <thead>
@@ -718,7 +722,7 @@ export const EditorFilesView: React.FC<EditorFilesViewProps> = ({
                         )}
                       </td>
 
-                      <td className="py-3 px-4 text-left font-mono-tabular text-[#475569] dark:text-[#94A3B8]">
+                      <td className="py-3 px-4 text-left  text-[#475569] dark:text-[#94A3B8]">
                         {formatBytes(asset.sizeBytes)}
                       </td>
 

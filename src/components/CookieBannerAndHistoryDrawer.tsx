@@ -267,25 +267,25 @@ export const ReaderAccountMergeModal: React.FC<ReaderAccountMergeModalProps> = (
 
             <div className="grid grid-cols-4 gap-2 text-center text-[11px]">
               <div className="p-2 rounded bg-[#F8FAFC] dark:bg-[#0B111E] border border-[#E2E8F0] dark:border-[#1E293B]">
-                <div className="font-mono-tabular font-bold text-[#0F172A] dark:text-[#F1F5F9]">
+                <div className=" font-bold text-[#0F172A] dark:text-[#F1F5F9]">
                   {toPersianDigits(readCount)}
                 </div>
                 <div className="text-[10px] text-[#64748B]">{t('drawer.stat.read')}</div>
               </div>
               <div className="p-2 rounded bg-[#F8FAFC] dark:bg-[#0B111E] border border-[#E2E8F0] dark:border-[#1E293B]">
-                <div className="font-mono-tabular font-bold text-[#1E40AF] dark:text-[#38BDF8]">
+                <div className=" font-bold text-[#1E40AF] dark:text-[#38BDF8]">
                   {toPersianDigits(notesCount)}
                 </div>
                 <div className="text-[10px] text-[#64748B]">{t('drawer.stat.notes')}</div>
               </div>
               <div className="p-2 rounded bg-[#F8FAFC] dark:bg-[#0B111E] border border-[#E2E8F0] dark:border-[#1E293B]">
-                <div className="font-mono-tabular font-bold text-[#0F172A] dark:text-[#F1F5F9]">
+                <div className=" font-bold text-[#0F172A] dark:text-[#F1F5F9]">
                   {toPersianDigits(likedCount)}
                 </div>
                 <div className="text-[10px] text-[#64748B]">{t('drawer.stat.liked')}</div>
               </div>
               <div className="p-2 rounded bg-[#F8FAFC] dark:bg-[#0B111E] border border-[#E2E8F0] dark:border-[#1E293B]">
-                <div className="font-mono-tabular font-bold text-[#0F172A] dark:text-[#F1F5F9]">
+                <div className=" font-bold text-[#0F172A] dark:text-[#F1F5F9]">
                   {t('common.minutes_short', {
                     min: Math.max(1, Math.round(totalDwell / 60)),
                   })}
@@ -347,7 +347,7 @@ export const ReaderAccountMergeModal: React.FC<ReaderAccountMergeModalProps> = (
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 placeholder="kaveh_reader"
-                className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-[#0F172A] dark:text-[#F1F5F9] font-mono-tabular focus:outline-none focus:border-[#1E40AF]"
+                className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-[#0F172A] dark:text-[#F1F5F9]  focus:outline-none focus:border-[#1E40AF]"
               />
             </div>
 
@@ -378,7 +378,7 @@ export const ReaderAccountMergeModal: React.FC<ReaderAccountMergeModalProps> = (
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
-                className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-[#0F172A] dark:text-[#F1F5F9] font-mono-tabular focus:outline-none focus:border-[#1E40AF]"
+                className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-[#0F172A] dark:text-[#F1F5F9]  focus:outline-none focus:border-[#1E40AF]"
               />
             </div>
 
@@ -588,25 +588,25 @@ export const ReaderHistoryDrawer: React.FC<ReaderHistoryDrawerProps> = ({
           {/* Quick Stats Row */}
           <div className="grid grid-cols-4 gap-1.5 pt-1 text-center">
             <div className="p-2 rounded border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E]">
-              <div className="text-sm font-mono-tabular font-bold text-[#0F172A] dark:text-[#F1F5F9]">
+              <div className="text-sm  font-bold text-[#0F172A] dark:text-[#F1F5F9]">
                 {toPersianDigits(historyItems.length)}
               </div>
               <div className="text-[10px] text-[#64748B]">{t('drawer.stat.read')}</div>
             </div>
             <div className="p-2 rounded border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E]">
-              <div className="text-sm font-mono-tabular font-bold text-[#1E40AF] dark:text-[#38BDF8]">
+              <div className="text-sm  font-bold text-[#1E40AF] dark:text-[#38BDF8]">
                 {toPersianDigits(notesList.length)}
               </div>
               <div className="text-[10px] text-[#64748B]">{t('drawer.stat.notes')}</div>
             </div>
             <div className="p-2 rounded border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E]">
-              <div className="text-sm font-mono-tabular font-bold text-[#1E40AF] dark:text-[#38BDF8]">
+              <div className="text-sm  font-bold text-[#1E40AF] dark:text-[#38BDF8]">
                 {toPersianDigits(likedItems.length)}
               </div>
               <div className="text-[10px] text-[#64748B]">{t('drawer.stat.liked')}</div>
             </div>
             <div className="p-2 rounded border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E]">
-              <div className="text-xs font-mono-tabular font-bold text-[#0F172A] dark:text-[#F1F5F9] truncate">
+              <div className="text-xs  font-bold text-[#0F172A] dark:text-[#F1F5F9] truncate">
                 {formatDurationFa(totalDwellSeconds)}
               </div>
               <div className="text-[10px] text-[#64748B]">{t('drawer.stat.time')}</div>
@@ -764,12 +764,12 @@ export const ReaderHistoryDrawer: React.FC<ReaderHistoryDrawerProps> = ({
                         </div>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#64748B] font-mono-tabular">
+                      <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#64748B] ">
                         <span className="inline-flex items-center gap-1">
                           <Clock className="w-3 h-3" />
                           <span>{formatDurationFa(entry.totalDwellSeconds)}</span>
                         </span>
-                        <span aria-hidden="true">·</span>
+                        <span aria-hidden="true">•</span>
                         <span>
                           {t('posts.section.reading_progress', {
                             percent: entry.maxScrollPct,
@@ -1036,7 +1036,7 @@ export const ReaderHistoryDrawer: React.FC<ReaderHistoryDrawerProps> = ({
                       </button>
                     </div>
                     <div className="text-[11px] text-[#475569] dark:text-[#94A3B8]">
-                      {formatDurationFa(entry.totalDwellSeconds)} ·{' '}
+                      {formatDurationFa(entry.totalDwellSeconds)} •{' '}
                       {t('posts.section.reading_progress', { percent: entry.maxScrollPct })}
                     </div>
                   </div>
@@ -1078,7 +1078,7 @@ export const ReaderHistoryDrawer: React.FC<ReaderHistoryDrawerProps> = ({
                         visitorProfile.preferences?.readerDirection === 'LTR' ? 'RTL' : 'LTR';
                       onUpdatePreferences({ readerDirection: nextDir });
                     }}
-                    className="px-3 py-1.5 rounded border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] font-mono-tabular font-semibold text-[#1E40AF] dark:text-[#38BDF8]"
+                    className="px-3 py-1.5 rounded border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E]  font-semibold text-[#1E40AF] dark:text-[#38BDF8]"
                   >
                     {visitorProfile.preferences?.readerDirection === 'LTR'
                       ? t('reader.direction_ltr')

@@ -309,7 +309,7 @@ export const TeamServerSyncModal: React.FC<TeamServerSyncModalProps> = ({
                   : 'text-[#64748B] hover:text-[#0F172A]'
               }`}
             >
-              <span className="w-5 h-5 rounded-full border border-current flex items-center justify-center text-[11px] font-mono-tabular">
+              <span className="w-5 h-5 rounded-full border border-current flex items-center justify-center text-[11px] ">
                 {toPersianDigits(1)}
               </span>
               <span>{t('teamsync.step1_label')}</span>
@@ -327,7 +327,7 @@ export const TeamServerSyncModal: React.FC<TeamServerSyncModalProps> = ({
                   : 'text-[#64748B] hover:text-[#0F172A]'
               }`}
             >
-              <span className="w-5 h-5 rounded-full border border-current flex items-center justify-center text-[11px] font-mono-tabular">
+              <span className="w-5 h-5 rounded-full border border-current flex items-center justify-center text-[11px] ">
                 {toPersianDigits(2)}
               </span>
               <span>{t('teamsync.step2_label')}</span>
@@ -345,7 +345,7 @@ export const TeamServerSyncModal: React.FC<TeamServerSyncModalProps> = ({
                   : 'text-[#64748B] hover:text-[#0F172A]'
               }`}
             >
-              <span className="w-5 h-5 rounded-full border border-current flex items-center justify-center text-[11px] font-mono-tabular">
+              <span className="w-5 h-5 rounded-full border border-current flex items-center justify-center text-[11px] ">
                 {toPersianDigits(3)}
               </span>
               <span>
@@ -355,7 +355,7 @@ export const TeamServerSyncModal: React.FC<TeamServerSyncModalProps> = ({
           </div>
 
           {connState.lastSyncedAt && (
-            <span className="text-[11px] text-[#64748B] font-mono-tabular">
+            <span className="text-[11px] text-[#64748B] ">
               {t('teamsync.last_synced', { date: formatDateShort(connState.lastSyncedAt) })}
             </span>
           )}
@@ -386,7 +386,7 @@ export const TeamServerSyncModal: React.FC<TeamServerSyncModalProps> = ({
                         {t('teamsync.quick_select')}
                       </span>
                     </div>
-                    <div className="text-[11px] font-mono-tabular text-[#64748B] mt-1" dir="ltr">
+                    <div className="text-[11px]  text-[#64748B] mt-1" dir="ltr">
                       FOLIO-WRITER-INVITE-2026
                     </div>
                     <div className="text-[11px] text-[#64748B] mt-1">
@@ -409,7 +409,7 @@ export const TeamServerSyncModal: React.FC<TeamServerSyncModalProps> = ({
                         {t('teamsync.quick_select')}
                       </span>
                     </div>
-                    <div className="text-[11px] font-mono-tabular text-[#64748B] mt-1" dir="ltr">
+                    <div className="text-[11px]  text-[#64748B] mt-1" dir="ltr">
                       FOLIO-ADMIN-MASTER-2026
                     </div>
                     <div className="text-[11px] text-[#64748B] mt-1">
@@ -428,7 +428,7 @@ export const TeamServerSyncModal: React.FC<TeamServerSyncModalProps> = ({
                     value={serverUrl}
                     onChange={(e) => setServerUrl(e.target.value)}
                     placeholder="https://folio.example.com"
-                    className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/60 dark:bg-[#111A2E] text-xs font-mono-tabular focus:outline-none focus:border-[#1E40AF]"
+                    className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/60 dark:bg-[#111A2E] text-xs  focus:outline-none focus:border-[#1E40AF]"
                     dir="ltr"
                   />
                 </div>
@@ -443,7 +443,7 @@ export const TeamServerSyncModal: React.FC<TeamServerSyncModalProps> = ({
                       value={secretKey}
                       onChange={(e) => setSecretKey(e.target.value)}
                       placeholder="FOLIO-WRITER-INVITE-2026"
-                      className="w-full pl-9 pr-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/60 dark:bg-[#111A2E] text-xs font-mono-tabular focus:outline-none focus:border-[#1E40AF]"
+                      className="w-full pl-9 pr-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/60 dark:bg-[#111A2E] text-xs  focus:outline-none focus:border-[#1E40AF]"
                       dir="ltr"
                     />
                   </div>
@@ -537,7 +537,7 @@ export const TeamServerSyncModal: React.FC<TeamServerSyncModalProps> = ({
                         setUsername('elena');
                         setPassword('editor123');
                       }}
-                      className="px-2.5 py-1 rounded border border-[#E2E8F0] dark:border-[#1E293B] hover:border-[#1E40AF] text-[11px] font-mono-tabular"
+                      className="px-2.5 py-1 rounded border border-[#E2E8F0] dark:border-[#1E293B] hover:border-[#1E40AF] text-[11px] "
                     >
                       @elena
                     </button>
@@ -547,7 +547,7 @@ export const TeamServerSyncModal: React.FC<TeamServerSyncModalProps> = ({
                         setUsername('admin');
                         setPassword('admin123');
                       }}
-                      className="px-2.5 py-1 rounded border border-[#E2E8F0] dark:border-[#1E293B] hover:border-[#1E40AF] text-[11px] font-mono-tabular"
+                      className="px-2.5 py-1 rounded border border-[#E2E8F0] dark:border-[#1E293B] hover:border-[#1E40AF] text-[11px] "
                     >
                       @admin
                     </button>
@@ -564,7 +564,7 @@ export const TeamServerSyncModal: React.FC<TeamServerSyncModalProps> = ({
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
                     placeholder="nima_writer"
-                    className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/60 dark:bg-[#111A2E] text-xs font-mono-tabular focus:outline-none focus:border-[#1E40AF]"
+                    className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/60 dark:bg-[#111A2E] text-xs  focus:outline-none focus:border-[#1E40AF]"
                     dir="ltr"
                   />
                 </div>
@@ -590,7 +590,7 @@ export const TeamServerSyncModal: React.FC<TeamServerSyncModalProps> = ({
                     minLength={4}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/60 dark:bg-[#111A2E] text-xs font-mono-tabular focus:outline-none focus:border-[#1E40AF]"
+                    className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/60 dark:bg-[#111A2E] text-xs  focus:outline-none focus:border-[#1E40AF]"
                     dir="ltr"
                   />
                 </div>
@@ -639,7 +639,7 @@ export const TeamServerSyncModal: React.FC<TeamServerSyncModalProps> = ({
                   <strong className="text-[#0F172A] dark:text-[#F1F5F9]">
                     {connectedUser?.displayName} (@{connectedUser?.username})
                   </strong>
-                  <span className="mx-1.5">·</span>
+                  <span className="mx-1.5">•</span>
                   <span className="text-[#1E40AF] dark:text-[#38BDF8] font-semibold">
                     {verifiedRole === 'ADMIN' ? t('app.role.admin') : t('app.role.editor')}
                   </span>
@@ -658,7 +658,7 @@ export const TeamServerSyncModal: React.FC<TeamServerSyncModalProps> = ({
                   >
                     {t('teamsync.select_all', { count: toPersianDigits(localPosts.length) })}
                   </button>
-                  <span className="text-[#CBD5E1]">·</span>
+                  <span className="text-[#CBD5E1]">•</span>
                   <button
                     type="button"
                     onClick={() => setSelectedPostIds({})}
@@ -711,7 +711,7 @@ export const TeamServerSyncModal: React.FC<TeamServerSyncModalProps> = ({
                             </span>
                             {post.obsidianFolder && (
                               <>
-                                <span>·</span>
+                                <span>•</span>
                                 <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400">
                                   <Folder className="w-3 h-3" />
                                   <span>{post.obsidianFolder}</span>
@@ -720,7 +720,7 @@ export const TeamServerSyncModal: React.FC<TeamServerSyncModalProps> = ({
                             )}
                             {alreadySyncedId && (
                               <>
-                                <span>·</span>
+                                <span>•</span>
                                 <span className="text-[#1E40AF] dark:text-[#38BDF8]">
                                   {t('teamsync.already_synced')}
                                 </span>

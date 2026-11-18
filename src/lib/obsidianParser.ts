@@ -127,7 +127,7 @@ function parseMediaItemsFromLine(
       const rawTarget = parts[0];
       // Filter out pure pixel dimensions like "400" or "400x300" when extracting caption
       const captionParts = parts.slice(1).filter((p) => !/^\d+(x\d+)?$/.test(p));
-      const rawCaption = captionParts.join(' · ');
+      const rawCaption = captionParts.join(' • ');
 
       const found = findAttachmentMatch(rawTarget, attachments);
       const isKnownMediaExt = MEDIA_EXTENSION_REGEX.test(rawTarget.split('#')[0]);

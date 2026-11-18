@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Shield,
   UserPlus,
@@ -132,7 +132,7 @@ export const AuthLoginView: React.FC<AuthLoginViewProps> = ({
               <div className="text-xs font-semibold text-[#0F172A] dark:text-[#F1F5F9]">
                 {t('app.role.admin')} (@admin)
               </div>
-              <div className="text-[10px] font-mono-tabular text-[#64748B]" dir="ltr">
+              <div className="text-[10px]  text-[#64748B]" dir="ltr">
                 admin123
               </div>
             </button>
@@ -148,7 +148,7 @@ export const AuthLoginView: React.FC<AuthLoginViewProps> = ({
               <div className="text-xs font-semibold text-[#0F172A] dark:text-[#F1F5F9]">
                 {t('app.role.editor')} (@elena)
               </div>
-              <div className="text-[10px] font-mono-tabular text-[#64748B]" dir="ltr">
+              <div className="text-[10px]  text-[#64748B]" dir="ltr">
                 editor123
               </div>
             </button>
@@ -165,7 +165,7 @@ export const AuthLoginView: React.FC<AuthLoginViewProps> = ({
               required
               value={username}
               onChange={(e) => setUsername(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-sm font-mono-tabular focus:outline-none focus:border-[#1E40AF]"
+              className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-sm  focus:outline-none focus:border-[#1E40AF]"
               dir="ltr"
             />
           </div>
@@ -179,7 +179,7 @@ export const AuthLoginView: React.FC<AuthLoginViewProps> = ({
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-sm font-mono-tabular focus:outline-none focus:border-[#1E40AF]"
+              className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-sm  focus:outline-none focus:border-[#1E40AF]"
               dir="ltr"
             />
           </div>
@@ -675,7 +675,7 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
                         </>
                       )}
                     </button>
-                    <span className="text-[#CBD5E1]">·</span>
+                    <span className="text-[#CBD5E1]">•</span>
                     <button
                       type="button"
                       onClick={() => handleRotateKey('writer')}
@@ -692,7 +692,7 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
                   onChange={(e) =>
                     setTeamKeysConfig((prev) => ({ ...prev, writerInviteKey: e.target.value }))
                   }
-                  className="w-full px-3 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/60 dark:bg-[#111A2E] text-xs font-mono-tabular"
+                  className="w-full px-3 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/60 dark:bg-[#111A2E] text-xs "
                   dir="ltr"
                 />
                 <div className="text-[11px] text-[#64748B]">
@@ -724,7 +724,7 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
                         </>
                       )}
                     </button>
-                    <span className="text-[#CBD5E1]">·</span>
+                    <span className="text-[#CBD5E1]">•</span>
                     <button
                       type="button"
                       onClick={() => handleRotateKey('admin')}
@@ -741,7 +741,7 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
                   onChange={(e) =>
                     setTeamKeysConfig((prev) => ({ ...prev, adminMasterKey: e.target.value }))
                   }
-                  className="w-full px-3 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/60 dark:bg-[#111A2E] text-xs font-mono-tabular"
+                  className="w-full px-3 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/60 dark:bg-[#111A2E] text-xs "
                   dir="ltr"
                 />
                 <div className="text-[11px] text-[#64748B]">
@@ -842,7 +842,7 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
               </div>
             </div>
 
-            {posts.filter((p) => p.status === queueFilter).length === 0 ? (
+            {moderationQueuePosts.length === 0 ? (
               <div className="p-10 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-center space-y-2">
                 <div className="text-sm font-serif-display font-semibold text-[#0F172A] dark:text-[#F1F5F9]">
                   {t('admin.moderation.empty_title')}
@@ -876,8 +876,8 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
                                 </strong>{' '}
                                 (@{post.authorUsername})
                               </span>
-                              <span>·</span>
-                              <span className="font-mono-tabular">
+                              <span>•</span>
+                              <span className="">
                                 {formatDateShort(post.updatedAt)}
                               </span>
                             </div>
@@ -1029,7 +1029,7 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
                   value={newUsername}
                   onChange={(e) => setNewUsername(e.target.value)}
                   placeholder="s_kiani"
-                  className="w-full px-3 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-xs font-mono-tabular"
+                  className="w-full px-3 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-xs "
                   dir="ltr"
                 />
               </div>
@@ -1053,7 +1053,7 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
                   minLength={6}
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
-                  className="w-full px-3 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-xs font-mono-tabular"
+                  className="w-full px-3 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-xs "
                   dir="ltr"
                 />
               </div>
@@ -1092,7 +1092,10 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
           </div>
 
           <div className="lg:col-span-8 space-y-6">
-            <div className="rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] overflow-hidden">
+            <div
+              ref={usersTableRef}
+              className="rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] overflow-hidden"
+            >
               <div className="px-4 py-3 border-b border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9] dark:bg-[#111A2E] flex items-center justify-between">
                 <span className="text-xs font-semibold">{t('admin.users.list_title')}</span>
               </div>
@@ -1184,7 +1187,7 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
                 {auditLogs.map((log) => (
                   <div key={log.id} className="px-4 py-2 flex items-center justify-between gap-4">
                     <div className="flex items-center gap-2 truncate">
-                      <span className="font-mono-tabular font-semibold text-[#1E40AF] dark:text-[#38BDF8]">
+                      <span className=" font-semibold text-[#1E40AF] dark:text-[#38BDF8]">
                         {log.action}
                       </span>
                       <span className="text-[#64748B]" dir="ltr">
@@ -1194,7 +1197,7 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
                         — {log.details}
                       </span>
                     </div>
-                    <span className="text-[11px] font-mono-tabular text-[#64748B] shrink-0">
+                    <span className="text-[11px]  text-[#64748B] shrink-0">
                       {formatDateShort(log.createdAt)}
                     </span>
                   </div>
@@ -1236,7 +1239,7 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
                   value={fieldName}
                   onChange={(e) => setFieldName(e.target.value)}
                   placeholder="historicalCentury"
-                  className="w-full px-3 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-xs font-mono-tabular"
+                  className="w-full px-3 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-xs "
                   dir="ltr"
                 />
               </div>
@@ -1319,7 +1322,10 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
           </div>
 
           <div className="lg:col-span-7 space-y-6">
-            <div className="rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] overflow-hidden">
+            <div
+              ref={fieldsTableRef}
+              className="rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] overflow-hidden"
+            >
               <div className="px-4 py-3 border-b border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9] dark:bg-[#111A2E] flex items-center justify-between">
                 <span className="text-xs font-semibold">{t('admin.fields.active_title')}</span>
               </div>
@@ -1391,7 +1397,7 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2 font-semibold text-[#0F172A] dark:text-[#F1F5F9]">
                           <span>#{tagItem.name}</span>
-                          <span className="font-mono-tabular text-[11px] font-normal text-[#64748B]">
+                          <span className=" text-[11px] font-normal text-[#64748B]">
                             ({t('common.articles_count', { count: toPersianDigits(tagItem.postCount || 0) })})
                           </span>
                         </div>
@@ -1502,7 +1508,7 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
                     <span>{t('admin.analytics.kpi_visitors')}</span>
                     <Cookie className="w-4 h-4 text-[#1E40AF] dark:text-[#38BDF8]" />
                   </div>
-                  <div className="text-2xl font-mono-tabular font-bold text-[#0F172A] dark:text-[#F1F5F9]">
+                  <div className="text-2xl  font-bold text-[#0F172A] dark:text-[#F1F5F9]">
                     {toPersianDigits(analyticsData.summary.totalVisitors)}
                   </div>
                 </div>
@@ -1512,8 +1518,8 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
                     <span>{t('admin.analytics.kpi_views_likes')}</span>
                     <Heart className="w-4 h-4 text-[#1E40AF] dark:text-[#38BDF8]" />
                   </div>
-                  <div className="text-2xl font-mono-tabular font-bold text-[#0F172A] dark:text-[#F1F5F9]">
-                    {toPersianDigits(analyticsData.summary.totalPostViews)} ·{' '}
+                  <div className="text-2xl  font-bold text-[#0F172A] dark:text-[#F1F5F9]">
+                    {toPersianDigits(analyticsData.summary.totalPostViews)} •{' '}
                     <span className="text-[#1E40AF] dark:text-[#38BDF8]">
                       {toPersianDigits(analyticsData.summary.totalLikes)}
                     </span>
@@ -1525,7 +1531,7 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
                     <span>{t('admin.analytics.kpi_dwell')}</span>
                     <Clock className="w-4 h-4 text-[#1E40AF] dark:text-[#38BDF8]" />
                   </div>
-                  <div className="text-2xl font-mono-tabular font-bold text-[#0F172A] dark:text-[#F1F5F9]">
+                  <div className="text-2xl  font-bold text-[#0F172A] dark:text-[#F1F5F9]">
                     {t('common.seconds_short', {
                       sec: toPersianDigits(analyticsData.summary.avgDwellSeconds),
                     })}
@@ -1537,14 +1543,17 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
                     <span>{t('admin.analytics.kpi_interactions')}</span>
                     <Network className="w-4 h-4 text-[#1E40AF] dark:text-[#38BDF8]" />
                   </div>
-                  <div className="text-2xl font-mono-tabular font-bold text-[#0F172A] dark:text-[#F1F5F9]">
-                    {toPersianDigits(analyticsData.summary.totalGraphInteractions)} ·{' '}
+                  <div className="text-2xl  font-bold text-[#0F172A] dark:text-[#F1F5F9]">
+                    {toPersianDigits(analyticsData.summary.totalGraphInteractions)} •{' '}
                     {toPersianDigits(analyticsData.summary.totalFeatureEvents)}
                   </div>
                 </div>
               </div>
 
-              <div className="rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] overflow-hidden">
+              <div
+                ref={analyticsTableRef}
+                className="rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] overflow-hidden"
+              >
                 <div className="px-4 py-3 border-b border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9] dark:bg-[#111A2E] flex items-center justify-between">
                   <span className="text-xs font-semibold">{t('admin.analytics.top_posts_title')}</span>
                 </div>
@@ -1570,21 +1579,21 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
                           <td className="py-2.5 px-4 text-[#1E40AF] dark:text-[#38BDF8] font-medium">
                             {tp.type}
                           </td>
-                          <td className="py-2.5 px-4 font-mono-tabular">
+                          <td className="py-2.5 px-4 ">
                             {toPersianDigits(tp.uniqueReaders)}
                           </td>
-                          <td className="py-2.5 px-4 font-mono-tabular">
+                          <td className="py-2.5 px-4 ">
                             {toPersianDigits(tp.totalViews)}
                           </td>
-                          <td className="py-2.5 px-4 font-mono-tabular font-semibold text-[#1E40AF] dark:text-[#38BDF8]">
+                          <td className="py-2.5 px-4  font-semibold text-[#1E40AF] dark:text-[#38BDF8]">
                             ♥ {toPersianDigits(tp.likesCount)}
                           </td>
-                          <td className="py-2.5 px-4 font-mono-tabular">
+                          <td className="py-2.5 px-4 ">
                             {t('common.seconds_short', {
                               sec: toPersianDigits(tp.avgDwellSeconds),
                             })}
                           </td>
-                          <td className="py-2.5 px-4 font-mono-tabular text-emerald-700 dark:text-emerald-400">
+                          <td className="py-2.5 px-4  text-emerald-700 dark:text-emerald-400">
                             {t('common.percent', { val: toPersianDigits(tp.avgScrollPct) })}
                           </td>
                         </tr>

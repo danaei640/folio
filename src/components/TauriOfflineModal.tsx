@@ -379,7 +379,7 @@ export const TauriOfflineModal: React.FC<TauriOfflineModalProps> = ({
                           {p.name}
                         </div>
                         <div className="text-[11px] text-[#64748B] dark:text-[#94A3B8] mt-1" dir="ltr">
-                          {p.bundles.join(' · ')}
+                          {p.bundles.join(' • ')}
                         </div>
                       </div>
                     </button>

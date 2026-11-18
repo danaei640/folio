@@ -968,7 +968,7 @@ function ensureCanonicalPostMetadata() {
   upsertVal(
     'post-architecture-silence',
     'subSubtitle',
-    'مجموعه پژوهش‌های معماری ایرانی و اقلیم کویر · سالنامه فولیو شماره ۱۴'
+    'مجموعه پژوهش‌های معماری ایرانی و اقلیم کویر • سالنامه فولیو شماره ۱۴'
   );
   upsertVal(
     'post-architecture-silence',
@@ -998,7 +998,7 @@ function ensureCanonicalPostMetadata() {
   upsertVal(
     'post-tactile-clay',
     'subSubtitle',
-    'فرهنگ مادی و مردم‌نگاری کوره · یادداشت‌های پخت پاییزه'
+    'فرهنگ مادی و مردم‌نگاری کوره • یادداشت‌های پخت پاییزه'
   );
   upsertVal(
     'post-tactile-clay',
@@ -1028,7 +1028,7 @@ function ensureCanonicalPostMetadata() {
   upsertVal(
     'post-botanical-herbarium',
     'subSubtitle',
-    'لوح نسخه‌شناسی و نگارگری تیموری · شاهکار بایسنقری'
+    'لوح نسخه‌شناسی و نگارگری تیموری • شاهکار بایسنقری'
   );
   upsertVal(
     'post-botanical-herbarium',
@@ -1058,7 +1058,7 @@ function ensureCanonicalPostMetadata() {
   upsertVal(
     'post-kyoto-alcove-draft',
     'subSubtitle',
-    'پیش‌نویس کارگاهی · بررسی میدانی کتیبه‌ها و تزیینات هندسی اصفهان'
+    'پیش‌نویس کارگاهی • بررسی میدانی کتیبه‌ها و تزیینات هندسی اصفهان'
   );
   upsertVal(
     'post-kyoto-alcove-draft',
@@ -1580,7 +1580,7 @@ function seedPendingModerationPostIfNeeded() {
       {
         subtitle: 'سنجش اختلاف فشار باد و برودت تبخیری در تالارهای تابستان‌نشین',
         type: 'رساله پژوهشی',
-        subSubtitle: 'ارسال‌شده از نسخه محلی Tauri · در انتظار تأیید سردبیر',
+        subSubtitle: 'ارسال‌شده از نسخه محلی Tauri • در انتظار تأیید سردبیر',
         abstract:
           'بررسی میدانی عملکرد بادگیرهای چهارطرفه در ترکیب با حوضخانه‌ها و پایاب‌های قنات در بافت تاریخی یزد و نائین.',
         description:
@@ -4412,7 +4412,7 @@ async function startServer() {
       let html = '<input class="search-box" placeholder="جستجوی آفلاین در عنوان، چکیده و برچسب‌های رساله‌ها..." value="' + searchQuery.replace(/"/g, '&quot;') + '" oninput="searchQuery=this.value;renderIndex()" />';
       filtered.forEach(p => {
         html += '<div class="card" onclick="renderPost(\\'' + p.id + '\\')">' +
-          '<div class="meta">' + (p.fields?.type || 'رساله پژوهشی') + ' · زمان مطالعه: ' + (p.fields?.readingTime || 5) + ' دقیقه</div>' +
+          '<div class="meta">' + (p.fields?.type || 'رساله پژوهشی') + ' • زمان مطالعه: ' + (p.fields?.readingTime || 5) + ' دقیقه</div>' +
           '<h2 class="title">' + p.title + '</h2>' +
           '<p class="subtitle">' + (p.fields?.subtitle || p.fields?.abstract || '') + '</p>' +
           '<div>' + (p.tags || []).map(t => '<span class="tag">#' + t + '</span>').join('') + '</div>' +
@@ -4440,7 +4440,7 @@ async function startServer() {
 
       document.getElementById('app').innerHTML =
         '<button class="btn" onclick="renderIndex()" style="margin-bottom:18px">→ بازگشت به فهرست رساله‌ها</button>' +
-        '<div class="meta">' + (p.fields?.type || 'رساله پژوهشی') + ' · ' + (p.authorName || 'تحریریه فولیو') + '</div>' +
+        '<div class="meta">' + (p.fields?.type || 'رساله پژوهشی') + ' • ' + (p.authorName || 'تحریریه فولیو') + '</div>' +
         '<h1 style="font-size:28px;margin:6px 0 10px">' + p.title + '</h1>' +
         '<p class="subtitle">' + (p.fields?.subtitle || '') + '</p>' +
         '<hr style="border:0;border-top:1px solid var(--border);margin:20px 0" />' +

@@ -222,11 +222,6 @@
     font-family: 'Vazirmatn', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
     font-size-adjust: from-font;
   }
-
-  .font-mono-tabular {
-    font-family: 'JetBrains Mono', 'Vazirmatn', monospace;
-    font-variant-numeric: tabular-nums;
-  }
 }
 
 /* Custom Editorial Scrollbar */

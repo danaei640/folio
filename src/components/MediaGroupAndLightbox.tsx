@@ -140,13 +140,13 @@ export const MediaGroupGrid: React.FC<MediaGroupGridProps> = ({
         <div className="flex items-center gap-2">
           <Grid className="w-3.5 h-3.5 text-[#1E40AF] dark:text-[#38BDF8]" />
           <span>{t('lightbox.gallery_title')}</span>
-          <span aria-hidden="true">·</span>
-          <span className="font-mono-tabular">
+          <span aria-hidden="true">•</span>
+          <span className="">
             {t('lightbox.items_count', { count: items.length })}
           </span>
           {extraCount > 0 && (
             <>
-              <span aria-hidden="true">·</span>
+              <span aria-hidden="true">•</span>
               <span>{t('lightbox.extra_in_lightbox', { count: extraCount })}</span>
             </>
           )}
@@ -204,7 +204,7 @@ export const MediaGroupGrid: React.FC<MediaGroupGridProps> = ({
               {/* +N Collapse Overlay on the 4th cell when > 4 items exist */}
               {isLastCellWithOverflow && (
                 <div className="absolute inset-0 bg-[#0B111E]/70 backdrop-blur-[2px] flex flex-col items-center justify-center text-white transition-colors group-hover:bg-[#0B111E]/80">
-                  <span className="text-2xl sm:text-3xl font-serif-display font-semibold tracking-tight font-mono-tabular">
+                  <span className="text-2xl sm:text-3xl font-serif-display font-semibold tracking-tight ">
                     +{toPersianDigits(extraCount)}
                   </span>
                   <span className="text-xs tracking-wide text-white/80 mt-1 font-sans-ui">
@@ -240,7 +240,7 @@ export const MediaGroupGrid: React.FC<MediaGroupGridProps> = ({
           </div>
           {items.map((it, i) => (
             <div key={it.id || i} className="flex items-center gap-2 text-xs">
-              <span className="font-mono-tabular text-[#64748B] w-16 shrink-0">
+              <span className=" text-[#64748B] w-16 shrink-0">
                 {t('lightbox.image_num', { num: i + 1 })}
               </span>
               <input
@@ -379,7 +379,7 @@ export const MediaGroupGrid: React.FC<MediaGroupGridProps> = ({
                       controls={false}
                       className="w-full h-full object-cover"
                     />
-                    <span className="absolute bottom-0.5 right-1 text-[10px] font-mono-tabular text-white bg-black/60 px-1 rounded">
+                    <span className="absolute bottom-0.5 right-1 text-[10px]  text-white bg-black/60 px-1 rounded">
                       {toPersianDigits(idx + 1)}
                     </span>
                   </button>

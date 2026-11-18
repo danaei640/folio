@@ -436,7 +436,7 @@ export const TagsDirectoryView: React.FC<TagsDirectoryViewProps> = ({
                       key={rt}
                       type="button"
                       onClick={() => onOpenTag(rt)}
-                      className="font-mono-tabular text-[#475569] dark:text-[#94A3B8] hover:text-[#1E40AF] dark:hover:text-[#38BDF8] hover:underline"
+                      className=" text-[#475569] dark:text-[#94A3B8] hover:text-[#1E40AF] dark:hover:text-[#38BDF8] hover:underline"
                     >
                       #{rt}
                     </button>
@@ -679,7 +679,7 @@ export const TagSynthesizedArticleView: React.FC<TagSynthesizedArticleViewProps>
               <span>{t('tags.detail.back_tags')}</span>
             </button>
             <span aria-hidden="true" className="text-[#64748B]">
-              ·
+              •
             </span>
             <button
               type="button"
@@ -725,7 +725,7 @@ export const TagSynthesizedArticleView: React.FC<TagSynthesizedArticleViewProps>
                       <Languages className="w-3.5 h-3.5 text-[#1E40AF] dark:text-[#38BDF8]" />
                       <span>{t('tags.detail.text_direction')}</span>
                     </span>
-                    <span className="font-mono-tabular font-semibold text-[#1E40AF] dark:text-[#38BDF8]">
+                    <span className=" font-semibold text-[#1E40AF] dark:text-[#38BDF8]">
                       {readerDirection === 'RTL'
                         ? t('reader.direction_rtl')
                         : t('reader.direction_ltr')}
@@ -744,7 +744,7 @@ export const TagSynthesizedArticleView: React.FC<TagSynthesizedArticleViewProps>
                       )}
                       <span>{t('reader.justify_on')}</span>
                     </span>
-                    <span className="font-mono-tabular font-semibold">
+                    <span className=" font-semibold">
                       {readerJustify ? t('common.active') : t('common.inactive')}
                     </span>
                   </button>
@@ -766,12 +766,12 @@ export const TagSynthesizedArticleView: React.FC<TagSynthesizedArticleViewProps>
               <Sparkles className="w-3.5 h-3.5" />
               <span>{t('tags.detail.overview_badge')}</span>
             </span>
-            <span aria-hidden="true">·</span>
-            <span className="font-mono-tabular">
+            <span aria-hidden="true">•</span>
+            <span className="">
               {t('tags.detail.passages_count', { count: sortedParagraphs.length })}
             </span>
-            <span aria-hidden="true">·</span>
-            <span className="font-mono-tabular">
+            <span aria-hidden="true">•</span>
+            <span className="">
               {t('tags.detail.sources_count', { count: distinctSourcePosts.length })}
             </span>
           </div>
@@ -790,7 +790,7 @@ export const TagSynthesizedArticleView: React.FC<TagSynthesizedArticleViewProps>
                     key={relTag}
                     type="button"
                     onClick={() => onOpenTag(relTag)}
-                    className="px-2.5 py-1 rounded-md border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9] dark:bg-[#111A2E] text-[#475569] dark:text-[#94A3B8] hover:border-[#1E40AF] hover:text-[#1E40AF] dark:hover:text-[#38BDF8] transition-colors font-mono-tabular whitespace-nowrap shrink-0"
+                    className="px-2.5 py-1 rounded-md border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9] dark:bg-[#111A2E] text-[#475569] dark:text-[#94A3B8] hover:border-[#1E40AF] hover:text-[#1E40AF] dark:hover:text-[#38BDF8] transition-colors  whitespace-nowrap shrink-0"
                   >
                     #{relTag}
                   </button>
@@ -840,7 +840,7 @@ export const TagSynthesizedArticleView: React.FC<TagSynthesizedArticleViewProps>
           ) : (
             (matchedTagRecord?.description || descriptionDraft) && (
               <div className="p-5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/85 dark:bg-[#111A2E] space-y-1.5">
-                <div className="text-[11px] font-mono-tabular text-[#1E40AF] dark:text-[#38BDF8] font-sans-ui font-semibold">
+                <div className="text-[11px]  text-[#1E40AF] dark:text-[#38BDF8] font-sans-ui font-semibold">
                   {t('tags.detail.overview_heading')}
                 </div>
                 <p className="text-base sm:text-lg font-serif-prose text-[#1E293B] dark:text-[#E2E8F0] leading-relaxed">
@@ -910,7 +910,7 @@ export const TagSynthesizedArticleView: React.FC<TagSynthesizedArticleViewProps>
                       >
                         {item.post.title}
                       </button>
-                      <span className="text-xs font-mono-tabular text-[#64748B] font-sans-ui">
+                      <span className="text-xs  text-[#64748B] font-sans-ui">
                         {formatDateShort(
                           String(
                             item.post.fields.issueDate ||
@@ -1001,7 +1001,7 @@ export const TagSynthesizedArticleView: React.FC<TagSynthesizedArticleViewProps>
                       {toPersianDigits(srcPost.title)}
                     </div>
                     <div className="text-[11px] text-[#64748B] dark:text-[#94A3B8] mt-0.5">
-                      {toPersianDigits(srcPost.authorName)} ·{' '}
+                      {toPersianDigits(srcPost.authorName)} •{' '}
                       {formatDateShort(
                         String(
                           srcPost.fields.issueDate ||

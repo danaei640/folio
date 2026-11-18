@@ -119,7 +119,7 @@ const MermaidDiagramBlock: React.FC<{ code: string }> = ({ code }) => {
                   {toPersianDigits(nodeLabels[edge.fromId] || edge.fromLabel)}
                 </div>
               )}
-              <div className="flex flex-col items-center text-[11px] text-[#64748B] font-mono-tabular px-1">
+              <div className="flex flex-col items-center text-[11px] text-[#64748B]  px-1">
                 {edge.edgeLabel && (
                   <span className="text-[10px] text-[#1E40AF] dark:text-[#38BDF8] mb-0.5">
                     {toPersianDigits(edge.edgeLabel)}
@@ -134,7 +134,7 @@ const MermaidDiagramBlock: React.FC<{ code: string }> = ({ code }) => {
           ))}
         </div>
       ) : (
-        <pre className="text-xs font-mono-tabular overflow-x-auto p-2">{code}</pre>
+        <pre className="text-xs  overflow-x-auto p-2">{code}</pre>
       )}
     </div>
   );
@@ -312,7 +312,7 @@ const WikiLinkToken: React.FC<{
                 )
               )}
             </span>
-            <span aria-hidden="true"> · </span>
+            <span aria-hidden="true"> • </span>
             <span>{formatDateShort(matchedPost.publishedAt || matchedPost.updatedAt)}</span>
           </span>
           <span className="block text-sm font-serif-display font-semibold text-[#0F172A] dark:text-[#F1F5F9] leading-snug mb-1">
@@ -716,7 +716,7 @@ export function renderInlineObsidianContent(
       return (
         <code
           key={idx}
-          className="px-1.5 py-0.5 rounded bg-[#E2E8F0] dark:bg-[#1E293B] font-mono-tabular text-[0.85em] text-[#1E40AF] dark:text-[#38BDF8]"
+          className="px-1.5 py-0.5 rounded bg-[#E2E8F0] dark:bg-[#1E293B]  text-[0.85em] text-[#1E40AF] dark:text-[#38BDF8]"
         >
           {part.slice(1, -1)}
         </code>
@@ -787,7 +787,7 @@ export function renderInlineObsidianContent(
       return (
         <sup
           key={idx}
-          className="font-mono-tabular text-[11px] text-[#1E40AF] dark:text-[#38BDF8] ml-0.5 font-semibold"
+          className=" text-[11px] text-[#1E40AF] dark:text-[#38BDF8] ml-0.5 font-semibold"
         >
           [{toPersianDigits(part.slice(2, -1))}]
         </sup>
@@ -799,7 +799,7 @@ export function renderInlineObsidianContent(
       return (
         <span
           key={idx}
-          className="font-mono-tabular text-xs text-[#64748B] border-b border-[#E2E8F0] dark:border-[#1E293B] mx-0.5"
+          className=" text-xs text-[#64748B] border-b border-[#E2E8F0] dark:border-[#1E293B] mx-0.5"
         >
           {toPersianDigits(k.trim())}: {toPersianDigits(v.trim())}
         </span>
@@ -1040,7 +1040,7 @@ export const BlockRenderer: React.FC<BlockRendererProps> = ({
                     {row.map((cell, cIdx) => (
                       <td
                         key={cIdx}
-                        className="py-2.5 px-4 font-mono-tabular text-[#1E293B] dark:text-[#E2E8F0]"
+                        className="py-2.5 px-4  text-[#1E293B] dark:text-[#E2E8F0]"
                       >
                         {renderInlineObsidianContent(cell, allPosts, onNavigatePost, vaultAssets)}
                       </td>
@@ -1066,11 +1066,11 @@ export const BlockRenderer: React.FC<BlockRendererProps> = ({
             className="my-5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#0F172A] text-[#F1F5F9] p-4 overflow-x-auto text-left"
           >
             {block.language && (
-              <div className="text-[11px] font-mono-tabular text-[#94A3B8] mb-2">
+              <div className="text-[11px]  text-[#94A3B8] mb-2">
                 {block.language}
               </div>
             )}
-            <pre className="text-xs font-mono-tabular leading-relaxed">
+            <pre className="text-xs  leading-relaxed">
               <code>{block.content}</code>
             </pre>
           </div>
@@ -1119,7 +1119,7 @@ export const BlockRenderer: React.FC<BlockRendererProps> = ({
         return (
           <ol
             dir={blockDir}
-            className="space-y-2 my-4 pr-5 list-decimal font-mono-tabular"
+            className="space-y-2 my-4 pr-5 list-decimal "
           >
             {items.map((item, idx) => (
               <li key={idx} className="font-serif-prose leading-relaxed">

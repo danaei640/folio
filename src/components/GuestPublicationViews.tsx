@@ -1112,7 +1112,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
             {t('posts.filter.drawer_title')}
           </span>
           {activeFilterCount > 0 && (
-            <span className="px-1.5 py-0.5 rounded-full bg-[#1E40AF] text-white text-[10px] font-mono-tabular font-semibold">
+            <span className="px-1.5 py-0.5 rounded-full bg-[#1E40AF] text-white text-[10px]  font-semibold">
               {toPersianDigits(activeFilterCount)}
             </span>
           )}
@@ -1257,7 +1257,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
             <span className="flex items-center gap-1.5">
               <span>{t('posts.filter.tags_heading')}</span>
               {selectedTag !== 'ALL' && (
-                <span className="px-1.5 py-0.2 rounded bg-[#1E40AF]/15 text-[#1E40AF] dark:text-[#38BDF8] text-[10px] font-mono-tabular">
+                <span className="px-1.5 py-0.2 rounded bg-[#1E40AF]/15 text-[#1E40AF] dark:text-[#38BDF8] text-[10px] ">
                   #{selectedTag}
                 </span>
               )}
@@ -1289,7 +1289,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                   onClick={() =>
                     setSelectedTag(selectedTag === tg.name ? 'ALL' : tg.name)
                   }
-                  className={`px-2.5 py-1 rounded-md text-xs font-mono-tabular transition-colors ${
+                  className={`px-2.5 py-1 rounded-md text-xs  transition-colors ${
                     selectedTag === tg.name
                       ? 'bg-[#0F172A] dark:bg-[#F8FAFC] text-white dark:text-[#0F172A] font-semibold'
                       : 'bg-[#F8FAFC] dark:bg-[#0B111E] border border-[#E2E8F0] dark:border-[#1E293B] text-[#475569] dark:text-[#94A3B8] hover:border-[#1E40AF]'
@@ -1312,7 +1312,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
             <span className="flex items-center gap-1.5">
               <span>{t('posts.filter.fields_heading')}</span>
               {dynamicFilterActiveCount > 0 && (
-                <span className="px-1.5 py-0.2 rounded-full bg-[#1E40AF] text-white text-[10px] font-mono-tabular">
+                <span className="px-1.5 py-0.2 rounded-full bg-[#1E40AF] text-white text-[10px] ">
                   {toPersianDigits(dynamicFilterActiveCount)}
                 </span>
               )}
@@ -1449,7 +1449,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
               {/* SECTION 1: Hero Identity & Quick Stats */}
               <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
                 <div className="space-y-1.5">
-                  <div className="inline-flex items-center gap-2 text-[11px] font-mono-tabular uppercase tracking-wider text-[#1E40AF] dark:text-[#38BDF8] font-sans-ui">
+                  <div className="inline-flex items-center gap-2 text-[11px]  uppercase tracking-wider text-[#1E40AF] dark:text-[#38BDF8] font-sans-ui">
                     <Compass className="w-3.5 h-3.5" />
                     <span>{t('posts.hero.badge')}</span>
                   </div>
@@ -1464,7 +1464,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                 {/* Compact Live Archival Counter Pills */}
                 <div className="flex items-center gap-2 shrink-0 font-sans-ui text-xs">
                   <div className="px-3 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC]/85 dark:bg-[#0B111E]/85">
-                    <span className="font-mono-tabular font-bold text-[#0F172A] dark:text-[#F8FAFC]">
+                    <span className=" font-bold text-[#0F172A] dark:text-[#F8FAFC]">
                       {toPersianDigits(releasedPosts.length)}
                     </span>{' '}
                     <span className="text-[#64748B] dark:text-[#94A3B8]">
@@ -1472,7 +1472,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                     </span>
                   </div>
                   <div className="px-3 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC]/85 dark:bg-[#0B111E]/85">
-                    <span className="font-mono-tabular font-bold text-[#1E40AF] dark:text-[#38BDF8]">
+                    <span className=" font-bold text-[#1E40AF] dark:text-[#38BDF8]">
                       {toPersianDigits(allDistinctTagsWithCounts.length)}
                     </span>{' '}
                     <span className="text-[#64748B] dark:text-[#94A3B8]">
@@ -1606,7 +1606,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                   >
                     {isHeroSearchActive && (
                       <>
-                        <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#1E40AF]/12 dark:bg-[#38BDF8]/15 text-[#1E40AF] dark:text-[#38BDF8] text-xs font-mono-tabular font-semibold whitespace-nowrap">
+                        <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#1E40AF]/12 dark:bg-[#38BDF8]/15 text-[#1E40AF] dark:text-[#38BDF8] text-xs  font-semibold whitespace-nowrap">
                           {t('posts.search.results_count', {
                             count: realtimeSearchResults.totalCount,
                           })}
@@ -1800,7 +1800,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                           onClick={() =>
                             onOpenTag ? onOpenTag(tg.name) : setHeroSearchQuery(`${tg.name} `)
                           }
-                          className="px-2.5 py-0.5 rounded-md border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC]/80 dark:bg-[#0B111E]/80 hover:border-[#1E40AF] hover:text-[#1E40AF] dark:hover:text-[#38BDF8] transition-colors font-mono-tabular whitespace-nowrap shrink-0"
+                          className="px-2.5 py-0.5 rounded-md border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC]/80 dark:bg-[#0B111E]/80 hover:border-[#1E40AF] hover:text-[#1E40AF] dark:hover:text-[#38BDF8] transition-colors  whitespace-nowrap shrink-0"
                         >
                           #{tg.name}
                         </button>
@@ -1826,25 +1826,25 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                           </strong>
                           :
                         </span>
-                        <span className="font-mono-tabular">
+                        <span className="">
                           {t('posts.search.cat_tags_short', {
                             count: realtimeSearchResults.matchedTags.length,
                           })}
                         </span>
-                        <span aria-hidden="true">·</span>
-                        <span className="font-mono-tabular">
+                        <span aria-hidden="true">•</span>
+                        <span className="">
                           {t('posts.search.cat_types_short', {
                             count: realtimeSearchResults.matchedTypes.length,
                           })}
                         </span>
-                        <span aria-hidden="true">·</span>
-                        <span className="font-mono-tabular">
+                        <span aria-hidden="true">•</span>
+                        <span className="">
                           {t('posts.search.cat_titles_short', {
                             count: realtimeSearchResults.matchedTitlePosts.length,
                           })}
                         </span>
-                        <span aria-hidden="true">·</span>
-                        <span className="font-mono-tabular">
+                        <span aria-hidden="true">•</span>
+                        <span className="">
                           {t('posts.search.cat_content_short', {
                             count: realtimeSearchResults.matchedContentPosts.length,
                           })}
@@ -1902,7 +1902,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                           {t('posts.search.cat_tags')}
                         </h2>
                       </div>
-                      <span className="text-xs font-mono-tabular text-[#64748B]">
+                      <span className="text-xs  text-[#64748B]">
                         {t('posts.search.tags_count_badge', {
                           count: realtimeSearchResults.matchedTags.length,
                         })}
@@ -1985,7 +1985,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                           {t('posts.search.cat_types')}
                         </h2>
                       </div>
-                      <span className="text-xs font-mono-tabular text-[#64748B]">
+                      <span className="text-xs  text-[#64748B]">
                         {t('posts.search.types_count_badge', {
                           count: realtimeSearchResults.matchedTypes.length,
                         })}
@@ -2007,7 +2007,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                               <span className="text-sm font-serif-display font-bold text-[#0F172A] dark:text-[#F8FAFC]">
                                 {highlightMatchedTerms(typeItem.name, parsedHeroQuery.positiveTerms)}
                               </span>
-                              <span className="text-[11px] font-mono-tabular text-[#64748B]">
+                              <span className="text-[11px]  text-[#64748B]">
                                 {t('posts.count.monographs', { count: typeItem.count })}
                               </span>
                             </div>
@@ -2057,7 +2057,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                           {t('posts.search.cat_titles')}
                         </h2>
                       </div>
-                      <span className="text-xs font-mono-tabular text-[#64748B]">
+                      <span className="text-xs  text-[#64748B]">
                         {t('posts.count.monographs', {
                           count: realtimeSearchResults.matchedTitlePosts.length,
                         })}
@@ -2096,7 +2096,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                                   </span>
                                   {inTitle && (
                                     <>
-                                      <span aria-hidden="true">·</span>
+                                      <span aria-hidden="true">•</span>
                                       <span className="text-[#0284C7] dark:text-[#38BDF8] font-medium">
                                         {t('posts.search.match_in_title')}
                                       </span>
@@ -2104,7 +2104,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                                   )}
                                   {inSubtitle && (
                                     <>
-                                      <span aria-hidden="true">·</span>
+                                      <span aria-hidden="true">•</span>
                                       <span className="text-[#0284C7] dark:text-[#38BDF8] font-medium">
                                         {t('posts.search.match_in_subtitle')}
                                       </span>
@@ -2112,7 +2112,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                                   )}
                                   {inSubSubtitle && (
                                     <>
-                                      <span aria-hidden="true">·</span>
+                                      <span aria-hidden="true">•</span>
                                       <span className="text-[#0284C7] dark:text-[#38BDF8] font-medium">
                                         {t('posts.search.match_in_subsubtitle')}
                                       </span>
@@ -2166,7 +2166,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                           {t('posts.search.cat_content')}
                         </h2>
                       </div>
-                      <span className="text-xs font-mono-tabular text-[#64748B]">
+                      <span className="text-xs  text-[#64748B]">
                         {t('posts.count.monographs', {
                           count: realtimeSearchResults.matchedContentPosts.length,
                         })}
@@ -2194,7 +2194,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                                       t('post.default_type')
                                   )}
                                 </span>
-                                <span aria-hidden="true" className="text-[#64748B]">·</span>
+                                <span aria-hidden="true" className="text-[#64748B]">•</span>
                                 <h3 className="text-base font-serif-display font-bold text-[#0F172A] dark:text-[#F8FAFC] group-hover:text-[#1E40AF] dark:group-hover:text-[#38BDF8] transition-colors">
                                   {highlightMatchedTerms(
                                     post.title,
@@ -2253,7 +2253,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                       <h2 className="text-sm sm:text-base font-serif-display font-bold text-[#0F172A] dark:text-[#F8FAFC]">
                         {t('posts.shelf.title')}
                       </h2>
-                      <span className="px-2 py-0.5 rounded-full bg-[#1E40AF]/12 text-[#1E40AF] dark:text-[#38BDF8] text-[11px] font-mono-tabular font-semibold">
+                      <span className="px-2 py-0.5 rounded-full bg-[#1E40AF]/12 text-[#1E40AF] dark:text-[#38BDF8] text-[11px]  font-semibold">
                         {t('posts.shelf.summary_badge', {
                           reading: continueReadingItems.length,
                           readLater: readLaterQueueItems.length,
@@ -2309,8 +2309,8 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                                           t('post.default_type')
                                       )}
                                     </span>
-                                    <span aria-hidden="true">·</span>
-                                    <span className="font-mono-tabular text-[#0284C7] dark:text-[#38BDF8] font-semibold">
+                                    <span aria-hidden="true">•</span>
+                                    <span className=" text-[#0284C7] dark:text-[#38BDF8] font-semibold">
                                       {t('posts.section.reading_progress', {
                                         percent: resumePct,
                                       })}
@@ -2357,7 +2357,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                                   />
                                 </div>
                                 <div className="flex items-center justify-between gap-2">
-                                  <span className="text-[11px] font-mono-tabular text-[#64748B]">
+                                  <span className="text-[11px]  text-[#64748B]">
                                     {t('posts.shelf.dwell_minutes', { minutes: dwellMinutes })}
                                   </span>
                                   <button
@@ -2418,8 +2418,8 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                                   </span>
                                   {progressPct > 0 && (
                                     <>
-                                      <span aria-hidden="true">·</span>
-                                      <span className="font-mono-tabular text-[#1E40AF] dark:text-[#38BDF8] font-semibold">
+                                      <span aria-hidden="true">•</span>
+                                      <span className=" text-[#1E40AF] dark:text-[#38BDF8] font-semibold">
                                         {t('posts.section.resume_from', {
                                           percent: progressPct,
                                         })}
@@ -2544,7 +2544,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                                     onToggleLikePost?.(post.id);
                                   }}
                                   title={t('post.action.like')}
-                                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[11px] font-mono-tabular transition-colors shrink-0 ${
+                                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[11px]  transition-colors shrink-0 ${
                                     isLiked
                                       ? 'border-[#1E40AF] bg-[#1E40AF]/12 text-[#1E40AF] dark:text-[#38BDF8] font-semibold'
                                       : 'border-[#E2E8F0] dark:border-[#1E293B] text-[#64748B] hover:border-[#1E40AF] hover:text-[#1E40AF]'
@@ -2582,8 +2582,8 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                               </span>
                               {maxScrollPct > 0 && (
                                 <>
-                                  <span aria-hidden="true">·</span>
-                                  <span className="font-mono-tabular text-[#0284C7] dark:text-[#38BDF8]">
+                                  <span aria-hidden="true">•</span>
+                                  <span className=" text-[#0284C7] dark:text-[#38BDF8]">
                                     {t('posts.section.reading_progress', {
                                       percent: maxScrollPct,
                                     })}
@@ -2671,7 +2671,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                     <span>{t('posts.filter.button')}</span>
                     {activeFilterCount > 0 && (
                       <span
-                        className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono-tabular font-bold leading-none ${
+                        className={`px-1.5 py-0.5 rounded-full text-[10px]  font-bold leading-none ${
                           isFilterMenuOpen || hasActiveFilters
                             ? 'bg-white text-[#1E40AF]'
                             : 'bg-[#1E40AF] text-white'
@@ -2753,7 +2753,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                             </span>
                             {post.fields.subSubtitle && (
                               <>
-                                <span aria-hidden="true">·</span>
+                                <span aria-hidden="true">•</span>
                                 <span className="font-serif-display font-semibold text-[#475569] dark:text-[#94A3B8] truncate max-w-[180px]">
                                   {String(post.fields.subSubtitle)}
                                 </span>
@@ -2761,8 +2761,8 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                             )}
                             {mediaPlateCount > 0 && (
                               <>
-                                <span aria-hidden="true">·</span>
-                                <span className="font-mono-tabular">
+                                <span aria-hidden="true">•</span>
+                                <span className="">
                                   {t('posts.card.media_plates', { count: mediaPlateCount })}
                                 </span>
                               </>
@@ -2795,7 +2795,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                                       onOpenTag(tName);
                                     }
                                   }}
-                                  className="text-[11px] font-mono-tabular text-[#64748B] hover:text-[#1E40AF] dark:hover:text-[#38BDF8] hover:underline transition-colors"
+                                  className="text-[11px]  text-[#64748B] hover:text-[#1E40AF] dark:hover:text-[#38BDF8] hover:underline transition-colors"
                                 >
                                   #{tName}
                                 </button>
@@ -2807,8 +2807,8 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                         <div className="pt-4 mt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-[#64748B] font-sans-ui">
                           <div className="flex items-center gap-2">
                             <span>{post.authorName}</span>
-                            <span aria-hidden="true">·</span>
-                            <span className="font-mono-tabular">
+                            <span aria-hidden="true">•</span>
+                            <span className="">
                               {formatDateShort(
                                 String(
                                   post.fields.issueDate || post.publishedAt || post.updatedAt
@@ -2834,7 +2834,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                                       onOpenPost(post.id, true);
                                     }}
                                     title={t('posts.section.continue_reading')}
-                                    className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[#1E40AF]/40 bg-[#1E40AF]/10 text-[#1E40AF] dark:text-[#38BDF8] hover:bg-[#1E40AF] hover:text-white text-[11px] font-mono-tabular font-semibold transition-colors"
+                                    className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[#1E40AF]/40 bg-[#1E40AF]/10 text-[#1E40AF] dark:text-[#38BDF8] hover:bg-[#1E40AF] hover:text-white text-[11px]  font-semibold transition-colors"
                                   >
                                     <PlayCircle className="w-3 h-3" />
                                     <span>
@@ -2884,7 +2884,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                                 onToggleLikePost?.(post.id);
                               }}
                               title={t('post.action.like')}
-                              className={`inline-flex items-center gap-1 px-2 py-1 rounded border text-[11px] font-mono-tabular transition-colors ${
+                              className={`inline-flex items-center gap-1 px-2 py-1 rounded border text-[11px]  transition-colors ${
                                 visitorProfile?.likedPostIds?.includes(post.id)
                                   ? 'border-[#1E40AF] bg-[#1E40AF]/12 text-[#1E40AF] dark:text-[#38BDF8] font-semibold'
                                   : 'border-[#E2E8F0] dark:border-[#1E293B] text-[#64748B] hover:border-[#1E40AF] hover:text-[#1E40AF]'
@@ -3355,7 +3355,7 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
               >
                 <Highlighter className="w-3.5 h-3.5 text-[#CA8A04] dark:text-[#EAB308]" />
                 <span>{t('post.action.notes')}</span>
-                <span className="font-mono-tabular text-[11px] font-bold text-[#1E40AF] dark:text-[#38BDF8]">
+                <span className=" text-[11px] font-bold text-[#1E40AF] dark:text-[#38BDF8]">
                   ({toPersianDigits(postReaderNotes.length)})
                 </span>
               </button>
@@ -3400,7 +3400,7 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
                 {isPostLiked ? t('post.action.liked') : t('post.action.like')}
               </span>
               {postLikesCount > 0 && (
-                <span className="font-mono-tabular text-[11px] opacity-90">
+                <span className=" text-[11px] opacity-90">
                   ({toPersianDigits(postLikesCount)})
                 </span>
               )}
@@ -3432,7 +3432,7 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
                       <Languages className="w-3.5 h-3.5 text-[#1E40AF] dark:text-[#38BDF8]" />
                       <span>{t('tags.detail.text_direction')}</span>
                     </span>
-                    <span className="font-mono-tabular font-semibold text-[#1E40AF] dark:text-[#38BDF8]">
+                    <span className=" font-semibold text-[#1E40AF] dark:text-[#38BDF8]">
                       {readerDirection === 'RTL'
                         ? t('post.reading_options.rtl')
                         : t('post.reading_options.ltr')}
@@ -3455,7 +3455,7 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
                       )}
                       <span>{t('post.reading_options.justify')}</span>
                     </span>
-                    <span className="font-mono-tabular font-semibold">
+                    <span className=" font-semibold">
                       {readerJustify ? t('common.active') : t('common.inactive')}
                     </span>
                   </button>
@@ -3488,13 +3488,13 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
             </span>
             {post.fields.subSubtitle && (
               <>
-                <span aria-hidden="true">·</span>
+                <span aria-hidden="true">•</span>
                 <span className="font-serif-display font-semibold text-[#475569] dark:text-[#94A3B8]">
                   {String(post.fields.subSubtitle)}
                 </span>
               </>
             )}
-            <span aria-hidden="true">·</span>
+            <span aria-hidden="true">•</span>
             <span>
               {t('post.published_on', {
                 date: formatDateShort(
@@ -3504,8 +3504,8 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
             </span>
             {post.fields.readingTime && (
               <>
-                <span aria-hidden="true">·</span>
-                <span className="font-mono-tabular">
+                <span aria-hidden="true">•</span>
+                <span className="">
                   {t('post.reading_time', { minutes: post.fields.readingTime })}
                 </span>
               </>
@@ -3530,7 +3530,7 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
                   type="button"
                   onClick={() => onOpenTag?.(tName)}
                   title={`#${tName}`}
-                  className="px-2.5 py-0.5 rounded bg-[#E2E8F0] dark:bg-[#1E293B] hover:bg-[#1E40AF] hover:text-white text-[11px] font-mono-tabular text-[#475569] dark:text-[#94A3B8] transition-colors"
+                  className="px-2.5 py-0.5 rounded bg-[#E2E8F0] dark:bg-[#1E293B] hover:bg-[#1E40AF] hover:text-white text-[11px]  text-[#475569] dark:text-[#94A3B8] transition-colors"
                 >
                   #{tName}
                 </button>
@@ -3540,7 +3540,7 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
 
           {(post.fields.abstract || post.fields.description) && (
             <div className="p-4 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/75 dark:bg-[#111A2E] space-y-1">
-              <div className="text-[10px] font-mono-tabular uppercase tracking-wider text-[#1E40AF] dark:text-[#38BDF8] font-sans-ui">
+              <div className="text-[10px]  uppercase tracking-wider text-[#1E40AF] dark:text-[#38BDF8] font-sans-ui">
                 {t('post.abstract_label')}
               </div>
               <p className="text-base sm:text-lg font-serif-prose text-[#1E293B] dark:text-[#E2E8F0] leading-relaxed">
@@ -3573,7 +3573,7 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
               .map((fieldDef) => (
                 <div key={fieldDef.id}>
                   <dt className="text-[#64748B] dark:text-[#94A3B8]">{fieldDef.label}</dt>
-                  <dd className="font-medium font-mono-tabular text-[#0F172A] dark:text-[#F8FAFC] mt-0.5">
+                  <dd className="font-medium  text-[#0F172A] dark:text-[#F8FAFC] mt-0.5">
                     {toPersianDigits(String(post.fields[fieldDef.name]))}
                   </dd>
                 </div>
@@ -3604,7 +3604,7 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
             <span>{t('post.annotation_tip')}</span>
           </span>
           {postReaderNotes.length > 0 && (
-            <span className="font-mono-tabular text-[#A16207] dark:text-[#FACC15] font-semibold">
+            <span className=" text-[#A16207] dark:text-[#FACC15] font-semibold">
               {t('post.annotation_active_count', { count: postReaderNotes.length })}
             </span>
           )}
@@ -3755,17 +3755,17 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
             dir={readerDirection === 'RTL' ? 'rtl' : 'ltr'}
             className="mt-14 pt-8 border-t border-[#E2E8F0] dark:border-[#1E293B] font-sans-ui"
           >
-            <h2 className="text-xs font-mono-tabular uppercase tracking-wider text-[#1E40AF] dark:text-[#38BDF8] mb-3">
+            <h2 className="text-xs  uppercase tracking-wider text-[#1E40AF] dark:text-[#38BDF8] mb-3">
               {t('post.references_title')}
             </h2>
             <ul className="space-y-2 text-xs text-[#475569] dark:text-[#94A3B8] bg-[#F1F5F9]/60 dark:bg-[#111A2E] p-4 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B]">
               {String(post.fields.resources)
-                .split(/\n|·/)
+                .split(/\n|[·•]/)
                 .map((r) => r.trim())
                 .filter(Boolean)
                 .map((item, idx) => (
                   <li key={idx} className="flex items-start gap-2.5">
-                    <span className="font-mono-tabular text-[#1E40AF] dark:text-[#38BDF8] shrink-0">
+                    <span className=" text-[#1E40AF] dark:text-[#38BDF8] shrink-0">
                       [{toPersianDigits(idx + 1)}]
                     </span>
                     <span className="leading-relaxed">
@@ -3870,7 +3870,7 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
                       <span className="text-[#1E40AF] dark:text-[#38BDF8] font-medium">
                         {String(rel.fields.type || rel.tags[0] || t('post.default_type'))}
                       </span>
-                      <span aria-hidden="true"> · </span>
+                      <span aria-hidden="true"> • </span>
                       <span>{formatDateShort(rel.publishedAt || rel.updatedAt)}</span>
                     </div>
 
@@ -3903,7 +3903,7 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
           aria-label={t('post.outline.title')}
           className="hidden lg:flex fixed right-5 xl:right-8 top-1/2 -translate-y-1/2 z-30 flex-col items-start gap-1 py-3 px-2.5 rounded-2xl border border-[#E2E8F0]/80 dark:border-[#1E293B]/80 bg-[#F8FAFC]/85 dark:bg-[#0B111E]/85 backdrop-blur-md shadow-sm font-sans-ui"
         >
-          <div className="text-[9px] font-mono-tabular text-[#64748B] dark:text-[#94A3B8] pb-1 mb-0.5 border-b border-[#E2E8F0] dark:border-[#1E293B] w-full text-center select-none">
+          <div className="text-[9px]  text-[#64748B] dark:text-[#94A3B8] pb-1 mb-0.5 border-b border-[#E2E8F0] dark:border-[#1E293B] w-full text-center select-none">
             {t('post.outline.title')}
           </div>
 
@@ -3956,7 +3956,7 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
                     onClick={() => handleScrollToOutlineHeading(item.id)}
                     className="cursor-pointer absolute right-full mr-3 top-1/2 -translate-y-1/2 z-50 w-max max-w-[260px] sm:max-w-[300px] px-3 py-2 rounded-xl border border-[#CBD5E1] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#111A2E] shadow-xl flex items-center gap-2 text-right"
                   >
-                    <span className="px-1.5 py-0.5 rounded bg-[#1E40AF]/12 text-[#1E40AF] dark:text-[#38BDF8] text-[10px] font-mono-tabular font-bold shrink-0">
+                    <span className="px-1.5 py-0.5 rounded bg-[#1E40AF]/12 text-[#1E40AF] dark:text-[#38BDF8] text-[10px]  font-bold shrink-0">
                       {toPersianDigits(item.type.toUpperCase())}
                     </span>
                     <span

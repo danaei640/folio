@@ -1749,7 +1749,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
               </span>
             </div>
 
-            <span className="text-[11px] text-[#64748B] font-mono-tabular hidden md:inline">
+            <span className="text-[11px] text-[#64748B]  hidden md:inline">
               {saveState === 'saving'
                 ? t('common.saving')
                 : saveState === 'unsaved'
@@ -1828,7 +1828,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                       <Languages className="w-3.5 h-3.5 text-[#1E40AF] dark:text-[#38BDF8]" />
                       <span>{t('plate.menu.direction')}</span>
                     </span>
-                    <span className="font-mono-tabular px-1.5 py-0.5 rounded bg-[#E2E8F0] dark:bg-[#1E293B] text-[#1E40AF] dark:text-[#38BDF8] font-semibold">
+                    <span className=" px-1.5 py-0.5 rounded bg-[#E2E8F0] dark:bg-[#1E293B] text-[#1E40AF] dark:text-[#38BDF8] font-semibold">
                       {direction === 'RTL' ? t('reader.direction_rtl') : t('reader.direction_ltr')}
                     </span>
                   </button>
@@ -1847,7 +1847,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                       <span>{t('reader.justify_on')}</span>
                     </span>
                     <span
-                      className={`font-mono-tabular px-1.5 py-0.5 rounded ${
+                      className={` px-1.5 py-0.5 rounded ${
                         justifyParagraphs
                           ? 'bg-[#1E40AF]/15 text-[#1E40AF] dark:text-[#38BDF8] font-semibold'
                           : 'bg-[#E2E8F0] dark:bg-[#1E293B] text-[#64748B]'
@@ -1983,7 +1983,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
       {shortcutsGuideOpen && (
         <div className="border-b border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9] dark:bg-[#111A2E] px-6 py-3">
           <div className="max-w-4xl mx-auto flex flex-wrap items-center justify-between gap-3 text-xs">
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 font-mono-tabular text-[11px] text-[#475569] dark:text-[#94A3B8]">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5  text-[11px] text-[#475569] dark:text-[#94A3B8]">
               <span>
                 <strong className="text-[#1E40AF] dark:text-[#38BDF8]">/</strong> Slash Menu
               </span>
@@ -2091,7 +2091,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                 '`'
               );
             }}
-            className="px-2 py-1 rounded hover:bg-white/15 text-xs font-mono-tabular"
+            className="px-2 py-1 rounded hover:bg-white/15 text-xs "
           >
             `Code`
           </button>
@@ -2214,7 +2214,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
               </div>
 
               <span className="text-[#64748B]/50" aria-hidden="true">
-                ·
+                •
               </span>
 
               <input
@@ -2226,7 +2226,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                   setFields((prev) => ({ ...prev, subSubtitle: e.target.value }))
                 }
                 placeholder={t('plate.placeholder.subsubtitle')}
-                className="flex-1 min-w-[220px] bg-transparent border-0 focus:outline-none text-xs font-mono-tabular text-[#64748B] dark:text-[#94A3B8] placeholder:text-[#64748B]/45"
+                className="flex-1 min-w-[220px] bg-transparent border-0 focus:outline-none text-xs  text-[#64748B] dark:text-[#94A3B8] placeholder:text-[#64748B]/45"
               />
             </div>
 
@@ -2308,7 +2308,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
               dir={direction === 'RTL' ? 'rtl' : 'ltr'}
               className="mb-4 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/60 dark:bg-[#111A2E]/60 p-3.5"
             >
-              <div className="flex items-center justify-between text-[10px] font-mono-tabular uppercase tracking-wider text-[#64748B] mb-1">
+              <div className="flex items-center justify-between text-[10px]  uppercase tracking-wider text-[#64748B] mb-1">
                 <span>{t('reader.abstract_heading')}</span>
               </div>
               <AutoResizeTextarea
@@ -2347,8 +2347,8 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                     <ChevronRight className="w-3.5 h-3.5 text-[#1E40AF] dark:text-[#38BDF8]" />
                   )}
                   <span>{t('plate.menu.properties')}</span>
-                  <span aria-hidden="true">·</span>
-                  <span className="font-mono-tabular">
+                  <span aria-hidden="true">•</span>
+                  <span className="">
                     {toPersianDigits(populatedFieldCount)} / {toPersianDigits(fieldDefinitions.length)}
                   </span>
                 </button>
@@ -2356,9 +2356,9 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setShortcutsGuideOpen((v) => !v)}
-                  className="text-[11px] font-mono-tabular text-[#64748B] hover:text-[#1E40AF] dark:hover:text-[#38BDF8] transition-colors"
+                  className="text-[11px]  text-[#64748B] hover:text-[#1E40AF] dark:hover:text-[#38BDF8] transition-colors"
                 >
-                  / · [[ · ![[ · #
+                  / • [[ • ![[ • #
                 </button>
               </div>
 
@@ -2445,7 +2445,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                                         : e.target.value,
                                   }))
                                 }
-                                className="w-full bg-transparent border-0 focus:outline-none font-mono-tabular text-[#0F172A] dark:text-[#F1F5F9]"
+                                className="w-full bg-transparent border-0 focus:outline-none  text-[#0F172A] dark:text-[#F1F5F9]"
                               />
                             )}
                           </div>
@@ -2763,7 +2763,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                                   ];
                                 updateBlock(block.id, { calloutVariant: nextVariant });
                               }}
-                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#1E40AF]/10 text-[#1E40AF] dark:text-[#38BDF8] text-[11px] font-mono-tabular uppercase"
+                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#1E40AF]/10 text-[#1E40AF] dark:text-[#38BDF8] text-[11px]  uppercase"
                             >
                               {block.calloutVariant === 'warning' ||
                               block.calloutVariant === 'danger' ? (
@@ -2839,7 +2839,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                                 <span className="mt-2.5 w-1.5 h-1.5 rounded-full bg-[#64748B] shrink-0" />
                               )
                             ) : (
-                              <span className="mt-0.5 text-sm font-mono-tabular text-[#64748B] w-5 shrink-0">
+                              <span className="mt-0.5 text-sm  text-[#64748B] w-5 shrink-0">
                                 {toPersianDigits(lIdx + 1)}.
                               </span>
                             )}
@@ -2971,7 +2971,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                               }
                               className="w-20 accent-[#38BDF8]"
                             />
-                            <span className="font-mono-tabular text-[11px]">
+                            <span className=" text-[11px]">
                               {toPersianDigits(block.mediaWidth || 100)}٪
                             </span>
                             <span className="h-3 w-px bg-white/25" />
@@ -3071,7 +3071,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                                         className={`w-full bg-transparent border-0 focus:outline-none ${
                                           rIdx === 0
                                             ? 'font-semibold text-[#0F172A] dark:text-[#F1F5F9]'
-                                            : 'font-mono-tabular text-[#1E293B] dark:text-[#E2E8F0]'
+                                            : ' text-[#1E293B] dark:text-[#E2E8F0]'
                                         }`}
                                       />
                                     </td>
@@ -3140,7 +3140,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                               value={block.content}
                               onChange={(val) => updateBlock(block.id, { content: val })}
                               onKeyDown={(e) => handleBlockKeyDown(e, block, index)}
-                              className="font-mono-tabular text-xs text-[#0F172A] dark:text-[#F1F5F9]"
+                              className=" text-xs text-[#0F172A] dark:text-[#F1F5F9]"
                             />
                           </div>
                         )}
@@ -3149,7 +3149,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
 
                     {/* H. CODE BLOCK */}
                     {block.type === 'code' && (
-                      <div className="my-4 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#0F172A] text-[#F1F5F9] p-4 font-mono-tabular">
+                      <div className="my-4 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#0F172A] text-[#F1F5F9] p-4 ">
                         <div className="flex items-center justify-between text-[11px] text-[#94A3B8] mb-2">
                           <input
                             type="text"
@@ -3169,7 +3169,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                           onFocus={() => setFocusedBlockId(block.id)}
                           onChange={(val) => updateBlock(block.id, { content: val })}
                           onKeyDown={(e) => handleBlockKeyDown(e, block, index)}
-                          className="text-xs font-mono-tabular text-[#F1F5F9] leading-relaxed"
+                          className="text-xs  text-[#F1F5F9] leading-relaxed"
                         />
                       </div>
                     )}
@@ -3227,7 +3227,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                                   </div>
                                 </div>
                                 <span
-                                  className={`text-[10px] font-mono-tabular px-1.5 py-0.5 rounded shrink-0 ${
+                                  className={`text-[10px]  px-1.5 py-0.5 rounded shrink-0 ${
                                     isSelected
                                       ? 'bg-white/20 text-white'
                                       : 'bg-[#E2E8F0] dark:bg-[#1E293B] text-[#64748B]'
@@ -3310,7 +3310,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                                   </span>
                                 </div>
                                 <span
-                                  className={`text-[10px] font-mono-tabular shrink-0 ${
+                                  className={`text-[10px]  shrink-0 ${
                                     isSelected ? 'text-white/80' : 'text-[#64748B]'
                                   }`}
                                 >
@@ -3436,7 +3436,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                                     : 'hover:bg-[#F1F5F9] dark:hover:bg-[#111A2E]'
                                 }`}
                               >
-                                <span className="font-mono-tabular font-semibold" dir="ltr">
+                                <span className=" font-semibold" dir="ltr">
                                   {c.label}
                                 </span>
                                 <span
@@ -3484,7 +3484,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                 className="mt-8 pt-6 border-t border-[#E2E8F0] dark:border-[#1E293B] font-sans-ui space-y-2"
               >
                 <div className="flex items-center justify-between text-xs text-[#64748B]">
-                  <span className="font-semibold uppercase tracking-wider text-[11px] font-mono-tabular">
+                  <span className="font-semibold uppercase tracking-wider text-[11px] ">
                     {t('reader.resources_heading')}
                   </span>
                 </div>
@@ -3500,17 +3500,17 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                   }
                   onKeyDown={() => {}}
                   placeholder={t('plate.placeholder.resources')}
-                  className="w-full p-3 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/50 dark:bg-[#111A2E]/60 text-xs font-mono-tabular text-[#1E293B] dark:text-[#E2E8F0] placeholder:text-[#64748B]/50"
+                  className="w-full p-3 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/50 dark:bg-[#111A2E]/60 text-xs  text-[#1E293B] dark:text-[#E2E8F0] placeholder:text-[#64748B]/50"
                 />
                 {fields.resources && (
                   <div className="pt-1 text-xs text-[#475569] dark:text-[#94A3B8] space-y-1">
                     {String(fields.resources)
-                      .split(/\n|·/)
+                      .split(/\n|[·•]/)
                       .map((r) => r.trim())
                       .filter(Boolean)
                       .map((item, rIdx) => (
                         <div key={rIdx} className="flex items-start gap-2">
-                          <span className="text-[#1E40AF] dark:text-[#38BDF8] font-mono-tabular">
+                          <span className="text-[#1E40AF] dark:text-[#38BDF8] ">
                             [{toPersianDigits(rIdx + 1)}]
                           </span>
                           <span>
@@ -3551,7 +3551,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
               {fields.subSubtitle && (
                 <>
                   <span aria-hidden="true" className="text-[#64748B]">
-                    ·
+                    •
                   </span>
                   <span className="font-serif-display font-semibold text-[#475569] dark:text-[#94A3B8]">
                     {String(fields.subSubtitle)}
@@ -3572,7 +3572,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
 
             {(fields.abstract || fields.description) && (
               <div className="mb-8 p-4 rounded-xl border-r-2 border-[#1E40AF] dark:border-[#38BDF8] bg-[#F1F5F9]/70 dark:bg-[#111A2E] font-serif-prose text-base text-[#1E293B] dark:text-[#E2E8F0] leading-relaxed">
-                <div className="text-[10px] font-mono-tabular uppercase tracking-wider text-[#1E40AF] dark:text-[#38BDF8] mb-1 font-sans-ui">
+                <div className="text-[10px]  uppercase tracking-wider text-[#1E40AF] dark:text-[#38BDF8] mb-1 font-sans-ui">
                   {t('reader.abstract_heading')}
                 </div>
                 {String(fields.abstract || fields.description)}
@@ -3590,17 +3590,17 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
 
             {fields.resources && (
               <div className="mt-12 pt-6 border-t border-[#E2E8F0] dark:border-[#1E293B] font-sans-ui">
-                <h3 className="text-xs font-mono-tabular uppercase tracking-wider text-[#64748B] mb-3">
+                <h3 className="text-xs  uppercase tracking-wider text-[#64748B] mb-3">
                   {t('reader.resources_heading')}
                 </h3>
                 <ul className="space-y-1.5 text-xs text-[#475569] dark:text-[#94A3B8]">
                   {String(fields.resources)
-                    .split(/\n|·/)
+                    .split(/\n|[·•]/)
                     .map((r) => r.trim())
                     .filter(Boolean)
                     .map((item, idx) => (
                       <li key={idx} className="flex items-start gap-2">
-                        <span className="font-mono-tabular text-[#1E40AF] dark:text-[#38BDF8]">
+                        <span className=" text-[#1E40AF] dark:text-[#38BDF8]">
                           [{toPersianDigits(idx + 1)}]
                         </span>
                         <span>
@@ -3665,7 +3665,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
               rows={24}
               value={rawMdDraft}
               onChange={(e) => setRawMdDraft(e.target.value)}
-              className="w-full p-5 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/60 dark:bg-[#111A2E] font-mono-tabular text-xs leading-relaxed focus:outline-none focus:border-[#1E40AF]"
+              className="w-full p-5 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/60 dark:bg-[#111A2E]  text-xs leading-relaxed focus:outline-none focus:border-[#1E40AF]"
             />
           </div>
         )}
@@ -3766,7 +3766,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                       <div className="text-xs font-medium truncate" dir="ltr">
                         {asset.originalName}
                       </div>
-                      <div className="text-[10px] font-mono-tabular text-[#64748B] truncate">
+                      <div className="text-[10px]  text-[#64748B] truncate">
                         {formatBytes(asset.sizeBytes)}
                       </div>
                     </div>
