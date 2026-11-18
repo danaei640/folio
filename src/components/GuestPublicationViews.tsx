@@ -68,6 +68,8 @@ export interface ParsedSearchClause {
   isExact: boolean;
   negated: boolean;
   joinWithPrev: LogicalOperatorType;
+  hasExplicitJoin?: boolean;
+  hasLeadingNot?: boolean;
 }
 
 export interface ParsedHeroSearchQuery {
@@ -86,52 +88,199 @@ function normalizeSearchString(input: string): string {
     .trim();
 }
 
+interface RawSearchToken {
+  text: string;
+  isExact: boolean;
+  isOperator: boolean;
+  opType?: LogicalOperatorType | 'NOT';
+  explicitNegated: boolean;
+}
+
+function tokenizeHeroSearchQuery(input: string): RawSearchToken[] {
+  const tokens: RawSearchToken[] = [];
+  let i = 0;
+  const n = input.length;
+
+  while (i < n) {
+    while (i < n && /\s/.test(input[i])) {
+      i++;
+    }
+    if (i >= n) break;
+
+    // Check for explicit Persian/English NOT prefix attached to next token (e.g. بدون, NOT)
+    const rest = input.slice(i);
+    const notWordMatch = rest.match(/^(?:بدون|NOT)(?:\s+|$)/i);
+    if (notWordMatch) {
+      tokens.push({
+        text: notWordMatch[0].trim(),
+        isExact: false,
+        isOperator: true,
+        opType: 'NOT',
+        explicitNegated: false,
+      });
+      i += notWordMatch[0].length;
+      continue;
+    }
+
+    if (input[i] === '-' || input[i] === '!') {
+      if (i + 1 < n && !/\s/.test(input[i + 1])) {
+        // Negation prefix attached to next term (e.g. -کتاب or -«روز و شب»)
+        i++;
+        if (input[i] === '«' || input[i] === '"' || input[i] === '“') {
+          const char = input[i];
+          const closeChar = char === '«' ? '»' : char === '“' ? '”' : '"';
+          i++;
+          const startQuote = i;
+          while (i < n && input[i] !== closeChar) {
+            i++;
+          }
+          const quoteText = input.slice(startQuote, i).trim();
+          if (i < n && input[i] === closeChar) {
+            i++;
+          }
+          if (quoteText) {
+            tokens.push({
+              text: quoteText,
+              isExact: true,
+              isOperator: false,
+              explicitNegated: true,
+            });
+          }
+          continue;
+        } else {
+          const wordStart = i;
+          while (
+            i < n &&
+            !/\s/.test(input[i]) &&
+            input[i] !== '«' &&
+            input[i] !== '"' &&
+            input[i] !== '“'
+          ) {
+            i++;
+          }
+          const word = input.slice(wordStart, i).trim();
+          if (word) {
+            tokens.push({
+              text: word,
+              isExact: false,
+              isOperator: false,
+              explicitNegated: true,
+            });
+          }
+          continue;
+        }
+      } else {
+        tokens.push({
+          text: input[i],
+          isExact: false,
+          isOperator: true,
+          opType: 'NOT',
+          explicitNegated: false,
+        });
+        i++;
+        continue;
+      }
+    }
+
+    if (i >= n) break;
+
+    // Exact quotation: «...» or "..." or “...”
+    // Operator extraction MUST be ignored until the quote is closed!
+    const char = input[i];
+    if (char === '«' || char === '"' || char === '“') {
+      const closeChar = char === '«' ? '»' : char === '“' ? '”' : '"';
+      i++; // consume opening quote
+      const startQuote = i;
+      while (i < n && input[i] !== closeChar) {
+        i++;
+      }
+      const quoteText = input.slice(startQuote, i).trim();
+      if (i < n && input[i] === closeChar) {
+        i++; // consume closing quote
+      }
+      if (quoteText) {
+        tokens.push({
+          text: quoteText,
+          isExact: true,
+          isOperator: false,
+          explicitNegated: false,
+        });
+      }
+      continue;
+    }
+
+    // Normal word / operand scanning until next space or opening quote
+    const wordStart = i;
+    while (
+      i < n &&
+      !/\s/.test(input[i]) &&
+      input[i] !== '«' &&
+      input[i] !== '"' &&
+      input[i] !== '“'
+    ) {
+      i++;
+    }
+    const word = input.slice(wordStart, i).trim();
+    if (!word) continue;
+
+    const upper = word.toUpperCase();
+    if (upper === 'OR' || word === '||' || word === '|' || word === '\u06CC\u0627') {
+      tokens.push({
+        text: word,
+        isExact: false,
+        isOperator: true,
+        opType: 'OR',
+        explicitNegated: false,
+      });
+      continue;
+    }
+    if (upper === 'AND' || word === '&&' || word === '&' || word === '\u0648') {
+      tokens.push({
+        text: word,
+        isExact: false,
+        isOperator: true,
+        opType: 'AND',
+        explicitNegated: false,
+      });
+      continue;
+    }
+    if (upper === 'NOT' || word === '\u0628\u062F\u0648\u0646' || word === '!') {
+      tokens.push({
+        text: word,
+        isExact: false,
+        isOperator: true,
+        opType: 'NOT',
+        explicitNegated: false,
+      });
+      continue;
+    }
+
+    tokens.push({
+      text: word,
+      isExact: false,
+      isOperator: false,
+      explicitNegated: false,
+    });
+  }
+
+  return tokens;
+}
+
 export function parseLogicalSearchQuery(rawQuery: string): ParsedHeroSearchQuery {
   const cleaned = rawQuery.trim();
   if (!cleaned) {
     return { raw: '', clauses: [], positiveTerms: [] };
   }
 
-  // Persian logical operators encoded in Unicode escapes so code remains English-only:
-  // \u0648 = و (AND), \u06CC\u0627 = یا (OR), \u0628\u062F\u0648\u0646 = بدون (NOT)
-  const tokenRegex =
-    /(?:(-|\bNOT\b|\u0628\u062F\u0648\u0646\s+)?"([^"]+)")|(?:(-|\bNOT\b|\u0628\u062F\u0648\u0646\s+)?«([^»]+)»)|(\S+)/gi;
-
-  const rawTokens: {
-    text: string;
-    isExact: boolean;
-    explicitNegated: boolean;
-  }[] = [];
-
-  let match: RegExpExecArray | null;
-  while ((match = tokenRegex.exec(cleaned)) !== null) {
-    if (match[2] !== undefined) {
-      rawTokens.push({
-        text: match[2].trim(),
-        isExact: true,
-        explicitNegated: Boolean(match[1]),
-      });
-    } else if (match[4] !== undefined) {
-      rawTokens.push({
-        text: match[4].trim(),
-        isExact: true,
-        explicitNegated: Boolean(match[3]),
-      });
-    } else if (match[5] !== undefined) {
-      rawTokens.push({
-        text: match[5].trim(),
-        isExact: false,
-        explicitNegated: false,
-      });
-    }
-  }
-
+  const rawTokens = tokenizeHeroSearchQuery(cleaned);
   const clauses: ParsedSearchClause[] = [];
-  let nextJoin: LogicalOperatorType = 'AND';
-  let nextNegated = false;
+  let currentExplicitJoin: LogicalOperatorType | null = null;
+  let currentNegated = false;
   let currentPhraseWords: string[] = [];
-  let currentPhraseJoin: LogicalOperatorType = 'AND';
-  let currentPhraseNegated = false;
+  let phraseJoin: LogicalOperatorType = 'AND';
+  let phraseHasExplicitJoin = false;
+  let phraseNegated = false;
+  let phraseHasLeadingNot = false;
 
   const flushCurrentPhrase = () => {
     if (currentPhraseWords.length > 0) {
@@ -141,86 +290,58 @@ export function parseLogicalSearchQuery(rawQuery: string): ParsedHeroSearchQuery
           id: `clause-${clauses.length}-${merged}`,
           text: merged,
           isExact: false,
-          negated: currentPhraseNegated,
-          joinWithPrev: clauses.length === 0 ? 'AND' : currentPhraseJoin,
+          negated: phraseNegated,
+          joinWithPrev: phraseJoin,
+          hasExplicitJoin: phraseHasExplicitJoin,
+          hasLeadingNot: phraseHasLeadingNot,
         });
       }
       currentPhraseWords = [];
-      currentPhraseNegated = false;
-      currentPhraseJoin = 'AND';
+      phraseJoin = 'AND';
+      phraseHasExplicitJoin = false;
+      phraseNegated = false;
+      phraseHasLeadingNot = false;
     }
   };
 
-  for (let i = 0; i < rawTokens.length; i++) {
-    const tok = rawTokens[i];
-    const upper = tok.text.toUpperCase();
-
-    if (!tok.isExact) {
-      if (upper === 'OR' || tok.text === '||' || tok.text === '|' || tok.text === '\u06CC\u0627') {
-        flushCurrentPhrase();
-        nextJoin = 'OR';
-        continue;
-      }
-      if (upper === 'AND' || tok.text === '&&' || tok.text === '&' || tok.text === '\u0648') {
-        flushCurrentPhrase();
-        nextJoin = 'AND';
-        continue;
-      }
-      if (upper === 'NOT' || tok.text === '\u0628\u062F\u0648\u0646' || tok.text === '-' || tok.text === '!') {
-        flushCurrentPhrase();
-        nextNegated = true;
-        continue;
-      }
-    }
-
-    let termText = tok.text;
-    let isNegated = tok.explicitNegated || nextNegated;
-
-    if (!tok.isExact && (termText.startsWith('-') || termText.startsWith('!')) && termText.length > 1) {
+  for (const tok of rawTokens) {
+    if (tok.isOperator) {
       flushCurrentPhrase();
-      isNegated = true;
-      termText = termText.slice(1).trim();
-      if (
-        (termText.startsWith('"') && termText.endsWith('"')) ||
-        (termText.startsWith('«') && termText.endsWith('»'))
-      ) {
-        const unquoted = termText.slice(1, -1).trim();
-        if (unquoted) {
-          clauses.push({
-            id: `clause-${clauses.length}-${unquoted}`,
-            text: unquoted,
-            isExact: true,
-            negated: true,
-            joinWithPrev: clauses.length === 0 ? 'AND' : nextJoin,
-          });
-        }
-        nextJoin = 'AND';
-        nextNegated = false;
-        continue;
+      if (tok.opType === 'OR') {
+        currentExplicitJoin = 'OR';
+      } else if (tok.opType === 'AND') {
+        currentExplicitJoin = 'AND';
+      } else if (tok.opType === 'NOT') {
+        currentNegated = true;
       }
+      continue;
     }
 
-    if (!termText) continue;
+    const isNegated = tok.explicitNegated || currentNegated;
 
     if (tok.isExact) {
       flushCurrentPhrase();
       clauses.push({
-        id: `clause-${clauses.length}-${termText}`,
-        text: termText,
+        id: `clause-${clauses.length}-${tok.text}`,
+        text: tok.text,
         isExact: true,
         negated: isNegated,
-        joinWithPrev: clauses.length === 0 ? 'AND' : nextJoin,
+        joinWithPrev: currentExplicitJoin || 'AND',
+        hasExplicitJoin: Boolean(currentExplicitJoin),
+        hasLeadingNot: isNegated,
       });
-      nextJoin = 'AND';
-      nextNegated = false;
+      currentExplicitJoin = null;
+      currentNegated = false;
     } else {
       if (currentPhraseWords.length === 0) {
-        currentPhraseJoin = clauses.length === 0 ? 'AND' : nextJoin;
-        currentPhraseNegated = isNegated;
-        nextJoin = 'AND';
-        nextNegated = false;
+        phraseJoin = currentExplicitJoin || 'AND';
+        phraseHasExplicitJoin = Boolean(currentExplicitJoin);
+        phraseNegated = isNegated;
+        phraseHasLeadingNot = isNegated;
+        currentExplicitJoin = null;
+        currentNegated = false;
       }
-      currentPhraseWords.push(termText);
+      currentPhraseWords.push(tok.text);
     }
   }
 
@@ -239,11 +360,15 @@ export function parseLogicalSearchQuery(rawQuery: string): ParsedHeroSearchQuery
 
 export function serializeSearchClauses(clauses: ParsedSearchClause[]): string {
   return clauses
-    .map((c, idx) => {
-      const joinPrefix = idx > 0 && c.joinWithPrev === 'OR' ? '\u06CC\u0627 ' : idx > 0 ? '\u0648 ' : '';
-      const negPrefix = c.negated ? '-' : '';
+    .map((c) => {
+      const joinPrefix = c.hasExplicitJoin
+        ? c.joinWithPrev === 'OR'
+          ? '\u06CC\u0627 '
+          : '\u0648 '
+        : '';
+      const negPrefix = c.hasLeadingNot || c.negated ? '\u0628\u062F\u0648\u0646 ' : '';
       const body = c.isExact ? `«${c.text}»` : c.text;
-      return `${joinPrefix}${negPrefix}${body}`;
+      return `${joinPrefix}${negPrefix}${body}`.trim();
     })
     .join(' ');
 }
@@ -267,17 +392,50 @@ function splitFluentInlineSearch(raw: string): InlineFluentSearchSplit {
     };
   }
 
-  const boundaryRegex =
-    /("[^"]+"\s+|«[^»]+»\s+|(?:^|\s+)(?:\u0648|\u06CC\u0627|\u0628\u062F\u0648\u0646|AND|OR|NOT|\|\||&&)\s+|\s+[-!])/gi;
+  // Exact quote tracking: any operator inside «...» or "..." or unclosed quotes
+  // must NOT trigger boundary splitting until the quote is closed!
+  let inQuote: '«' | '"' | '“' | null = null;
   let splitIndex = 0;
-  let match: RegExpExecArray | null;
-  while ((match = boundaryRegex.exec(raw)) !== null) {
-    const token = match[0];
-    if (token.endsWith('-') || token.endsWith('!')) {
-      splitIndex = match.index + token.length - 1;
-    } else {
-      splitIndex = match.index + token.length;
+  let i = 0;
+  const n = raw.length;
+
+  while (i < n) {
+    const ch = raw[i];
+    if (inQuote) {
+      const closeCh = inQuote === '«' ? '»' : inQuote === '“' ? '”' : '"';
+      if (ch === closeCh) {
+        inQuote = null;
+        i++;
+        // If a quote just closed and is followed by space or end of string, it is committed
+        if (i < n && /\s/.test(raw[i])) {
+          while (i < n && /\s/.test(raw[i])) i++;
+          splitIndex = i;
+        } else if (i === n) {
+          splitIndex = n;
+        }
+        continue;
+      }
+      i++;
+      continue;
     }
+
+    if (ch === '«' || ch === '"' || ch === '“') {
+      inQuote = ch;
+      i++;
+      continue;
+    }
+
+    const rest = raw.slice(i);
+    // Detect logical operator boundary outside quotes: (و, یا, بدون, AND, OR, NOT, ||, &&, -, !)
+    // Matches at start of string or after space, followed by space
+    const opMatch = rest.match(/^(?:(^|\s+)(و|یا|بدون|AND|OR|NOT|\|\||&&)(\s+)|(^|\s+)([-!]))/i);
+    if (opMatch) {
+      splitIndex = i + opMatch[0].length;
+      i += opMatch[0].length;
+      continue;
+    }
+
+    i++;
   }
 
   const committedText = raw.slice(0, splitIndex);
@@ -309,7 +467,16 @@ function splitFluentInlineSearch(raw: string): InlineFluentSearchSplit {
 function evaluateClauseOnCorpus(clause: ParsedSearchClause, normalizedCorpus: string): boolean {
   const target = normalizeSearchString(clause.text);
   if (!target) return true;
-  const contains = normalizedCorpus.includes(target);
+  let contains: boolean;
+  if (clause.isExact) {
+    contains = normalizedCorpus.includes(target);
+  } else {
+    const words = target.split(/\s+/).filter(Boolean);
+    contains =
+      words.length > 1
+        ? words.every((w) => normalizedCorpus.includes(w))
+        : normalizedCorpus.includes(target);
+  }
   return clause.negated ? !contains : contains;
 }
 
@@ -644,42 +811,56 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
   const handleToggleJoinOperator = (clauseIdx: number) => {
     const nextClauses = inlineSearchSplit.committedClauses.map((c, idx) =>
       idx === clauseIdx
-        ? { ...c, joinWithPrev: (c.joinWithPrev === 'OR' ? 'AND' : 'OR') as LogicalOperatorType }
+        ? {
+            ...c,
+            hasExplicitJoin: true,
+            joinWithPrev: (c.joinWithPrev === 'OR' ? 'AND' : 'OR') as LogicalOperatorType,
+          }
         : c
     );
     const serialized = serializeSearchClauses(nextClauses);
     setHeroSearchQuery(
-      serialized + (serialized ? ' ' : '') + inlineSearchSplit.draftInput
+      serialized +
+        (serialized && (inlineSearchSplit.trailingJoinOp || inlineSearchSplit.draftInput) ? ' ' : '') +
+        (inlineSearchSplit.trailingJoinOp
+          ? (inlineSearchSplit.trailingJoinOp === 'OR' ? '\u06CC\u0627 ' : '\u0648 ')
+          : '') +
+        inlineSearchSplit.draftInput
     );
     heroSearchInputRef.current?.focus();
   };
 
-  const handleCycleClauseMode = (clauseIdx: number) => {
-    const nextClauses = inlineSearchSplit.committedClauses.map((c, idx) => {
-      if (idx !== clauseIdx) return c;
-      if (!c.isExact && !c.negated) {
-        return { ...c, isExact: true, negated: false };
-      }
-      if (c.isExact && !c.negated) {
-        return { ...c, isExact: false, negated: true };
-      }
-      return { ...c, isExact: false, negated: false };
-    });
+  const handleToggleClauseNegation = (clauseIdx: number) => {
+    const nextClauses = inlineSearchSplit.committedClauses.map((c, idx) =>
+      idx === clauseIdx
+        ? {
+            ...c,
+            hasLeadingNot: !c.hasLeadingNot,
+            negated: !c.negated,
+          }
+        : c
+    );
     const serialized = serializeSearchClauses(nextClauses);
     setHeroSearchQuery(
-      serialized + (serialized ? ' ' : '') + inlineSearchSplit.draftInput
+      serialized +
+        (serialized && (inlineSearchSplit.trailingJoinOp || inlineSearchSplit.draftInput) ? ' ' : '') +
+        (inlineSearchSplit.trailingJoinOp
+          ? (inlineSearchSplit.trailingJoinOp === 'OR' ? '\u06CC\u0627 ' : '\u0648 ')
+          : '') +
+        inlineSearchSplit.draftInput
     );
     heroSearchInputRef.current?.focus();
   };
 
-  const handleRemoveClauseChip = (clauseIdx: number) => {
-    const nextClauses = inlineSearchSplit.committedClauses.filter(
-      (_, idx) => idx !== clauseIdx
+  const handleToggleTrailingOperator = () => {
+    const currentOp = inlineSearchSplit.trailingJoinOp;
+    if (!currentOp) return;
+    const newOpText = currentOp === 'AND' ? '\u06CC\u0627 ' : '\u0648 ';
+    const next = heroSearchQuery.replace(
+      /(?:\u0648|\u06CC\u0627|AND|OR|&&|\|\|)\s*$/i,
+      newOpText
     );
-    const serialized = serializeSearchClauses(nextClauses);
-    setHeroSearchQuery(
-      serialized + (serialized ? ' ' : '') + inlineSearchSplit.draftInput
-    );
+    setHeroSearchQuery(next);
     heroSearchInputRef.current?.focus();
   };
 
@@ -1309,10 +1490,11 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                 >
                   <Search className="w-5 h-5 text-[#1E40AF] dark:text-[#38BDF8] shrink-0 ml-1" />
 
-                  {/* Fluent Inline Committed Chips & Logical Operators directly inside the Searchbox */}
+                  {/* Fluent Inline Searchbox: Search words retain normal search words style, only operators have badge-style */}
                   {inlineSearchSplit.committedClauses.map((clause, idx) => (
                     <React.Fragment key={clause.id}>
-                      {idx > 0 && (
+                      {/* Explicit Join Operator Badge (و / یا) */}
+                      {clause.hasExplicitJoin && (
                         <button
                           type="button"
                           onClick={(e) => {
@@ -1320,10 +1502,10 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                             handleToggleJoinOperator(idx);
                           }}
                           title={t('posts.search.toggle_operator_tooltip')}
-                          className={`px-1.5 py-0.5 rounded text-[11px] font-sans-ui font-bold transition-colors whitespace-nowrap shrink-0 ${
+                          className={`px-2 py-0.5 rounded-md text-xs font-sans-ui font-bold transition-colors whitespace-nowrap shrink-0 shadow-xs cursor-pointer ${
                             clause.joinWithPrev === 'OR'
-                              ? 'bg-[#0284C7]/15 text-[#0284C7] dark:bg-[#38BDF8]/20 dark:text-[#38BDF8] border border-[#0284C7]/30'
-                              : 'bg-[#E2E8F0] dark:bg-[#1E293B] text-[#475569] dark:text-[#CBD5E1] border border-[#CBD5E1] dark:border-[#334155]'
+                              ? 'bg-[#0284C7]/15 text-[#0284C7] dark:bg-[#38BDF8]/20 dark:text-[#38BDF8] border border-[#0284C7]/30 hover:bg-[#0284C7]/25'
+                              : 'bg-[#1E40AF]/15 text-[#1E40AF] dark:text-[#38BDF8] border border-[#1E40AF]/30 hover:bg-[#1E40AF]/25'
                           }`}
                         >
                           {clause.joinWithPrev === 'OR'
@@ -1332,51 +1514,50 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                         </button>
                       )}
 
-                      <span
-                        onClick={(e) => e.stopPropagation()}
-                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-xs font-sans-ui transition-colors whitespace-nowrap shrink-0 ${
-                          clause.negated
-                            ? 'border-[#DC2626]/35 bg-[#DC2626]/10 text-[#DC2626] dark:text-[#F87171]'
-                            : clause.isExact
-                            ? 'border-[#1E40AF]/45 bg-[#1E40AF]/12 text-[#1E40AF] dark:text-[#38BDF8] dark:border-[#38BDF8]/40'
-                            : 'border-[#CBD5E1] dark:border-[#1E293B] bg-[#F1F5F9] dark:bg-[#111A2E] text-[#0F172A] dark:text-[#F1F5F9]'
-                        }`}
-                      >
+                      {/* Explicit NOT Operator Badge (بدون) */}
+                      {(clause.hasLeadingNot || clause.negated) && (
                         <button
                           type="button"
-                          onClick={() => handleCycleClauseMode(idx)}
-                          title={t('posts.search.cycle_clause_tooltip')}
-                          className="inline-flex items-center gap-1 font-semibold hover:underline"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleToggleClauseNegation(idx);
+                          }}
+                          title={t('posts.search.op_not')}
+                          className="px-2 py-0.5 rounded-md text-xs font-sans-ui font-bold bg-[#DC2626]/15 text-[#DC2626] dark:text-[#F87171] border border-[#DC2626]/30 whitespace-nowrap shrink-0 shadow-xs cursor-pointer select-none hover:bg-[#DC2626]/25"
                         >
-                          {clause.negated && (
-                            <span className="text-[10px] font-mono-tabular opacity-85">
-                              {t('posts.search.not_prefix')}
-                            </span>
-                          )}
-                          <span>{clause.isExact ? `«${clause.text}»` : clause.text}</span>
+                          {t('posts.search.op_not')}
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveClauseChip(idx)}
-                          title={t('common.delete')}
-                          className="opacity-60 hover:opacity-100 p-0.5 rounded hover:bg-black/5 dark:hover:bg-white/10"
-                        >
-                          <X className="w-3 h-3" />
-                        </button>
+                      )}
+
+                      {/* Search words keep normal search words style (NOT converted to badge-style) */}
+                      <span className="text-sm sm:text-base font-sans-ui text-[#0F172A] dark:text-[#F8FAFC] px-1 select-text">
+                        {clause.isExact ? `«${clause.text}»` : clause.text}
                       </span>
                     </React.Fragment>
                   ))}
 
-                  {/* Active Pending Operator Pill */}
+                  {/* Active Pending Operator Badge */}
                   {inlineSearchSplit.trailingJoinOp && (
-                    <span className="px-1.5 py-0.5 rounded text-[11px] font-sans-ui font-bold bg-[#1E40AF]/15 text-[#1E40AF] dark:text-[#38BDF8] border border-[#1E40AF]/30 whitespace-nowrap shrink-0">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleToggleTrailingOperator();
+                      }}
+                      title={t('posts.search.toggle_operator_tooltip')}
+                      className={`px-2 py-0.5 rounded-md text-xs font-sans-ui font-bold whitespace-nowrap shrink-0 border transition-colors shadow-xs cursor-pointer ${
+                        inlineSearchSplit.trailingJoinOp === 'OR'
+                          ? 'bg-[#0284C7]/15 text-[#0284C7] dark:bg-[#38BDF8]/20 dark:text-[#38BDF8] border-[#0284C7]/30 hover:bg-[#0284C7]/25'
+                          : 'bg-[#1E40AF]/15 text-[#1E40AF] dark:text-[#38BDF8] border-[#1E40AF]/30 hover:bg-[#1E40AF]/25'
+                      }`}
+                    >
                       {inlineSearchSplit.trailingJoinOp === 'OR'
                         ? t('posts.search.op_or')
                         : t('posts.search.op_and')}
-                    </span>
+                    </button>
                   )}
                   {inlineSearchSplit.trailingNegation && (
-                    <span className="px-1.5 py-0.5 rounded text-[11px] font-sans-ui font-bold bg-[#DC2626]/15 text-[#DC2626] dark:text-[#F87171] border border-[#DC2626]/30 whitespace-nowrap shrink-0">
+                    <span className="px-2 py-0.5 rounded-md text-xs font-sans-ui font-bold bg-[#DC2626]/15 text-[#DC2626] dark:text-[#F87171] border border-[#DC2626]/30 whitespace-nowrap shrink-0 shadow-xs">
                       {t('posts.search.op_not')}
                     </span>
                   )}
@@ -1396,7 +1577,17 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                         heroSearchQuery.length > 0
                       ) {
                         e.preventDefault();
-                        setHeroSearchQuery(heroSearchQuery.trimEnd());
+                        const trimmed = heroSearchQuery.trimEnd();
+                        const withoutTrailingOp = trimmed.replace(
+                          /\s*(?:و|یا|بدون|AND|OR|NOT|&&|\|\||[-!])\s*$/i,
+                          ''
+                        );
+                        if (withoutTrailingOp.length < heroSearchQuery.length) {
+                          setHeroSearchQuery(withoutTrailingOp);
+                        } else {
+                          const lastSpace = trimmed.lastIndexOf(' ');
+                          setHeroSearchQuery(lastSpace !== -1 ? trimmed.slice(0, lastSpace) : '');
+                        }
                       }
                     }}
                     placeholder={
