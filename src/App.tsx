@@ -4,7 +4,7 @@
  */
 
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { BookMarked, Moon, Sun, MonitorSmartphone } from 'lucide-react';
+import { Moon, Sun, MonitorSmartphone } from 'lucide-react';
 import type {
   FieldDefinition,
   PostRecord,
@@ -573,9 +573,6 @@ export default function App() {
   );
   const canAccessAdmin = Boolean(currentUser && currentUser.role === 'ADMIN');
 
-  const libraryItemsCount =
-    (visitorProfile?.notes?.length || 0) + (visitorProfile?.readLaterPostIds?.length || 0);
-
   const renderMainViewport = () => {
     if (!authChecked) {
       return (
@@ -787,7 +784,10 @@ export default function App() {
           onCreateReaderNote={handleCreateReaderNote}
           onUpdateReaderNote={handleUpdateReaderNote}
           onDeleteReaderNote={handleDeleteReaderNote}
-          onOpenNotesDrawer={() => setHistoryDrawerOpen(true)}
+          onOpenNotesDrawer={() => {
+            setHistoryDrawerTab('notes');
+            setHistoryDrawerOpen(true);
+          }}
           onRecordReadingProgress={handleRecordReadingProgress}
           onUpdateVisitorPreferences={handleUpdateVisitorPreferences}
           onBack={() => navigate('/posts')}
@@ -873,7 +873,7 @@ export default function App() {
             }}
             className={`hover:text-[#0F172A] dark:hover:text-white transition-colors whitespace-nowrap shrink-0 ${
               route.pathname.startsWith('/posts')
-                ? 'text-[#1E40AF] dark:text-[#38BDF8] font-bold underline underline-offset-8 decoration-2'
+                ? 'text-[#0F172A] dark:text-[#F8FAFC]'
                 : ''
             }`}
           >
@@ -888,26 +888,23 @@ export default function App() {
             }}
             className={`hover:text-[#0F172A] dark:hover:text-white transition-colors whitespace-nowrap shrink-0 ${
               route.pathname.startsWith('/tags')
-                ? 'text-[#1E40AF] dark:text-[#38BDF8] font-bold underline underline-offset-8 decoration-2'
+                ? 'text-[#0F172A] dark:text-[#F8FAFC]'
                 : ''
             }`}
           >
             {t('app.nav.tags')}
           </a>
 
-          <button
-            type="button"
-            onClick={() => setHistoryDrawerOpen(true)}
-            className="inline-flex items-center gap-1.5 hover:text-[#0F172A] dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
+          <a
+            href="#"
+            onClick={(e) => {
+              e.preventDefault();
+              setHistoryDrawerOpen(true);
+            }}
+            className="hover:text-[#0F172A] dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
           >
-            <BookMarked className="w-3.5 h-3.5 text-[#1E40AF] dark:text-[#38BDF8]" />
-            <span>{t('app.nav.library')}</span>
-            {libraryItemsCount > 0 && (
-              <span className="px-1.5 py-0.5 text-[10px] rounded-full bg-[#1E40AF]/10 dark:bg-[#38BDF8]/15 text-[#1E40AF] dark:text-[#38BDF8] font-bold">
-                {toPersianDigits(libraryItemsCount)}
-              </span>
-            )}
-          </button>
+            {t('app.nav.library')}
+          </a>
 
           {canAccessEditor && (
             <a
@@ -918,7 +915,7 @@ export default function App() {
               }}
               className={`hover:text-[#0F172A] dark:hover:text-white transition-colors whitespace-nowrap shrink-0 ${
                 route.pathname.startsWith('/editor')
-                  ? 'text-[#1E40AF] dark:text-[#38BDF8] font-bold underline underline-offset-8 decoration-2'
+                  ? 'text-[#0F172A] dark:text-[#F8FAFC]'
                   : ''
               }`}
             >
@@ -935,7 +932,7 @@ export default function App() {
               }}
               className={`hover:text-[#0F172A] dark:hover:text-white transition-colors whitespace-nowrap shrink-0 ${
                 route.pathname.startsWith('/admin')
-                  ? 'text-[#1E40AF] dark:text-[#38BDF8] font-bold underline underline-offset-8 decoration-2'
+                  ? 'text-[#0F172A] dark:text-[#F8FAFC]'
                   : ''
               }`}
             >
@@ -952,7 +949,7 @@ export default function App() {
             className="p-2 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] text-[#475569] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-white hover:bg-[#F1F5F9] dark:hover:bg-[#111A2E] transition-colors"
             title={darkMode ? t('app.theme.light') : t('app.theme.dark')}
           >
-            {darkMode ? <Sun className="w-4 h-4 text-[#EAB308]" /> : <Moon className="w-4 h-4" />}
+            {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
           </button>
 
           {(canAccessEditor || offlineModeActive) && (
@@ -1110,6 +1107,7 @@ export default function App() {
       {/* READER HISTORY, NOTES, READ-LATER, LIKED MONOGRAPHS & PREFERENCES DRAWER */}
       <ReaderHistoryDrawer
         isOpen={historyDrawerOpen}
+        initialTab={historyDrawerTab}
         onClose={() => setHistoryDrawerOpen(false)}
         visitorProfile={visitorProfile}
         currentUser={currentUser}

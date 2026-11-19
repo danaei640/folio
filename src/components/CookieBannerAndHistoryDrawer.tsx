@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Check,
   Cookie,
@@ -20,6 +20,10 @@ import {
   Link2,
   Bookmark,
   PlayCircle,
+  MoreHorizontal,
+  MoreVertical,
+  Printer,
+  FileText,
 } from 'lucide-react';
 import type {
   PostRecord,
@@ -28,8 +32,9 @@ import type {
   VisitorPreferences,
   VisitorProfile,
 } from '../types/folio';
-import { formatDateShort } from '../lib/utils';
+import { formatDateShort, formatDateTime } from '../lib/utils';
 import { t, toPersianDigits } from '../lib/i18n';
+import { exportNotesToPdf, exportNotesToMarkdown } from '../lib/notesExport';
 import { Portal } from './Portal';
 
 // ============================================================================
@@ -446,6 +451,7 @@ export const ReaderAccountMergeModal: React.FC<ReaderAccountMergeModalProps> = (
 // ============================================================================
 interface ReaderHistoryDrawerProps {
   isOpen: boolean;
+  initialTab?: 'history' | 'read-later' | 'notes' | 'liked' | 'preferences';
   onClose: () => void;
   visitorProfile: VisitorProfile | null;
   currentUser: UserRecord | null;
@@ -466,6 +472,7 @@ interface ReaderHistoryDrawerProps {
 
 export const ReaderHistoryDrawer: React.FC<ReaderHistoryDrawerProps> = ({
   isOpen,
+  initialTab,
   onClose,
   visitorProfile,
   currentUser,
@@ -484,9 +491,17 @@ export const ReaderHistoryDrawer: React.FC<ReaderHistoryDrawerProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<
     'history' | 'read-later' | 'notes' | 'liked' | 'preferences'
-  >('history');
+  >(initialTab || 'history');
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
   const [editingNoteText, setEditingNoteText] = useState('');
+  const [exportAllMenuOpen, setExportAllMenuOpen] = useState(false);
+  const [openNoteMenuId, setOpenNoteMenuId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isOpen && initialTab) {
+      setActiveTab(initialTab);
+    }
+  }, [isOpen, initialTab]);
 
   if (!isOpen || !visitorProfile) return null;
 
@@ -873,6 +888,60 @@ export const ReaderHistoryDrawer: React.FC<ReaderHistoryDrawerProps> = ({
           {/* TAB 3: READER HIGHLIGHTS & NOTES */}
           {activeTab === 'notes' && (
             <div className="space-y-3">
+              {notesList.length > 0 && (
+                <div className="flex items-center justify-between pb-2 border-b border-[#E2E8F0] dark:border-[#1E293B]">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-[#0F172A] dark:text-[#F8FAFC]">
+                    <Highlighter className="w-3.5 h-3.5 text-[#CA8A04] dark:text-[#EAB308]" />
+                    <span>{t('drawer.tab.notes', { count: notesList.length })}</span>
+                  </div>
+
+                  <div className="relative" onClick={(e) => e.stopPropagation()}>
+                    <button
+                      type="button"
+                      onClick={() => setExportAllMenuOpen((v) => !v)}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-xs font-medium text-[#475569] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-white transition-colors"
+                      title={t('reader.notes.more_options')}
+                    >
+                      <MoreHorizontal className="w-3.5 h-3.5 text-[#1E40AF] dark:text-[#38BDF8]" />
+                      <span>{t('reader.notes.export_dropdown')}</span>
+                    </button>
+
+                    {exportAllMenuOpen && (
+                      <div className="absolute left-0 top-full mt-1.5 z-50 w-52 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#111A2E] shadow-2xl p-1 text-xs space-y-1 font-sans-ui">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setExportAllMenuOpen(false);
+                            exportNotesToPdf({
+                              postTitle: 'یادداشت‌های شخصی خواننده',
+                              notes: notesList,
+                            });
+                          }}
+                          className="w-full px-2.5 py-2 rounded flex items-center gap-2 hover:bg-[#E2E8F0] dark:hover:bg-[#1E293B] text-[#0F172A] dark:text-[#F8FAFC] text-right transition-colors"
+                        >
+                          <Printer className="w-3.5 h-3.5 text-[#1E40AF] dark:text-[#38BDF8] shrink-0" />
+                          <span>{t('reader.notes.export_pdf')}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setExportAllMenuOpen(false);
+                            exportNotesToMarkdown({
+                              postTitle: 'یادداشت‌های شخصی خواننده',
+                              notes: notesList,
+                            });
+                          }}
+                          className="w-full px-2.5 py-2 rounded flex items-center gap-2 hover:bg-[#E2E8F0] dark:hover:bg-[#1E293B] text-[#0F172A] dark:text-[#F8FAFC] text-right transition-colors"
+                        >
+                          <FileText className="w-3.5 h-3.5 text-[#CA8A04] dark:text-[#EAB308] shrink-0" />
+                          <span>{t('reader.notes.export_markdown')}</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
               {notesList.length === 0 ? (
                 <div className="py-12 text-center space-y-2 text-xs text-[#64748B]">
                   <Highlighter className="w-6 h-6 mx-auto opacity-60" />
@@ -882,6 +951,7 @@ export const ReaderHistoryDrawer: React.FC<ReaderHistoryDrawerProps> = ({
                 notesList.map((note) => {
                   const post = posts.find((p) => p.id === note.postId);
                   const isEditing = editingNoteId === note.id;
+                  const isMenuOpen = openNoteMenuId === note.id;
                   return (
                     <div
                       key={note.id}
@@ -920,6 +990,48 @@ export const ReaderHistoryDrawer: React.FC<ReaderHistoryDrawerProps> = ({
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
+                          <div className="relative" onClick={(e) => e.stopPropagation()}>
+                            <button
+                              type="button"
+                              onClick={() => setOpenNoteMenuId(isMenuOpen ? null : note.id)}
+                              className="p-1 rounded text-[#64748B] hover:text-[#0F172A] dark:hover:text-white"
+                              title={t('reader.notes.more_options')}
+                            >
+                              <MoreVertical className="w-3.5 h-3.5" />
+                            </button>
+                            {isMenuOpen && (
+                              <div className="absolute left-0 top-full mt-1 z-50 w-48 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#111A2E] shadow-2xl p-1 text-xs space-y-1 font-sans-ui">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenNoteMenuId(null);
+                                    exportNotesToPdf({
+                                      postTitle: post?.title || note.postTitle || 'یادداشت مطالعه',
+                                      notes: [note],
+                                    });
+                                  }}
+                                  className="w-full px-2.5 py-1.5 rounded flex items-center gap-2 hover:bg-[#E2E8F0] dark:hover:bg-[#1E293B] text-[#0F172A] dark:text-[#F8FAFC] text-right"
+                                >
+                                  <Printer className="w-3.5 h-3.5 text-[#1E40AF] dark:text-[#38BDF8] shrink-0" />
+                                  <span>{t('reader.notes.export_single_pdf')}</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenNoteMenuId(null);
+                                    exportNotesToMarkdown({
+                                      postTitle: post?.title || note.postTitle || 'یادداشت مطالعه',
+                                      notes: [note],
+                                    });
+                                  }}
+                                  className="w-full px-2.5 py-1.5 rounded flex items-center gap-2 hover:bg-[#E2E8F0] dark:hover:bg-[#1E293B] text-[#0F172A] dark:text-[#F8FAFC] text-right"
+                                >
+                                  <FileText className="w-3.5 h-3.5 text-[#CA8A04] dark:text-[#EAB308] shrink-0" />
+                                  <span>{t('reader.notes.export_single_markdown')}</span>
+                                </button>
+                              </div>
+                            )}
+                          </div>
                         </div>
                       </div>
 
@@ -981,7 +1093,7 @@ export const ReaderHistoryDrawer: React.FC<ReaderHistoryDrawerProps> = ({
                       )}
 
                       <div className="flex items-center justify-between text-[10px] text-[#64748B] pt-0.5">
-                        <span>{formatDateShort(note.createdAt)}</span>
+                        <span>{formatDateTime(note.createdAt)}</span>
                         <button
                           type="button"
                           onClick={() => {

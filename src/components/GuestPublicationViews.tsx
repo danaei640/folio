@@ -10,6 +10,8 @@ import {
   RotateCcw,
   BookOpen,
   MoreHorizontal,
+  MoreVertical,
+  Printer,
   Share2,
   Hash,
   Layers,
@@ -61,6 +63,7 @@ import {
   type PostFacets,
 } from '../lib/postsApi';
 import { t, toPersianDigits } from '../lib/i18n';
+import { exportNotesToPdf, exportNotesToMarkdown } from '../lib/notesExport';
 
 interface ContentMatchSnippet {
   sourceLabel: string;
@@ -682,6 +685,10 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
   const [isSearchHelpDialogOpen, setIsSearchHelpDialogOpen] = useState<boolean>(false);
   const heroSearchInputRef = useRef<HTMLInputElement | null>(null);
 
+  // Simple (non-logical) text search for the archive grid, sent to the server as `q`.
+  const [archiveSearchInput, setArchiveSearchInput] = useState<string>('');
+  const [archiveSearchQuery, setArchiveSearchQuery] = useState<string>('');
+
   const [selectedType, setSelectedType] = useState<string>('ALL');
   const [selectedTag, setSelectedTag] = useState<string>('ALL');
   const [sortBy, setSortBy] = useState<'NEWEST' | 'OLDEST' | 'READING_TIME' | 'TITLE'>(
@@ -746,6 +753,15 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
     [dynamicFilters]
   );
 
+  // Debounce keystrokes so the server-side search request fires only after typing pauses.
+  useEffect(() => {
+    const handle = window.setTimeout(
+      () => setArchiveSearchQuery(archiveSearchInput.trim()),
+      300
+    );
+    return () => window.clearTimeout(handle);
+  }, [archiveSearchInput]);
+
   useEffect(() => {
     let cancelled = false;
     const requestId = ++archiveRequestRef.current;
@@ -758,6 +774,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
       type: selectedType,
       tag: selectedTag,
       dynamicFilters,
+      search: archiveSearchQuery,
       includeFacets: true,
     })
       .then((data) => {
@@ -782,7 +799,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [selectedType, selectedTag, sortBy, dynamicFiltersSignature]);
+  }, [selectedType, selectedTag, sortBy, dynamicFiltersSignature, archiveSearchQuery]);
 
   const loadMoreArchive = useCallback(async () => {
     if (archiveLoading || archiveLoadingMore || archivePage >= archiveTotalPages) return;
@@ -797,6 +814,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
         type: selectedType,
         tag: selectedTag,
         dynamicFilters,
+        search: archiveSearchQuery,
       });
       if (archiveRequestRef.current !== requestId) return;
       setArchivePosts((previous) => {
@@ -1190,7 +1208,8 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
     (selectedType !== 'ALL' ? 1 : 0) +
     (selectedTag !== 'ALL' ? 1 : 0) +
     (sortBy !== 'NEWEST' ? 1 : 0) +
-    dynamicFilterActiveCount;
+    dynamicFilterActiveCount +
+    (archiveSearchQuery ? 1 : 0);
 
   // Progressive reveal for each live-search result category.
   const searchTagPagination = useLoadMore(realtimeSearchResults.matchedTags, 24, {
@@ -1213,6 +1232,8 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
     setSelectedTag('ALL');
     setSortBy('NEWEST');
     setDynamicFilters({});
+    setArchiveSearchInput('');
+    setArchiveSearchQuery('');
   };
 
   const toggleFilterAccordionSection = (sectionKey: string) => {
@@ -2610,10 +2631,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    {recommendedItems.map(({ post, reasons, isLiked, maxScrollPct }) => {
-                      const totalLikes =
-                        (visitorProfile?.postLikeCounts?.[post.id] || 0) +
-                        (isLiked && !visitorProfile?.postLikeCounts?.[post.id] ? 1 : 0);
+                    {recommendedItems.map(({ post, reasons, maxScrollPct }) => {
                       const isReadLater = Boolean(
                         visitorProfile?.readLaterPostIds?.includes(post.id)
                       );
@@ -2638,57 +2656,27 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                                 {reasons[0]}
                               </span>
 
-                              <div className="flex items-center gap-1.5 shrink-0">
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    onToggleReadLaterPost?.(post.id);
-                                  }}
-                                  title={
-                                    isReadLater
-                                      ? t('post.action.saved_read_later')
-                                      : t('post.action.read_later')
-                                  }
-                                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[11px] transition-colors ${
-                                    isReadLater
-                                      ? 'border-[#CA8A04] bg-[#CA8A04]/12 text-[#A16207] dark:text-[#EAB308] font-semibold'
-                                      : 'border-[#E2E8F0] dark:border-[#1E293B] text-[#64748B] hover:border-[#CA8A04] hover:text-[#A16207]'
-                                  }`}
-                                >
-                                  <Bookmark
-                                    className={`w-3 h-3 ${isReadLater ? 'fill-current' : ''}`}
-                                  />
-                                  <span>
-                                    {isReadLater
-                                      ? t('post.action.saved_short')
-                                      : t('post.action.read_later')}
-                                  </span>
-                                </button>
-
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    onToggleLikePost?.(post.id);
-                                  }}
-                                  title={t('post.action.like')}
-                                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[11px]  transition-colors shrink-0 ${
-                                    isLiked
-                                      ? 'border-[#1E40AF] bg-[#1E40AF]/12 text-[#1E40AF] dark:text-[#38BDF8] font-semibold'
-                                      : 'border-[#E2E8F0] dark:border-[#1E293B] text-[#64748B] hover:border-[#1E40AF] hover:text-[#1E40AF]'
-                                  }`}
-                                >
-                                  <Heart
-                                    className={`w-3 h-3 ${isLiked ? 'fill-current' : ''}`}
-                                  />
-                                  <span>
-                                    {totalLikes > 0
-                                      ? toPersianDigits(totalLikes)
-                                      : t('post.action.like')}
-                                  </span>
-                                </button>
-                              </div>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onToggleReadLaterPost?.(post.id);
+                                }}
+                                title={
+                                  isReadLater
+                                    ? t('post.action.saved_read_later')
+                                    : t('post.action.read_later')
+                                }
+                                className={`p-1 rounded border shrink-0 transition-colors ${
+                                  isReadLater
+                                    ? 'border-[#CA8A04] bg-[#CA8A04]/12 text-[#A16207] dark:text-[#EAB308]'
+                                    : 'border-[#E2E8F0] dark:border-[#1E293B] text-[#64748B] hover:border-[#CA8A04] hover:text-[#A16207]'
+                                }`}
+                              >
+                                <Bookmark
+                                  className={`w-3 h-3 ${isReadLater ? 'fill-current' : ''}`}
+                                />
+                              </button>
                             </div>
 
                             <h3 className="text-base font-serif-display font-bold text-[#0F172A] dark:text-[#F8FAFC] group-hover:text-[#1E40AF] dark:group-hover:text-[#38BDF8] transition-colors leading-snug">
@@ -2741,9 +2729,33 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                 <div className="flex flex-wrap items-baseline gap-2.5">
                   <h2 className="text-lg sm:text-xl font-serif-display font-semibold text-[#0F172A] dark:text-[#F8FAFC]">
                     {hasActiveFilters
-                      ? t('posts.archive.filtered_title')
+                      ? (archiveSearchQuery
+                        ? t('posts.archive.search_results_count', { count: archiveTotal, query: archiveSearchQuery })
+                        : t('posts.archive.filtered_title'))
                       : t('posts.section.all_posts')}
                   </h2>
+                  {archiveSearchQuery && (
+                    <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-[#E2E8F0]/50 dark:bg-[#1E293B]/50 text-xs text-[#64748B] dark:text-[#94A3B8] shrink-0">
+                      <span className="truncate max-w-[100px] sm:max-w-none">{archiveSearchQuery}</span>
+                      <button 
+                        onClick={() => setArchiveSearchInput('')}
+                        className="hover:text-[#1E40AF] transition-colors"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+                <div className="relative hidden sm:block">
+                  <Search className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#64748B]" />
+                  <input
+                    type="text"
+                    value={archiveSearchInput}
+                    onChange={(e) => setArchiveSearchInput(e.target.value)}
+                    placeholder={t('posts.archive.search_placeholder')}
+                    aria-label={t('posts.archive.search_aria_label')}
+                    className="w-40 lg:w-56 pr-9 pl-3 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9] dark:bg-[#111A2E] text-sm focus:outline-none focus:ring-2 focus:ring-[#1E40AF]/20 focus:border-[#1E40AF]"
+                  />
                 </div>
 
                 <div className="flex items-center gap-2 font-sans-ui">
@@ -2899,7 +2911,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                           </h3>
 
                           {post.fields.subtitle && (
-                            <p className="font-serif-display font-medium text-sm text-[#334155] dark:text-[#CBD5E1] truncate leading-relaxed">
+                            <p className="font-serif-display font-medium text-sm text-[#334155] dark:text-[#CBD5E1] line-clamp-3 leading-relaxed">
                               {String(post.fields.subtitle)}
                             </p>
                           )}
@@ -2929,8 +2941,8 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                           )}
                         </div>
 
-                        <div className="@container pt-3 flex flex-nowrap items-center justify-between gap-2 min-w-0 text-xs text-[#64748B] font-sans-ui">
-                          <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
+                        <div className="@container pt-3 flex flex-col gap-2 min-w-0 text-xs text-[#64748B] font-sans-ui">
+                          <div className="flex min-w-0 items-center gap-2 overflow-hidden">
                             <span className="truncate">{post.authorName}</span>
                             <span aria-hidden="true" className="shrink-0">•</span>
                             <span className="shrink-0 whitespace-nowrap">
@@ -2942,7 +2954,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                             </span>
                           </div>
 
-                          <div className="flex shrink-0 items-center gap-1.5">
+                          <div className="flex flex-nowrap items-center gap-1.5 min-w-0 overflow-hidden">
                             {(() => {
                               const histEntry = visitorProfile?.readingHistory?.find(
                                 (h) => h.postId === post.id
@@ -2963,7 +2975,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                                     className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap px-2 py-1 rounded border border-[#1E40AF]/40 bg-[#1E40AF]/10 text-[#1E40AF] dark:text-[#38BDF8] hover:bg-[#1E40AF] hover:text-white text-[11px]  font-semibold transition-colors"
                                   >
                                     <PlayCircle className="w-3 h-3 shrink-0" />
-                                    <span className="hidden @min-[24rem]:inline">
+                                    <span className="hidden @min-[20rem]:inline">
                                       {t('posts.card.resume_short', { percent: resumePct })}
                                     </span>
                                   </button>
@@ -3001,7 +3013,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                                     : ''
                                 }`}
                               />
-                              <span className="hidden @min-[24rem]:inline">
+                              <span className="hidden @min-[20rem]:inline">
                                 {visitorProfile?.readLaterPostIds?.includes(post.id)
                                   ? t('post.action.saved_short')
                                   : t('post.action.read_later')}
@@ -3034,7 +3046,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                                   visitorProfile?.postLikeCounts?.[post.id] ||
                                   visitorProfile?.likedPostIds?.includes(post.id)
                                     ? 'whitespace-nowrap'
-                                    : 'hidden @min-[24rem]:inline'
+                                    : 'hidden @min-[20rem]:inline'
                                 }
                               >
                                 {visitorProfile?.postLikeCounts?.[post.id]
@@ -3161,6 +3173,8 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
       : post.justifyParagraphs
   );
   const [moreMenuOpen, setMoreMenuOpen] = useState<boolean>(false);
+  const [notesMenuOpen, setNotesMenuOpen] = useState<boolean>(false);
+  const [bannerNotesMenuOpen, setBannerNotesMenuOpen] = useState<boolean>(false);
   const [scrollProgress, setScrollProgress] = useState<number>(0);
   const [vaultAssets, setVaultAssets] = useState<MediaAssetRecord[]>([]);
   const [resumeBannerDismissed, setResumeBannerDismissed] = useState<boolean>(false);
@@ -3292,6 +3306,32 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
     () => (visitorProfile?.notes || []).filter((n) => n.postId === post.id),
     [visitorProfile?.notes, post.id]
   );
+
+  const handleExportNotesPdf = useCallback(() => {
+    exportNotesToPdf({
+      postTitle: post.title,
+      notes: postReaderNotes,
+      postSubtitle: typeof post.fields?.subtitle === 'string' ? post.fields.subtitle : undefined,
+      authorName: post.authorName,
+      issueDate:
+        typeof post.fields?.issueDate === 'string'
+          ? post.fields.issueDate
+          : formatDateShort(post.publishedAt || post.updatedAt),
+    });
+  }, [post, postReaderNotes]);
+
+  const handleExportNotesMarkdown = useCallback(() => {
+    exportNotesToMarkdown({
+      postTitle: post.title,
+      notes: postReaderNotes,
+      postSubtitle: typeof post.fields?.subtitle === 'string' ? post.fields.subtitle : undefined,
+      authorName: post.authorName,
+      issueDate:
+        typeof post.fields?.issueDate === 'string'
+          ? post.fields.issueDate
+          : formatDateShort(post.publishedAt || post.updatedAt),
+    });
+  }, [post, postReaderNotes]);
 
   const handleProseTextSelection = () => {
     const sel = window.getSelection();
@@ -3454,6 +3494,8 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
       className="relative pb-24"
       onClick={() => {
         if (moreMenuOpen) setMoreMenuOpen(false);
+        if (notesMenuOpen) setNotesMenuOpen(false);
+        if (bannerNotesMenuOpen) setBannerNotesMenuOpen(false);
       }}
     >
       {/* Thin Reading Progress Bar */}
@@ -3492,17 +3534,74 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
             )}
 
             {onOpenNotesDrawer && (
-              <button
-                type="button"
-                onClick={onOpenNotesDrawer}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] hover:border-[#1E40AF] text-xs font-medium text-[#475569] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-[#F8FAFC] transition-colors whitespace-nowrap shrink-0"
-              >
-                <Highlighter className="w-3.5 h-3.5 text-[#CA8A04] dark:text-[#EAB308]" />
-                <span>{t('post.action.notes')}</span>
-                <span className=" text-[11px] font-bold text-[#1E40AF] dark:text-[#38BDF8]">
-                  ({toPersianDigits(postReaderNotes.length)})
-                </span>
-              </button>
+              <div className="relative inline-flex items-center rounded border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] hover:border-[#1E40AF] transition-colors whitespace-nowrap shrink-0 shadow-2xs">
+                <button
+                  type="button"
+                  onClick={onOpenNotesDrawer}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-[#475569] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-[#F8FAFC] transition-colors"
+                  title={t('post.action.notes')}
+                >
+                  <Highlighter className="w-3.5 h-3.5 text-[#CA8A04] dark:text-[#EAB308]" />
+                  <span>{t('post.action.notes')}</span>
+                  <span className="text-[11px] font-bold text-[#1E40AF] dark:text-[#38BDF8]">
+                    ({toPersianDigits(postReaderNotes.length)})
+                  </span>
+                </button>
+
+                <div className="h-3.5 w-px bg-[#E2E8F0] dark:bg-[#1E293B]" />
+
+                <div className="relative" onClick={(e) => e.stopPropagation()}>
+                  <button
+                    type="button"
+                    onClick={() => setNotesMenuOpen((v) => !v)}
+                    className="px-1.5 py-1 text-[#64748B] hover:text-[#1E40AF] dark:hover:text-[#38BDF8] transition-colors"
+                    title={t('reader.notes.more_options')}
+                    aria-label={t('reader.notes.more_options')}
+                  >
+                    <MoreVertical className="w-3.5 h-3.5" />
+                  </button>
+
+                  {notesMenuOpen && (
+                    <div className="absolute left-0 top-full mt-1.5 z-50 w-56 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#111A2E] shadow-2xl p-1.5 text-xs space-y-1 font-sans-ui">
+                      <div className="px-2 py-1 text-[10px] font-semibold text-[#64748B] border-b border-[#E2E8F0] dark:border-[#1E293B]">
+                        {t('reader.notes.export_dropdown')} ({toPersianDigits(postReaderNotes.length)})
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setNotesMenuOpen(false);
+                          handleExportNotesPdf();
+                        }}
+                        disabled={postReaderNotes.length === 0}
+                        className={`w-full px-2.5 py-2 rounded flex items-center gap-2 text-right transition-colors ${
+                          postReaderNotes.length === 0
+                            ? 'opacity-40 cursor-not-allowed text-[#64748B]'
+                            : 'hover:bg-[#E2E8F0] dark:hover:bg-[#1E293B] text-[#0F172A] dark:text-[#F8FAFC]'
+                        }`}
+                      >
+                        <Printer className="w-3.5 h-3.5 text-[#1E40AF] dark:text-[#38BDF8] shrink-0" />
+                        <span>{t('reader.notes.export_pdf')}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setNotesMenuOpen(false);
+                          handleExportNotesMarkdown();
+                        }}
+                        disabled={postReaderNotes.length === 0}
+                        className={`w-full px-2.5 py-2 rounded flex items-center gap-2 text-right transition-colors ${
+                          postReaderNotes.length === 0
+                            ? 'opacity-40 cursor-not-allowed text-[#64748B]'
+                            : 'hover:bg-[#E2E8F0] dark:hover:bg-[#1E293B] text-[#0F172A] dark:text-[#F8FAFC]'
+                        }`}
+                      >
+                        <FileText className="w-3.5 h-3.5 text-[#CA8A04] dark:text-[#EAB308] shrink-0" />
+                        <span>{t('reader.notes.export_markdown')}</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
             )}
 
             <button
@@ -3561,7 +3660,7 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
               </button>
 
               {moreMenuOpen && (
-                <div className="absolute left-0 top-full mt-1.5 z-50 w-60 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#111A2E] shadow-2xl p-1.5 text-xs space-y-1">
+                <div className="absolute left-0 top-full mt-1.5 z-50 w-60 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#111A2E] shadow-2xl p-1.5 text-xs space-y-1 font-sans-ui">
                   <button
                     type="button"
                     onClick={() => {
@@ -3603,6 +3702,44 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
                       {readerJustify ? t('common.active') : t('common.inactive')}
                     </span>
                   </button>
+
+                  <div className="pt-1 mt-1 border-t border-[#E2E8F0] dark:border-[#1E293B]">
+                    <div className="px-2.5 py-1 text-[10px] font-semibold text-[#64748B]">
+                      {t('reader.notes.export_dropdown')} ({toPersianDigits(postReaderNotes.length)})
+                    </div>
+                    <button
+                      type="button"
+                      disabled={postReaderNotes.length === 0}
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        handleExportNotesPdf();
+                      }}
+                      className={`w-full px-2.5 py-2 rounded flex items-center gap-2 text-right transition-colors ${
+                        postReaderNotes.length === 0
+                          ? 'opacity-40 cursor-not-allowed text-[#64748B]'
+                          : 'hover:bg-[#E2E8F0] dark:hover:bg-[#1E293B] text-[#0F172A] dark:text-[#F8FAFC]'
+                      }`}
+                    >
+                      <Printer className="w-3.5 h-3.5 text-[#1E40AF] dark:text-[#38BDF8] shrink-0" />
+                      <span>{t('reader.notes.export_pdf')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={postReaderNotes.length === 0}
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        handleExportNotesMarkdown();
+                      }}
+                      className={`w-full px-2.5 py-2 rounded flex items-center gap-2 text-right transition-colors ${
+                        postReaderNotes.length === 0
+                          ? 'opacity-40 cursor-not-allowed text-[#64748B]'
+                          : 'hover:bg-[#E2E8F0] dark:hover:bg-[#1E293B] text-[#0F172A] dark:text-[#F8FAFC]'
+                      }`}
+                    >
+                      <FileText className="w-3.5 h-3.5 text-[#CA8A04] dark:text-[#EAB308] shrink-0" />
+                      <span>{t('reader.notes.export_markdown')}</span>
+                    </button>
+                  </div>
                 </div>
               )}
             </div>
@@ -3748,9 +3885,48 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
             <span>{t('post.annotation_tip')}</span>
           </span>
           {postReaderNotes.length > 0 && (
-            <span className=" text-[#A16207] dark:text-[#FACC15] font-semibold">
-              {t('post.annotation_active_count', { count: postReaderNotes.length })}
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="text-[#A16207] dark:text-[#FACC15] font-semibold">
+                {t('post.annotation_active_count', { count: postReaderNotes.length })}
+              </span>
+              <div className="relative" onClick={(e) => e.stopPropagation()}>
+                <button
+                  type="button"
+                  onClick={() => setBannerNotesMenuOpen((v) => !v)}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[#CA8A04]/40 bg-[#CA8A04]/10 hover:bg-[#CA8A04]/20 text-[#A16207] dark:text-[#FACC15] font-semibold transition-colors"
+                  title={t('reader.notes.more_options')}
+                >
+                  <MoreHorizontal className="w-3 h-3" />
+                  <span>{t('reader.notes.export_dropdown')}</span>
+                </button>
+                {bannerNotesMenuOpen && (
+                  <div className="absolute left-0 top-full mt-1 z-50 w-52 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#111A2E] shadow-2xl p-1 text-xs space-y-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBannerNotesMenuOpen(false);
+                        handleExportNotesPdf();
+                      }}
+                      className="w-full px-2.5 py-1.5 rounded flex items-center gap-2 hover:bg-[#E2E8F0] dark:hover:bg-[#1E293B] text-[#0F172A] dark:text-[#F8FAFC] text-right"
+                    >
+                      <Printer className="w-3.5 h-3.5 text-[#1E40AF] dark:text-[#38BDF8]" />
+                      <span>{t('reader.notes.export_pdf')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBannerNotesMenuOpen(false);
+                        handleExportNotesMarkdown();
+                      }}
+                      className="w-full px-2.5 py-1.5 rounded flex items-center gap-2 hover:bg-[#E2E8F0] dark:hover:bg-[#1E293B] text-[#0F172A] dark:text-[#F8FAFC] text-right"
+                    >
+                      <FileText className="w-3.5 h-3.5 text-[#CA8A04] dark:text-[#EAB308]" />
+                      <span>{t('reader.notes.export_markdown')}</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
           )}
         </div>
 
