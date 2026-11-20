@@ -111,6 +111,18 @@ export const TauriOfflineModal: React.FC<TauriOfflineModalProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
+  useEffect(() => {
+    if (!isOpen) return;
     setOfflineEnabled(isOfflineLocalModeEnabled());
     setVaultStats(getOfflineVaultStats());
 
@@ -207,7 +219,12 @@ export const TauriOfflineModal: React.FC<TauriOfflineModalProps> = ({
         className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4 font-sans-ui"
         dir="rtl"
       >
-      <div className="w-full max-w-4xl max-h-[90vh] flex flex-col rounded-2xl bg-[#F8FAFC] dark:bg-[#0B111E] border border-[#E2E8F0] dark:border-[#1E293B] shadow-2xl overflow-hidden text-[#0F172A] dark:text-[#F1F5F9]">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="tauri-modal-title"
+        className="w-full max-w-4xl max-h-[90vh] flex flex-col rounded-2xl bg-[#F8FAFC] dark:bg-[#0B111E] border border-[#E2E8F0] dark:border-[#1E293B] shadow-2xl overflow-hidden text-[#0F172A] dark:text-[#F1F5F9]"
+      >
         {/* Modal Header */}
         <div className="flex items-center justify-between gap-4 px-6 py-4 border-b border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9] dark:bg-[#111A2E]">
           <div className="flex items-center gap-3">
@@ -216,7 +233,7 @@ export const TauriOfflineModal: React.FC<TauriOfflineModalProps> = ({
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h2 className="text-base font-serif-display font-bold">
+                <h2 id="tauri-modal-title" className="text-base font-serif-display font-bold">
                   {t('tauri.modal.title')}
                 </h2>
                 <span className="px-2 py-0.5 text-[10px] font-mono rounded bg-[#1E40AF] text-white" dir="ltr">
@@ -237,8 +254,9 @@ export const TauriOfflineModal: React.FC<TauriOfflineModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-lg text-[#64748B] hover:text-[#0F172A] dark:hover:text-white hover:bg-[#E2E8F0]/60 dark:hover:bg-[#1E293B]"
+            className="p-2 min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg text-[#64748B] hover:text-[#0F172A] dark:hover:text-white hover:bg-[#E2E8F0]/60 dark:hover:bg-[#1E293B] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E40AF]"
             title={t('common.close')}
+            aria-label={t('common.close')}
           >
             <X className="w-4 h-4" />
           </button>

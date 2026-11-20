@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   FolderUp,
   FileText,
@@ -404,6 +404,18 @@ export const ObsidianImportModal: React.FC<ObsidianImportModalProps> = ({
     }
   };
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
   const mdCount = stagedFiles.filter((f) => f.isMarkdown).length;
   const attachmentCount = stagedFiles.filter((f) => !f.isMarkdown).length;
 
@@ -415,13 +427,16 @@ export const ObsidianImportModal: React.FC<ObsidianImportModalProps> = ({
         onClick={onClose}
       >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="obsidian-import-title"
         className="w-full max-w-2xl rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] shadow-2xl overflow-hidden font-sans-ui"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9] dark:bg-[#111A2E]">
           <div>
-            <h2 className="text-lg font-serif-display font-bold text-[#0F172A] dark:text-[#F1F5F9]">
+            <h2 id="obsidian-import-title" className="text-lg font-serif-display font-bold text-[#0F172A] dark:text-[#F1F5F9]">
               {t('obsidian.modal.title')}
             </h2>
             <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
@@ -431,7 +446,9 @@ export const ObsidianImportModal: React.FC<ObsidianImportModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-md text-[#64748B] hover:text-[#0F172A] dark:hover:text-white"
+            className="p-2 min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-md text-[#64748B] hover:text-[#0F172A] dark:hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E40AF]"
+            aria-label={t('common.close')}
+            title={t('common.close')}
           >
             <X className="w-4 h-4" />
           </button>

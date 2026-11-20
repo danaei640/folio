@@ -283,7 +283,7 @@ const WikiLinkToken: React.FC<{
             : 'text-[#64748B] border-[#64748B]/50 cursor-default'
         }`}
       >
-        <span>{toPersianDigits(displayLabel)}</span>
+        <bdi>{toPersianDigits(displayLabel)}</bdi>
         {matchedPost && <ArrowUpRight className="w-3 h-3 inline shrink-0" />}
       </button>
 
@@ -706,7 +706,7 @@ export function renderInlineObsidianContent(
             rel="noopener noreferrer"
             className="text-[#1E40AF] dark:text-[#38BDF8] underline underline-offset-3 decoration-[#1E40AF]/50 hover:decoration-[#1E40AF]"
           >
-            {toPersianDigits(m[1])}
+            <bdi>{toPersianDigits(m[1])}</bdi>
           </a>
         );
       }
@@ -716,7 +716,9 @@ export function renderInlineObsidianContent(
       return (
         <code
           key={idx}
-          className="px-1.5 py-0.5 rounded bg-[#E2E8F0] dark:bg-[#1E293B]  text-[0.85em] text-[#1E40AF] dark:text-[#38BDF8]"
+          dir="ltr"
+          style={{ unicodeBidi: 'isolate' }}
+          className="px-1.5 py-0.5 rounded bg-[#E2E8F0] dark:bg-[#1E293B] font-mono text-[0.85em] text-[#1E40AF] dark:text-[#38BDF8] inline-block align-baseline"
         >
           {part.slice(1, -1)}
         </code>
@@ -728,7 +730,8 @@ export function renderInlineObsidianContent(
         <span
           key={idx}
           dir="ltr"
-          className="px-1.5 py-0.5 rounded bg-[#F1F5F9] dark:bg-[#111A2E] font-serif-display italic text-[#0F172A] dark:text-[#F1F5F9] border border-[#E2E8F0] dark:border-[#1E293B]"
+          style={{ unicodeBidi: 'isolate' }}
+          className="px-1.5 py-0.5 rounded bg-[#F1F5F9] dark:bg-[#111A2E] font-serif-display italic text-[#0F172A] dark:text-[#F1F5F9] border border-[#E2E8F0] dark:border-[#1E293B] inline-block align-baseline"
           title={part}
         >
           {formatLatexTokens(part.slice(1, -1))}
@@ -812,9 +815,13 @@ export function renderInlineObsidianContent(
       return (
         <React.Fragment key={idx}>
           {leadingSpace}
-          <span className="font-sans-ui text-[0.88em] text-[#1E40AF] dark:text-[#38BDF8] font-medium">
+          <bdi
+            dir="ltr"
+            style={{ unicodeBidi: 'isolate' }}
+            className="font-sans-ui text-[0.88em] text-[#1E40AF] dark:text-[#38BDF8] font-medium inline-block"
+          >
             {tagText}
-          </span>
+          </bdi>
         </React.Fragment>
       );
     }
@@ -1063,14 +1070,15 @@ export const BlockRenderer: React.FC<BlockRendererProps> = ({
         return (
           <div
             dir="ltr"
-            className="my-5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#0F172A] text-[#F1F5F9] p-4 overflow-x-auto text-left"
+            style={{ unicodeBidi: 'isolate' }}
+            className="my-5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#0F172A] text-[#F1F5F9] p-4 overflow-x-auto text-left font-mono"
           >
             {block.language && (
-              <div className="text-[11px]  text-[#94A3B8] mb-2">
+              <div className="text-[11px] text-[#94A3B8] mb-2 font-mono">
                 {block.language}
               </div>
             )}
-            <pre className="text-xs  leading-relaxed">
+            <pre className="text-xs font-mono leading-relaxed">
               <code>{block.content}</code>
             </pre>
           </div>

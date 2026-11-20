@@ -78,6 +78,18 @@ export const TeamServerSyncModal: React.FC<TeamServerSyncModalProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
+  useEffect(() => {
+    if (!isOpen) return;
     const hash = getOrCreateVisitorCookieHash();
     const postsFromVault = getLocalOfflinePostsForMigration(hash);
     setLocalPosts(postsFromVault);
@@ -274,6 +286,9 @@ export const TeamServerSyncModal: React.FC<TeamServerSyncModalProps> = ({
         onClick={onClose}
       >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="teamsync-modal-title"
         className="w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-2xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-[#0F172A] dark:text-[#F1F5F9] shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
@@ -284,14 +299,16 @@ export const TeamServerSyncModal: React.FC<TeamServerSyncModalProps> = ({
               <Server className="w-3.5 h-3.5" />
               <span>{t('teamsync.eyebrow')}</span>
             </div>
-            <h2 className="text-lg font-serif-display font-bold text-[#0F172A] dark:text-[#F1F5F9]">
+            <h2 id="teamsync-modal-title" className="text-lg font-serif-display font-bold text-[#0F172A] dark:text-[#F1F5F9]">
               {t('teamsync.title')}
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-[#64748B] hover:text-[#0F172A] dark:hover:text-white hover:bg-[#E2E8F0] dark:hover:bg-[#1E293B] transition-colors"
+            className="p-2 min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg text-[#64748B] hover:text-[#0F172A] dark:hover:text-white hover:bg-[#E2E8F0] dark:hover:bg-[#1E293B] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E40AF]"
+            title={t('common.close')}
+            aria-label={t('common.close')}
           >
             <X className="w-4 h-4" />
           </button>

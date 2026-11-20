@@ -2216,12 +2216,12 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                           </div>
 
                           <h3 className="text-xl sm:text-2xl font-serif-display font-bold text-[#0F172A] dark:text-[#F8FAFC] group-hover:text-[#1E40AF] dark:group-hover:text-[#38BDF8] transition-colors leading-snug">
-                            {post.title}
+                            <bdi>{toPersianDigits(post.title)}</bdi>
                           </h3>
 
                           {post.fields.subtitle && (
                             <p className="font-serif-display font-medium text-sm text-[#334155] dark:text-[#CBD5E1] line-clamp-3 leading-relaxed">
-                              {String(post.fields.subtitle)}
+                              <bdi>{toPersianDigits(String(post.fields.subtitle))}</bdi>
                             </p>
                           )}
 
@@ -2243,7 +2243,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                                   }}
                                   className="inline whitespace-nowrap me-1.5 hover:text-[#1E40AF] dark:hover:text-[#38BDF8] hover:underline transition-colors"
                                 >
-                                  #{tName}
+                                  <bdi>#{tName}</bdi>
                                 </button>
                               ))}
                             </div>
@@ -3103,12 +3103,12 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
           </div>
 
           <h1 className="text-3xl sm:text-5xl lg:text-[52px] font-serif-display font-black text-[#0F172A] dark:text-[#F8FAFC] leading-[1.18] tracking-tight">
-            {post.title}
+            <bdi>{toPersianDigits(post.title)}</bdi>
           </h1>
 
           {post.fields.subtitle && (
             <p className="text-xl sm:text-2xl font-serif-display font-bold text-[#1E293B] dark:text-[#E2E8F0] leading-relaxed">
-              {String(post.fields.subtitle)}
+              <bdi>{toPersianDigits(String(post.fields.subtitle))}</bdi>
             </p>
           )}
 
@@ -3122,7 +3122,7 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
                   title={`#${tName}`}
                   className="px-2.5 py-0.5 rounded bg-[#E2E8F0] dark:bg-[#1E293B] hover:bg-[#1E40AF] hover:text-white text-[11px]  text-[#475569] dark:text-[#94A3B8] transition-colors"
                 >
-                  #{tName}
+                  <bdi>#{tName}</bdi>
                 </button>
               ))}
             </div>

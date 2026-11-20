@@ -274,6 +274,18 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
   );
 
   const [mediaModalOpen, setMediaModalOpen] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (!mediaModalOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setMediaModalOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [mediaModalOpen]);
   const [mediaModalTarget, setMediaModalTarget] = useState<
     | { mode: 'cover' }
     | { mode: 'single-block'; blockId: string }
@@ -3700,12 +3712,15 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
             onClick={() => setMediaModalOpen(false)}
           >
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="media-modal-title"
             className="w-full max-w-3xl rounded-2xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between px-6 py-4 border-b border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9] dark:bg-[#111A2E]">
               <div>
-                <h3 className="text-base font-serif-display font-semibold">
+                <h3 id="media-modal-title" className="text-base font-serif-display font-semibold">
                   {t('editor.files.title')}
                 </h3>
                 <p className="text-xs text-[#64748B]">{t('editor.files.subtitle')}</p>
@@ -3790,7 +3805,8 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setMediaModalOpen(false)}
-                  className="px-3 py-1.5 rounded-lg text-xs text-[#64748B] hover:text-[#0F172A]"
+                  className="px-4 py-2 min-h-[44px] inline-flex items-center justify-center rounded-lg text-xs text-[#64748B] hover:text-[#0F172A] dark:hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E40AF]"
+                  aria-label={t('common.close')}
                 >
                   {t('common.close')}
                 </button>

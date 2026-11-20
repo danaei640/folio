@@ -268,6 +268,9 @@ export const MediaGroupGrid: React.FC<MediaGroupGridProps> = ({
       {lightboxIndex !== null && items[lightboxIndex] && (
         <Portal>
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={t('lightbox.archival_media')}
             className="fixed inset-0 z-50 bg-[#0B111E]/95 backdrop-blur-md flex flex-col justify-between p-4 sm:p-6"
             onClick={() => setLightboxIndex(null)}
           >
@@ -295,7 +298,8 @@ export const MediaGroupGrid: React.FC<MediaGroupGridProps> = ({
             <button
               type="button"
               onClick={() => setLightboxIndex(null)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-white/10 hover:bg-white/20 text-white text-xs transition-colors whitespace-nowrap shrink-0"
+              aria-label={t('common.close')}
+              className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md bg-white/10 hover:bg-white/20 text-white text-xs transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
             >
               <span>{t('common.close')}</span>
               <X className="w-3.5 h-3.5" />
@@ -315,7 +319,7 @@ export const MediaGroupGrid: React.FC<MediaGroupGridProps> = ({
                     setLightboxIndex((lightboxIndex - 1 + items.length) % items.length)
                   }
                   aria-label={t('common.prev_page')}
-                  className="absolute left-2 sm:left-4 z-10 w-10 h-10 rounded-full bg-black/60 hover:bg-black/85 border border-white/15 text-white flex items-center justify-center transition-transform active:scale-95"
+                  className="absolute left-2 sm:left-4 z-10 w-11 h-11 min-w-[44px] min-h-[44px] rounded-full bg-black/60 hover:bg-black/85 border border-white/15 text-white flex items-center justify-center transition-transform active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
                 >
                   <ChevronLeft className="w-5 h-5" />
                 </button>
@@ -334,7 +338,7 @@ export const MediaGroupGrid: React.FC<MediaGroupGridProps> = ({
                   type="button"
                   onClick={() => setLightboxIndex((lightboxIndex + 1) % items.length)}
                   aria-label={t('common.next_page')}
-                  className="absolute right-2 sm:right-4 z-10 w-10 h-10 rounded-full bg-black/60 hover:bg-black/85 border border-white/15 text-white flex items-center justify-center transition-transform active:scale-95"
+                  className="absolute right-2 sm:right-4 z-10 w-11 h-11 min-w-[44px] min-h-[44px] rounded-full bg-black/60 hover:bg-black/85 border border-white/15 text-white flex items-center justify-center transition-transform active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
                 >
                   <ChevronRight className="w-5 h-5" />
                 </button>
