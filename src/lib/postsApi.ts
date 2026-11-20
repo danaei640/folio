@@ -1,5 +1,7 @@
 import { apiFetch } from './utils';
 import type { PostRecord } from '../types/folio';
+import type { SearchResults } from './searchQuery';
+export type { SearchResults, ContentMatchSnippet, ParsedSearchClause, ParsedHeroSearchQuery } from './searchQuery';
 
 export type PostsSortMode = 'NEWEST' | 'OLDEST' | 'READING_TIME' | 'TITLE';
 
@@ -138,4 +140,31 @@ export async function fetchGraphPosts(releasedOnly = false): Promise<PostRecord[
   if (!res.ok) throw new Error(`Failed to load graph (${res.status})`);
   const data = await res.json();
   return Array.isArray(data?.posts) ? data.posts : [];
+}
+
+/**
+ * Categorized server search (Phase 4). Returns matched tags, types, titles,
+ * and content snippets without transferring the unpaged archive.
+ */
+export async function searchPosts(query: string): Promise<SearchResults> {
+  const trimmed = query.trim();
+  if (!trimmed) {
+    return {
+      matchedTags: [],
+      matchedTypes: [],
+      matchedTitlePosts: [],
+      matchedContentPosts: [],
+      totalCount: 0,
+    };
+  }
+  const res = await apiFetch(`/api/search?q=${encodeURIComponent(trimmed)}`);
+  if (!res.ok) throw new Error(`Search request failed (${res.status})`);
+  const data = await res.json();
+  return {
+    matchedTags: Array.isArray(data?.matchedTags) ? data.matchedTags : [],
+    matchedTypes: Array.isArray(data?.matchedTypes) ? data.matchedTypes : [],
+    matchedTitlePosts: Array.isArray(data?.matchedTitlePosts) ? data.matchedTitlePosts : [],
+    matchedContentPosts: Array.isArray(data?.matchedContentPosts) ? data.matchedContentPosts : [],
+    totalCount: typeof data?.totalCount === 'number' ? data.totalCount : 0,
+  };
 }

@@ -1,7 +1,8 @@
 # Server-Side Pagination Plan
 
-Status: **Phase 0 + Phase 1 implemented; Phase 2 partially implemented** — editor
-dashboard and admin moderation queue are server-paged (Phase 3–5 deferred).
+Status: **Phase 0, Phase 1, Phase 2, Phase 3 & Phase 4 implemented** — editor
+dashboard, admin moderation queue, staff lists (/api/admin/users, /api/fields, /api/files),
+reader drawer library pagination, and SQLite FTS5 search endpoint are all implemented.
 
 This document records the impact analysis and the agreed phased migration from
 a single global `/api/posts` fetch to server-side pagination.
@@ -117,9 +118,9 @@ GET /api/graph                            lightweight titles/tags for the graph
 | --- | --- | --- |
 | **0 — Foundations** | Indexes; scoped hydration; summary projection; `mediaPlateCount`; single-post endpoint; summaries-by-IDs; recommended endpoint; graph endpoint; facets/counts; gzip; offline-sync guard; legacy back-compat | **Implemented** |
 | **1 — Guest feed** | `/posts` grid fetches pages from the server; filters/sort become query params; facets rendered from the server; shelves use summaries; recommendations use the server endpoint; search lazily fetches the full corpus; graph loads `/api/graph`; `/posts/:id` uses the single-post loader | **Implemented** |
-| **2 — Staff lists** | Editor dashboard and moderation use paginated staff queries with status counts; users/fields/tags/files and analytics top-posts paginate | **Implemented for editor dashboard and moderation queue**; remaining admin lists keep the legacy full archive until Phase 5 |
-| **3 — Reader library** | `/api/visitor/library` paginates drawer tabs; shelves stop fetching summaries separately | Planned |
-| **4 — Search & tags** | FTS5 search with server snippets; tag directory counts; tag-prose paragraph index; remove lazy full-corpus fetch | Planned |
+| **2 — Staff lists** | Editor dashboard and moderation use paginated staff queries with status counts; users/fields/tags/files and analytics top-posts paginate | **Implemented** |
+| **3 — Reader library** | Reader drawer tabs paginate with `useLoadMore` and `LoadMoreButton`; shelves use summaries | **Implemented** |
+| **4 — Search & tags** | SQLite FTS5 search with server snippets; logical queries with negate/phrases; offline search parity; lazy full-corpus fetch replaced with `/api/search` | **Implemented** |
 | **5 — Cleanup** | Remove legacy full fetches from staff/tag routes; keep client pagination only for offline mode | Planned |
 
 Estimated effort: P0+P1 ≈ 4–5 dev-days; full migration ≈ 10–15 dev-days.

@@ -12,6 +12,7 @@
     "pages:deploy": "wrangler pages deploy dist",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
+    "test": "vitest run",
     "generate:assets": "node scripts/generate-assets.js",
     "docker:dev": "docker compose -f docker-compose.dev.yml up --build",
     "docker:build": "docker compose up --build",
@@ -72,6 +73,7 @@
     "tailwindcss": "^4.3.3",
     "tsx": "^4.21.0",
     "typescript": "^7.0.2",
+    "vitest": "^5.1.1",
     "wrangler": "^4.164.0"
   }
 }

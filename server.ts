@@ -8,6 +8,14 @@ import zlib from 'zlib';
 import Database from 'better-sqlite3';
 import { z } from 'zod';
 import { createServer as createViteServer } from 'vite';
+import {
+  parseLogicalSearchQuery,
+  buildFts5MatchExpression,
+  normalizeSearchString,
+  buildContentSnippets,
+  evaluateParsedQueryOnCorpus,
+  type SearchResults,
+} from './src/lib/searchQuery';
 
 const PORT = parseInt(process.env.PORT || '3000', 10);
 const AUTH_SECRET = process.env.AUTH_SECRET || 'folio_airgapped_hmac_secret_key_2026';
@@ -248,6 +256,23 @@ db.exec(`
     ON visitor_reading_history(cookie_hash, last_read_at DESC);
   CREATE INDEX IF NOT EXISTS idx_notes_cookie
     ON reader_notes(cookie_hash, created_at DESC);
+
+  CREATE VIRTUAL TABLE IF NOT EXISTS posts_fts USING fts5(
+    post_id UNINDEXED,
+    status UNINDEXED,
+    title,
+    subtitle,
+    subsubtitle,
+    excerpt,
+    body,
+    tags,
+    type,
+    tokenize = 'unicode61'
+  );
+
+  CREATE TRIGGER IF NOT EXISTS trg_posts_fts_delete AFTER DELETE ON posts BEGIN
+    DELETE FROM posts_fts WHERE post_id = old.id;
+  END;
 `);
 
 const DEFAULT_ADMIN_MASTER_KEY = process.env.FOLIO_ADMIN_MASTER_KEY || 'FOLIO-ADMIN-MASTER-2026';
@@ -1926,6 +1951,324 @@ function savePostFieldsAndTags(
       }
     }
   }
+
+  syncPostFts(postId);
+}
+
+function syncPostFts(postId: string) {
+  try {
+    const row = db
+      .prepare(`SELECT p.id, p.status, p.title, p.raw_markdown, p.content_blocks FROM posts p WHERE p.id = ?`)
+      .get(postId) as any;
+
+    db.prepare(`DELETE FROM posts_fts WHERE post_id = ?`).run(postId);
+    if (!row) return;
+
+    const fieldRows = db
+      .prepare(
+        `SELECT fd.name, ${POST_FIELD_VALUE_EXPR('pfv')} as val
+         FROM post_field_values pfv
+         JOIN field_definitions fd ON pfv.field_definition_id = fd.id
+         WHERE pfv.post_id = ?`
+      )
+      .all(postId) as { name: string; val: any }[];
+
+    const fields: Record<string, string> = {};
+    for (const f of fieldRows) {
+      if (f.val != null) fields[f.name] = String(f.val);
+    }
+
+    const tagRows = db
+      .prepare(
+        `SELECT t.name
+         FROM post_tags pt
+         JOIN tags t ON pt.tag_id = t.id
+         WHERE pt.post_id = ?`
+      )
+      .all(postId) as { name: string }[];
+    const tagsStr = tagRows.map((t) => t.name).join(' ');
+
+    let bodyText = row.raw_markdown || '';
+    if (row.content_blocks) {
+      try {
+        const blocks = JSON.parse(row.content_blocks);
+        if (Array.isArray(blocks)) {
+          const parts: string[] = [];
+          for (const b of blocks) {
+            if (b.content) parts.push(b.content);
+            if (b.calloutTitle) parts.push(b.calloutTitle);
+            if (Array.isArray(b.listItems)) {
+              for (const li of b.listItems) if (li?.text) parts.push(li.text);
+            }
+            if (Array.isArray(b.tableRows)) {
+              for (const r of b.tableRows) {
+                if (Array.isArray(r)) parts.push(r.filter(Boolean).join(' '));
+              }
+            }
+          }
+          if (parts.length > 0) {
+            bodyText = parts.join(' ') + ' ' + bodyText;
+          }
+        }
+      } catch {
+        // Fall back to raw_markdown
+      }
+    }
+
+    const excerpt = [fields.abstract, fields.description, fields.resources].filter(Boolean).join(' ');
+
+    db.prepare(
+      `INSERT INTO posts_fts (post_id, status, title, subtitle, subsubtitle, excerpt, body, tags, type)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(
+      postId,
+      row.status,
+      row.title || '',
+      fields.subtitle || '',
+      fields.subSubtitle || '',
+      excerpt,
+      bodyText,
+      tagsStr,
+      fields.type || ''
+    );
+  } catch (err) {
+    console.error(`[FTS] Failed to sync post ${postId}:`, err);
+  }
+}
+
+function initOrRebuildPostFts() {
+  try {
+    const postCount = (db.prepare(`SELECT COUNT(*) as c FROM posts`).get() as any).c;
+    const ftsCount = (db.prepare(`SELECT COUNT(*) as c FROM posts_fts`).get() as any).c;
+    if (postCount !== ftsCount) {
+      db.prepare(`DELETE FROM posts_fts`).run();
+      const allPosts = db.prepare(`SELECT id FROM posts`).all() as { id: string }[];
+      for (const p of allPosts) {
+        syncPostFts(p.id);
+      }
+    }
+  } catch (err) {
+    console.error('[FTS] Failed to init or rebuild FTS index:', err);
+  }
+}
+
+function searchPostsCorpus(rawQuery: string, includeDrafts: boolean): SearchResults {
+  const parsed = parseLogicalSearchQuery(rawQuery);
+  if (!parsed.clauses.length) {
+    return {
+      matchedTags: [],
+      matchedTypes: [],
+      matchedTitlePosts: [],
+      matchedContentPosts: [],
+      totalCount: 0,
+    };
+  }
+
+  const ftsMatch = buildFts5MatchExpression(parsed);
+  let candidateIds: string[] | null = null;
+
+  if (ftsMatch) {
+    try {
+      const ftsRows = db
+        .prepare(
+          `SELECT post_id
+           FROM posts_fts
+           WHERE posts_fts MATCH ?
+           ${includeDrafts ? '' : "AND status = 'RELEASED'"}`
+        )
+        .all(ftsMatch) as { post_id: string }[];
+      candidateIds = ftsRows.map((r) => r.post_id);
+    } catch {
+      candidateIds = null;
+    }
+  }
+
+  let candidatePosts: any[];
+  if (candidateIds && candidateIds.length > 0) {
+    const placeholders = candidateIds.map(() => '?').join(', ');
+    const rows = db
+      .prepare(
+        `SELECT p.*, u.display_name as author_name, u.username as author_username
+         FROM posts p
+         JOIN users u ON p.author_id = u.id
+         WHERE p.id IN (${placeholders})
+         ${includeDrafts ? '' : "AND p.status = 'RELEASED'"}`
+      )
+      .all(...candidateIds) as any[];
+    candidatePosts = hydratePostRows(rows, { includeContent: true });
+  } else if (candidateIds && candidateIds.length === 0) {
+    candidatePosts = [];
+  } else {
+    const rows = db
+      .prepare(
+        `SELECT p.*, u.display_name as author_name, u.username as author_username
+         FROM posts p
+         JOIN users u ON p.author_id = u.id
+         ${includeDrafts ? '' : "WHERE p.status = 'RELEASED'"}`
+      )
+      .all() as any[];
+    candidatePosts = hydratePostRows(rows, { includeContent: true });
+  }
+
+  // Category 1: matchedTags
+  const allTagRows = db
+    .prepare(
+      `SELECT t.name, p.id as post_id, p.title as post_title,
+              fsub.string_value as subtitle, fsubsub.string_value as subsubtitle
+       FROM tags t
+       JOIN post_tags pt ON t.id = pt.tag_id
+       JOIN posts p ON pt.post_id = p.id
+       LEFT JOIN post_field_values fsub ON p.id = fsub.post_id AND fsub.field_definition_id = (SELECT id FROM field_definitions WHERE name = 'subtitle')
+       LEFT JOIN post_field_values fsubsub ON p.id = fsubsub.post_id AND fsubsub.field_definition_id = (SELECT id FROM field_definitions WHERE name = 'subSubtitle')
+       ${includeDrafts ? '' : "WHERE p.status = 'RELEASED'"}
+       ORDER BY p.published_at DESC`
+    )
+    .all() as { name: string; post_id: string; post_title: string; subtitle?: string; subsubtitle?: string }[];
+
+  const tagMap = new Map<string, { count: number; posts: { id: string; title: string; subtitle?: string; subsubtitle?: string }[] }>();
+  for (const row of allTagRows) {
+    if (!tagMap.has(row.name)) {
+      tagMap.set(row.name, { count: 0, posts: [] });
+    }
+    const item = tagMap.get(row.name)!;
+    item.count++;
+    item.posts.push({ id: row.post_id, title: row.post_title, subtitle: row.subtitle, subsubtitle: row.subsubtitle });
+  }
+
+  const matchedTags: { name: string; count: number; posts: { id: string; title: string }[] }[] = [];
+  for (const [tagName, data] of tagMap.entries()) {
+    const tagCorpus = [
+      tagName,
+      `#${tagName}`,
+      ...data.posts.map((p) => `${p.title} ${p.subtitle || ''} ${p.subsubtitle || ''}`),
+    ].join(' ');
+    if (evaluateParsedQueryOnCorpus(parsed, tagCorpus)) {
+      matchedTags.push({
+        name: tagName,
+        count: data.count,
+        posts: data.posts.slice(0, 2).map((p) => ({ id: p.id, title: p.title })),
+      });
+    }
+  }
+
+  // Category 2: matchedTypes
+  const typeFieldDef = db.prepare(`SELECT id FROM field_definitions WHERE name = 'type'`).get() as { id: string } | undefined;
+  const matchedTypes: { name: string; count: number; posts: { id: string; title: string }[] }[] = [];
+
+  if (typeFieldDef) {
+    const typeRows = db
+      .prepare(
+        `SELECT ${POST_FIELD_VALUE_EXPR('pfv')} as type_name, p.id as post_id, p.title as post_title,
+                fsub.string_value as subtitle
+         FROM post_field_values pfv
+         JOIN posts p ON pfv.post_id = p.id
+         LEFT JOIN post_field_values fsub ON p.id = fsub.post_id AND fsub.field_definition_id = (SELECT id FROM field_definitions WHERE name = 'subtitle')
+         WHERE pfv.field_definition_id = ?
+           AND ${POST_FIELD_VALUE_EXPR('pfv')} IS NOT NULL
+           AND TRIM(${POST_FIELD_VALUE_EXPR('pfv')}) <> ''
+           ${includeDrafts ? '' : "AND p.status = 'RELEASED'"}
+         ORDER BY p.published_at DESC`
+      )
+      .all(typeFieldDef.id) as { type_name: string; post_id: string; post_title: string; subtitle?: string }[];
+
+    const typeMap = new Map<string, { count: number; posts: { id: string; title: string; subtitle?: string }[] }>();
+    for (const row of typeRows) {
+      if (!typeMap.has(row.type_name)) {
+        typeMap.set(row.type_name, { count: 0, posts: [] });
+      }
+      const item = typeMap.get(row.type_name)!;
+      item.count++;
+      item.posts.push({ id: row.post_id, title: row.post_title, subtitle: row.subtitle });
+    }
+
+    for (const [typeName, data] of typeMap.entries()) {
+      const typeCorpus = [
+        typeName,
+        ...data.posts.map((p) => `${p.title} ${p.subtitle || ''}`),
+      ].join(' ');
+      if (evaluateParsedQueryOnCorpus(parsed, typeCorpus)) {
+        matchedTypes.push({
+          name: typeName,
+          count: data.count,
+          posts: data.posts.slice(0, 2).map((p) => ({ id: p.id, title: p.title })),
+        });
+      }
+    }
+  }
+
+  // Category 3 & 4: matchedTitlePosts and matchedContentPosts
+  const matchedTitlePosts: SearchResults['matchedTitlePosts'] = [];
+  const matchedContentPosts: SearchResults['matchedContentPosts'] = [];
+
+  for (const post of candidatePosts) {
+    const titleStr = post.title || '';
+    const subStr = String(post.fields?.subtitle || '');
+    const subSubStr = String(post.fields?.subSubtitle || '');
+    const combinedHeadings = `${titleStr} ${subStr} ${subSubStr}`;
+
+    if (evaluateParsedQueryOnCorpus(parsed, combinedHeadings)) {
+      const posTerms = parsed.positiveTerms;
+      const inTitle =
+        posTerms.length === 0 ||
+        posTerms.some((tItem) =>
+          normalizeSearchString(titleStr).includes(normalizeSearchString(tItem))
+        );
+      const inSubtitle = posTerms.some((tItem) =>
+        normalizeSearchString(subStr).includes(normalizeSearchString(tItem))
+      );
+      const inSubSubtitle = posTerms.some((tItem) =>
+        normalizeSearchString(subSubStr).includes(normalizeSearchString(tItem))
+      );
+
+      const { contentBlocks, rawMarkdown, ...summaryPost } = post;
+      matchedTitlePosts.push({
+        post: summaryPost as any,
+        inTitle,
+        inSubtitle,
+        inSubSubtitle,
+      });
+    }
+
+    const bodyText = [
+      String(post.fields?.abstract || ''),
+      String(post.fields?.description || ''),
+      String(post.fields?.resources || ''),
+      post.rawMarkdown || '',
+      ...(post.contentBlocks || []).map((b: any) =>
+        [
+          b.content,
+          b.calloutTitle,
+          ...(b.listItems?.map((li: any) => li.text) || []),
+          ...(b.tableRows?.flatMap((r: any) => r) || []),
+        ]
+          .filter(Boolean)
+          .join(' ')
+      ),
+    ].join(' ');
+
+    if (evaluateParsedQueryOnCorpus(parsed, bodyText)) {
+      const snippets = buildContentSnippets(post, parsed.positiveTerms, rawQuery);
+      const { contentBlocks, rawMarkdown, ...summaryPost } = post;
+      matchedContentPosts.push({
+        post: summaryPost as any,
+        snippets,
+      });
+    }
+  }
+
+  const totalCount =
+    matchedTags.length +
+    matchedTypes.length +
+    matchedTitlePosts.length +
+    matchedContentPosts.length;
+
+  return {
+    matchedTags,
+    matchedTypes,
+    matchedTitlePosts,
+    matchedContentPosts,
+    totalCount,
+  };
 }
 
 function seedPendingModerationPostIfNeeded() {
@@ -1998,6 +2341,7 @@ function seedPendingModerationPostIfNeeded() {
 }
 
 seedPendingModerationPostIfNeeded();
+initOrRebuildPostFts();
 
 // ============================================================================
 // 5. EXPRESS SERVER & REST API ROUTES
@@ -2288,10 +2632,22 @@ async function startServer() {
   });
 
   // --- ADMIN USERS MANAGEMENT API (/admin/users) ---
-  app.get('/api/admin/users', requireAuth, requireAdmin, (_req: Request, res: Response) => {
-    const rows = db.prepare('SELECT * FROM users ORDER BY created_at ASC').all() as any[];
+  app.get('/api/admin/users', requireAuth, requireAdmin, (req: Request, res: Response) => {
+    const page = req.query.page ? Math.max(1, parseInt(String(req.query.page), 10) || 1) : null;
+    const pageSize = req.query.pageSize ? Math.min(100, Math.max(1, parseInt(String(req.query.pageSize), 10) || 20)) : null;
+
+    let rows: any[];
+    let total = 0;
+    if (page !== null && pageSize !== null) {
+      total = (db.prepare('SELECT COUNT(*) as count FROM users').get() as any).count;
+      rows = db.prepare('SELECT * FROM users ORDER BY created_at ASC LIMIT ? OFFSET ?').all(pageSize, (page - 1) * pageSize) as any[];
+    } else {
+      rows = db.prepare('SELECT * FROM users ORDER BY created_at ASC').all() as any[];
+      total = rows.length;
+    }
+
     const auditRows = db.prepare('SELECT * FROM audit_logs ORDER BY created_at DESC LIMIT 30').all() as any[];
-    res.json({
+    const responsePayload: any = {
       users: rows.map((r) => ({
         id: r.id,
         username: r.username,
@@ -2308,7 +2664,18 @@ async function startServer() {
         details: a.details,
         createdAt: a.created_at,
       })),
-    });
+    };
+
+    if (page !== null && pageSize !== null) {
+      responsePayload.pagination = {
+        page,
+        pageSize,
+        total,
+        totalPages: Math.ceil(total / pageSize) || 1,
+      };
+    }
+
+    res.json(responsePayload);
   });
 
   const createUserSchema = z.object({
@@ -2391,8 +2758,20 @@ async function startServer() {
   });
 
   // --- DYNAMIC FIELDS & TAGS API ---
-  app.get('/api/fields', (_req: Request, res: Response) => {
-    const fields = db.prepare('SELECT * FROM field_definitions ORDER BY is_default DESC, created_at ASC').all() as any[];
+  app.get('/api/fields', (req: Request, res: Response) => {
+    const page = req.query.page ? Math.max(1, parseInt(String(req.query.page), 10) || 1) : null;
+    const pageSize = req.query.pageSize ? Math.min(100, Math.max(1, parseInt(String(req.query.pageSize), 10) || 20)) : null;
+
+    let fields: any[];
+    let totalFields = 0;
+    if (page !== null && pageSize !== null) {
+      totalFields = (db.prepare('SELECT COUNT(*) as count FROM field_definitions').get() as any).count;
+      fields = db.prepare('SELECT * FROM field_definitions ORDER BY is_default DESC, created_at ASC LIMIT ? OFFSET ?').all(pageSize, (page - 1) * pageSize) as any[];
+    } else {
+      fields = db.prepare('SELECT * FROM field_definitions ORDER BY is_default DESC, created_at ASC').all() as any[];
+      totalFields = fields.length;
+    }
+
     const tags = db
       .prepare(
         `SELECT t.*, COUNT(pt.post_id) as post_count
@@ -2403,7 +2782,7 @@ async function startServer() {
       )
       .all() as any[];
 
-    res.json({
+    const responsePayload: any = {
       fields: fields.map((f) => ({
         id: f.id,
         name: f.name,
@@ -2422,7 +2801,18 @@ async function startServer() {
         description: t.description || '',
         postCount: Number(t.post_count || 0),
       })),
-    });
+    };
+
+    if (page !== null && pageSize !== null) {
+      responsePayload.pagination = {
+        page,
+        pageSize,
+        total: totalFields,
+        totalPages: Math.ceil(totalFields / pageSize) || 1,
+      };
+    }
+
+    res.json(responsePayload);
   });
 
   const createFieldSchema = z.object({
@@ -2745,6 +3135,15 @@ async function startServer() {
     res.json({ posts: scored.slice(0, limit).map((item) => item.post) });
   });
 
+  // Categorized search endpoint powered by SQLite FTS5 + logical boolean query parsing.
+  // Replaces the lazy full-corpus download on the guest publication view (Phase 4).
+  app.get('/api/search', (req: Request, res: Response) => {
+    const user = (req as any).user as SessionPayload | null;
+    const includeDrafts = Boolean(user && (user.role === 'ADMIN' || user.role === 'EDITOR'));
+    const q = typeof req.query.q === 'string' ? req.query.q : '';
+    res.json(searchPostsCorpus(q, includeDrafts));
+  });
+
   // Lightweight corpus index for the knowledge graph, wiki links, and media
   // reference resolution. No article bodies are included.
   app.get('/api/graph', (req: Request, res: Response) => {
@@ -2941,6 +3340,7 @@ async function startServer() {
       );
     }
 
+    syncPostFts(id);
     const updated = getHydratedPosts(true).find((p) => p.id === id);
     res.json({ post: updated });
   });
@@ -3067,6 +3467,7 @@ async function startServer() {
       return;
     }
 
+    syncPostFts(id);
     const updated = getHydratedPosts(true).find((p) => p.id === id);
     res.json({ post: updated });
   });
@@ -3469,17 +3870,35 @@ async function startServer() {
   });
 
   // --- MINIO OBJECT UPLOAD & SMART SHA-256 DEDUPLICATION API (/editor/files) ---
-  app.get('/api/files', (_req: Request, res: Response) => {
-    const assets = db.prepare('SELECT * FROM media_assets ORDER BY created_at DESC').all() as any[];
-    const links = db
-      .prepare(
-        `SELECT pml.*, p.title as post_title, p.slug as post_slug
-         FROM post_media_links pml
-         JOIN posts p ON pml.post_id = p.id`
-      )
-      .all() as any[];
+  app.get('/api/files', (req: Request, res: Response) => {
+    const page = req.query.page ? Math.max(1, parseInt(String(req.query.page), 10) || 1) : null;
+    const pageSize = req.query.pageSize ? Math.min(100, Math.max(1, parseInt(String(req.query.pageSize), 10) || 20)) : null;
 
-    res.json({
+    let assets: any[];
+    let totalFiles = 0;
+    if (page !== null && pageSize !== null) {
+      totalFiles = (db.prepare('SELECT COUNT(*) as count FROM media_assets').get() as any).count;
+      assets = db.prepare('SELECT * FROM media_assets ORDER BY created_at DESC LIMIT ? OFFSET ?').all(pageSize, (page - 1) * pageSize) as any[];
+    } else {
+      assets = db.prepare('SELECT * FROM media_assets ORDER BY created_at DESC').all() as any[];
+      totalFiles = assets.length;
+    }
+
+    const assetIds = assets.map((a) => a.id);
+    let links: any[] = [];
+    if (assetIds.length > 0) {
+      const placeholders = assetIds.map(() => '?').join(',');
+      links = db
+        .prepare(
+          `SELECT pml.*, p.title as post_title, p.slug as post_slug
+           FROM post_media_links pml
+           JOIN posts p ON pml.post_id = p.id
+           WHERE pml.media_asset_id IN (${placeholders})`
+        )
+        .all(...assetIds) as any[];
+    }
+
+    const responsePayload: any = {
       files: assets.map((a) => ({
         id: a.id,
         sha256Hash: a.sha256_hash,
@@ -3499,7 +3918,18 @@ async function startServer() {
             usageContext: l.usage_context,
           })),
       })),
-    });
+    };
+
+    if (page !== null && pageSize !== null) {
+      responsePayload.pagination = {
+        page,
+        pageSize,
+        total: totalFiles,
+        totalPages: Math.ceil(totalFiles / pageSize) || 1,
+      };
+    }
+
+    res.json(responsePayload);
   });
 
   // Binary streaming upload endpoint for large videos, images, audio, and Obsidian folder attachments

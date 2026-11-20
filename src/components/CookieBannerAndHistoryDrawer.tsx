@@ -36,6 +36,7 @@ import { formatDateShort, formatDateTime } from '../lib/utils';
 import { t, toPersianDigits } from '../lib/i18n';
 import { exportNotesToPdf, exportNotesToMarkdown } from '../lib/notesExport';
 import { Portal } from './Portal';
+import { useLoadMore, LoadMoreButton } from './Pagination';
 
 // ============================================================================
 // 1. PERSISTENT BOTTOM COOKIE CONSENT BANNER
@@ -143,6 +144,18 @@ export const ReaderAccountMergeModal: React.FC<ReaderAccountMergeModalProps> = (
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen || !visitorProfile) return null;
 
   const readCount = visitorProfile.readingHistory?.length || 0;
@@ -229,7 +242,9 @@ export const ReaderAccountMergeModal: React.FC<ReaderAccountMergeModalProps> = (
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-[#64748B] hover:text-[#0F172A] dark:hover:text-white hover:bg-[#E2E8F0] dark:hover:bg-[#1E293B] transition-colors"
+            className="p-2 min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg text-[#64748B] hover:text-[#0F172A] dark:hover:text-white hover:bg-[#E2E8F0] dark:hover:bg-[#1E293B] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E40AF]"
+            aria-label={t('common.close')}
+            title={t('common.close')}
           >
             <X className="w-4 h-4" />
           </button>
@@ -503,6 +518,18 @@ export const ReaderHistoryDrawer: React.FC<ReaderHistoryDrawerProps> = ({
     }
   }, [isOpen, initialTab]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen || !visitorProfile) return null;
 
   const allHistoryItems = (visitorProfile.readingHistory || [])
@@ -520,6 +547,19 @@ export const ReaderHistoryDrawer: React.FC<ReaderHistoryDrawerProps> = ({
       Boolean(visitorProfile.readLaterPostIds?.includes(item.post.id))
   );
   const notesList = visitorProfile.notes || [];
+
+  const historyPagination = useLoadMore(historyItems, 15, {
+    getItemKey: (item) => item.entry.postId,
+  });
+  const readLaterPagination = useLoadMore(readLaterItems, 15, {
+    getItemKey: (item) => item.entry.postId,
+  });
+  const notesPagination = useLoadMore(notesList, 15, {
+    getItemKey: (note) => note.id,
+  });
+  const likedPagination = useLoadMore(likedItems, 15, {
+    getItemKey: (item) => item.entry.postId,
+  });
 
   const sortedAffinityTags = Object.entries(visitorProfile.tagAffinity || {})
     .map(([tag, score]) => ({ tag, score: Number(score) }))
@@ -549,6 +589,8 @@ export const ReaderHistoryDrawer: React.FC<ReaderHistoryDrawerProps> = ({
         />
 
       <aside
+        role="dialog"
+        aria-modal="true"
         aria-label={t('drawer.title')}
         className="relative z-10 w-full max-w-md h-full bg-[#F8FAFC] dark:bg-[#0B111E] border-r border-[#E2E8F0] dark:border-[#1E293B] shadow-2xl flex flex-col justify-between overflow-hidden"
       >
@@ -564,8 +606,9 @@ export const ReaderHistoryDrawer: React.FC<ReaderHistoryDrawerProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="p-1.5 rounded-lg text-[#64748B] hover:text-[#0F172A] dark:hover:text-white hover:bg-[#E2E8F0] dark:hover:bg-[#1E293B] transition-colors"
+              className="p-2 min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg text-[#64748B] hover:text-[#0F172A] dark:hover:text-white hover:bg-[#E2E8F0] dark:hover:bg-[#1E293B] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E40AF]"
               title={t('common.close')}
+              aria-label={t('common.close')}
             >
               <X className="w-4 h-4" />
             </button>
@@ -629,11 +672,13 @@ export const ReaderHistoryDrawer: React.FC<ReaderHistoryDrawerProps> = ({
           </div>
 
           {/* Segmented Tab Switcher */}
-          <div className="grid grid-cols-5 gap-1 p-1 rounded-lg bg-[#E2E8F0] dark:bg-[#1E293B] text-[10px]">
+          <div role="tablist" aria-label={t('drawer.title')} className="grid grid-cols-5 gap-1 p-1 rounded-lg bg-[#E2E8F0] dark:bg-[#1E293B] text-[10px]">
             <button
               type="button"
+              role="tab"
+              aria-selected={activeTab === 'history'}
               onClick={() => setActiveTab('history')}
-              className={`py-1.5 px-1 rounded-md font-medium transition-colors whitespace-nowrap ${
+              className={`min-h-[44px] flex items-center justify-center p-1.5 rounded-md font-medium transition-colors text-center ${
                 activeTab === 'history'
                   ? 'bg-[#F8FAFC] dark:bg-[#0B111E] text-[#1E40AF] dark:text-[#38BDF8] shadow-2xs font-semibold'
                   : 'text-[#64748B] hover:text-[#0F172A] dark:hover:text-white'
@@ -643,8 +688,10 @@ export const ReaderHistoryDrawer: React.FC<ReaderHistoryDrawerProps> = ({
             </button>
             <button
               type="button"
+              role="tab"
+              aria-selected={activeTab === 'read-later'}
               onClick={() => setActiveTab('read-later')}
-              className={`py-1.5 px-1 rounded-md font-medium transition-colors whitespace-nowrap ${
+              className={`min-h-[44px] flex items-center justify-center p-1.5 rounded-md font-medium transition-colors text-center ${
                 activeTab === 'read-later'
                   ? 'bg-[#F8FAFC] dark:bg-[#0B111E] text-[#1E40AF] dark:text-[#38BDF8] shadow-2xs font-semibold'
                   : 'text-[#64748B] hover:text-[#0F172A] dark:hover:text-white'
@@ -654,8 +701,10 @@ export const ReaderHistoryDrawer: React.FC<ReaderHistoryDrawerProps> = ({
             </button>
             <button
               type="button"
+              role="tab"
+              aria-selected={activeTab === 'notes'}
               onClick={() => setActiveTab('notes')}
-              className={`py-1.5 px-1 rounded-md font-medium transition-colors whitespace-nowrap ${
+              className={`min-h-[44px] flex items-center justify-center p-1.5 rounded-md font-medium transition-colors text-center ${
                 activeTab === 'notes'
                   ? 'bg-[#F8FAFC] dark:bg-[#0B111E] text-[#1E40AF] dark:text-[#38BDF8] shadow-2xs font-semibold'
                   : 'text-[#64748B] hover:text-[#0F172A] dark:hover:text-white'
@@ -665,8 +714,10 @@ export const ReaderHistoryDrawer: React.FC<ReaderHistoryDrawerProps> = ({
             </button>
             <button
               type="button"
+              role="tab"
+              aria-selected={activeTab === 'liked'}
               onClick={() => setActiveTab('liked')}
-              className={`py-1.5 px-1 rounded-md font-medium transition-colors whitespace-nowrap ${
+              className={`min-h-[44px] flex items-center justify-center p-1.5 rounded-md font-medium transition-colors text-center ${
                 activeTab === 'liked'
                   ? 'bg-[#F8FAFC] dark:bg-[#0B111E] text-[#1E40AF] dark:text-[#38BDF8] shadow-2xs font-semibold'
                   : 'text-[#64748B] hover:text-[#0F172A] dark:hover:text-white'
@@ -676,8 +727,10 @@ export const ReaderHistoryDrawer: React.FC<ReaderHistoryDrawerProps> = ({
             </button>
             <button
               type="button"
+              role="tab"
+              aria-selected={activeTab === 'preferences'}
               onClick={() => setActiveTab('preferences')}
-              className={`py-1.5 px-1 rounded-md font-medium transition-colors whitespace-nowrap ${
+              className={`min-h-[44px] flex items-center justify-center p-1.5 rounded-md font-medium transition-colors text-center ${
                 activeTab === 'preferences'
                   ? 'bg-[#F8FAFC] dark:bg-[#0B111E] text-[#1E40AF] dark:text-[#38BDF8] shadow-2xs font-semibold'
                   : 'text-[#64748B] hover:text-[#0F172A] dark:hover:text-white'
@@ -726,7 +779,7 @@ export const ReaderHistoryDrawer: React.FC<ReaderHistoryDrawerProps> = ({
                   <p>{t('drawer.empty.history')}</p>
                 </div>
               ) : (
-                historyItems.map(({ entry, post }) => {
+                historyPagination.visibleItems.map(({ entry, post }) => {
                   const resumePct = entry.lastScrollPct || entry.maxScrollPct || 0;
                   const isReadLater =
                     Boolean(entry.isReadLater) ||
@@ -817,6 +870,12 @@ export const ReaderHistoryDrawer: React.FC<ReaderHistoryDrawerProps> = ({
                   );
                 })
               )}
+              <LoadMoreButton
+                hasMore={historyPagination.hasMore}
+                remaining={historyPagination.remaining}
+                onClick={historyPagination.loadMore}
+                className="pt-2"
+              />
             </div>
           )}
 
@@ -829,7 +888,7 @@ export const ReaderHistoryDrawer: React.FC<ReaderHistoryDrawerProps> = ({
                   <p>{t('drawer.empty.continue')}</p>
                 </div>
               ) : (
-                readLaterItems.map(({ entry, post }) => {
+                readLaterPagination.visibleItems.map(({ entry, post }) => {
                   const resumePct = entry.lastScrollPct || entry.maxScrollPct || 0;
                   return (
                     <div
@@ -882,6 +941,12 @@ export const ReaderHistoryDrawer: React.FC<ReaderHistoryDrawerProps> = ({
                   );
                 })
               )}
+              <LoadMoreButton
+                hasMore={readLaterPagination.hasMore}
+                remaining={readLaterPagination.remaining}
+                onClick={readLaterPagination.loadMore}
+                className="pt-2"
+              />
             </div>
           )}
 
@@ -948,7 +1013,7 @@ export const ReaderHistoryDrawer: React.FC<ReaderHistoryDrawerProps> = ({
                   <p>{t('drawer.empty.notes')}</p>
                 </div>
               ) : (
-                notesList.map((note) => {
+                notesPagination.visibleItems.map((note) => {
                   const post = posts.find((p) => p.id === note.postId);
                   const isEditing = editingNoteId === note.id;
                   const isMenuOpen = openNoteMenuId === note.id;
@@ -1110,6 +1175,12 @@ export const ReaderHistoryDrawer: React.FC<ReaderHistoryDrawerProps> = ({
                   );
                 })
               )}
+              <LoadMoreButton
+                hasMore={notesPagination.hasMore}
+                remaining={notesPagination.remaining}
+                onClick={notesPagination.loadMore}
+                className="pt-2"
+              />
             </div>
           )}
 
@@ -1122,7 +1193,7 @@ export const ReaderHistoryDrawer: React.FC<ReaderHistoryDrawerProps> = ({
                   <p>{t('drawer.empty.liked')}</p>
                 </div>
               ) : (
-                likedItems.map(({ entry, post }) => (
+                likedPagination.visibleItems.map(({ entry, post }) => (
                   <div
                     key={post.id}
                     className="p-3.5 rounded-lg border border-[#1E40AF]/30 bg-[#F1F5F9]/70 dark:bg-[#111A2E] space-y-2"
@@ -1141,10 +1212,11 @@ export const ReaderHistoryDrawer: React.FC<ReaderHistoryDrawerProps> = ({
                       <button
                         type="button"
                         onClick={() => onToggleLikePost(post.id)}
-                        className="p-1.5 rounded-md border border-[#1E40AF] bg-[#1E40AF]/15 text-[#1E40AF] dark:text-[#38BDF8] shrink-0"
+                        className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center p-1.5 rounded-md border border-[#1E40AF] bg-[#1E40AF]/15 text-[#1E40AF] dark:text-[#38BDF8] shrink-0"
                         title={t('common.delete')}
+                        aria-label={t('common.delete')}
                       >
-                        <Heart className="w-3.5 h-3.5 fill-current" />
+                        <Heart className="w-4 h-4 fill-current" />
                       </button>
                     </div>
                     <div className="text-[11px] text-[#475569] dark:text-[#94A3B8]">
@@ -1154,6 +1226,12 @@ export const ReaderHistoryDrawer: React.FC<ReaderHistoryDrawerProps> = ({
                   </div>
                 ))
               )}
+              <LoadMoreButton
+                hasMore={likedPagination.hasMore}
+                remaining={likedPagination.remaining}
+                onClick={likedPagination.loadMore}
+                className="pt-2"
+              />
             </div>
           )}
 

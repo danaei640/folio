@@ -8,6 +8,13 @@ import type {
   UserRecord,
   VisitorProfile,
 } from '../types/folio';
+import {
+  parseLogicalSearchQuery,
+  evaluateParsedQueryOnCorpus,
+  normalizeSearchString,
+  buildContentSnippets,
+  type SearchResults,
+} from './searchQuery';
 
 const OFFLINE_VAULT_STORAGE_KEY = 'folio_offline_vault_v1';
 const OFFLINE_MODE_FLAG_KEY = 'folio_offline_local_mode';
@@ -823,7 +830,18 @@ export async function handleOfflineApiRequest(
 
   // 2. FIELDS & TAGS
   if (url === '/api/fields' && method === 'GET') {
-    return jsonResponse({ fields: vault.fields, tags: vault.tags });
+    const query = new URLSearchParams(input.split('?')[1] || '');
+    const page = query.get('page') ? Math.max(1, parseInt(query.get('page') || '1', 10)) : null;
+    const pageSize = query.get('pageSize') ? Math.min(100, Math.max(1, parseInt(query.get('pageSize') || '20', 10))) : null;
+
+    let fields = vault.fields;
+    let pagination;
+    if (page !== null && pageSize !== null) {
+      const total = fields.length;
+      fields = fields.slice((page - 1) * pageSize, page * pageSize);
+      pagination = { page, pageSize, total, totalPages: Math.ceil(total / pageSize) || 1 };
+    }
+    return jsonResponse({ fields, tags: vault.tags, ...(pagination ? { pagination } : {}) });
   }
 
   // 3. POSTS CRUD
@@ -1009,6 +1027,160 @@ export async function handleOfflineApiRequest(
     });
   }
 
+  if (url === '/api/search' && method === 'GET') {
+    const query = new URLSearchParams(input.split('?')[1] || '');
+    const rawQuery = query.get('q') || '';
+    const parsed = parseLogicalSearchQuery(rawQuery);
+    if (!parsed.clauses.length) {
+      return jsonResponse({
+        matchedTags: [],
+        matchedTypes: [],
+        matchedTitlePosts: [],
+        matchedContentPosts: [],
+        totalCount: 0,
+      });
+    }
+
+    const includeDrafts = Boolean(
+      vault.currentUser &&
+        (vault.currentUser.role === 'ADMIN' || vault.currentUser.role === 'EDITOR')
+    );
+    const candidatePosts = vault.posts.filter(
+      (p) => includeDrafts || p.status === 'RELEASED'
+    );
+
+    const tagMap = new Map<string, { count: number; posts: { id: string; title: string; subtitle?: string; subsubtitle?: string }[] }>();
+    for (const post of candidatePosts) {
+      for (const tag of post.tags || []) {
+        if (!tagMap.has(tag)) tagMap.set(tag, { count: 0, posts: [] });
+        const item = tagMap.get(tag)!;
+        item.count++;
+        item.posts.push({
+          id: post.id,
+          title: post.title,
+          subtitle: String(post.fields?.subtitle || ''),
+          subsubtitle: String(post.fields?.subSubtitle || ''),
+        });
+      }
+    }
+
+    const matchedTags: { name: string; count: number; posts: { id: string; title: string }[] }[] = [];
+    for (const [tagName, data] of tagMap.entries()) {
+      const tagCorpus = [
+        tagName,
+        `#${tagName}`,
+        ...data.posts.map((p) => `${p.title} ${p.subtitle || ''} ${p.subsubtitle || ''}`),
+      ].join(' ');
+      if (evaluateParsedQueryOnCorpus(parsed, tagCorpus)) {
+        matchedTags.push({
+          name: tagName,
+          count: data.count,
+          posts: data.posts.slice(0, 2).map((p) => ({ id: p.id, title: p.title })),
+        });
+      }
+    }
+
+    const typeMap = new Map<string, { count: number; posts: { id: string; title: string; subtitle?: string }[] }>();
+    for (const post of candidatePosts) {
+      const typeVal = String(post.fields?.type || '').trim();
+      if (!typeVal) continue;
+      if (!typeMap.has(typeVal)) typeMap.set(typeVal, { count: 0, posts: [] });
+      const item = typeMap.get(typeVal)!;
+      item.count++;
+      item.posts.push({
+        id: post.id,
+        title: post.title,
+        subtitle: String(post.fields?.subtitle || ''),
+      });
+    }
+
+    const matchedTypes: { name: string; count: number; posts: { id: string; title: string }[] }[] = [];
+    for (const [typeName, data] of typeMap.entries()) {
+      const typeCorpus = [
+        typeName,
+        ...data.posts.map((p) => `${p.title} ${p.subtitle || ''}`),
+      ].join(' ');
+      if (evaluateParsedQueryOnCorpus(parsed, typeCorpus)) {
+        matchedTypes.push({
+          name: typeName,
+          count: data.count,
+          posts: data.posts.slice(0, 2).map((p) => ({ id: p.id, title: p.title })),
+        });
+      }
+    }
+
+    const matchedTitlePosts: SearchResults['matchedTitlePosts'] = [];
+    const matchedContentPosts: SearchResults['matchedContentPosts'] = [];
+
+    for (const post of candidatePosts) {
+      const titleStr = post.title || '';
+      const subStr = String(post.fields?.subtitle || '');
+      const subSubStr = String(post.fields?.subSubtitle || '');
+      const combinedHeadings = `${titleStr} ${subStr} ${subSubStr}`;
+
+      if (evaluateParsedQueryOnCorpus(parsed, combinedHeadings)) {
+        const posTerms = parsed.positiveTerms;
+        const inTitle =
+          posTerms.length === 0 ||
+          posTerms.some((tItem) =>
+            normalizeSearchString(titleStr).includes(normalizeSearchString(tItem))
+          );
+        const inSubtitle = posTerms.some((tItem) =>
+          normalizeSearchString(subStr).includes(normalizeSearchString(tItem))
+        );
+        const inSubSubtitle = posTerms.some((tItem) =>
+          normalizeSearchString(subSubStr).includes(normalizeSearchString(tItem))
+        );
+
+        matchedTitlePosts.push({
+          post: summarizeOfflinePost(post) as any,
+          inTitle,
+          inSubtitle,
+          inSubSubtitle,
+        });
+      }
+
+      const bodyText = [
+        String(post.fields?.abstract || ''),
+        String(post.fields?.description || ''),
+        String(post.fields?.resources || ''),
+        post.rawMarkdown || '',
+        ...(post.contentBlocks || []).map((b) =>
+          [
+            b.content,
+            b.calloutTitle,
+            ...(b.listItems?.map((li) => li.text) || []),
+            ...(b.tableRows?.flatMap((r) => r) || []),
+          ]
+            .filter(Boolean)
+            .join(' ')
+        ),
+      ].join(' ');
+
+      if (evaluateParsedQueryOnCorpus(parsed, bodyText)) {
+        const snippets = buildContentSnippets(post, parsed.positiveTerms, rawQuery);
+        matchedContentPosts.push({
+          post: summarizeOfflinePost(post) as any,
+          snippets,
+        });
+      }
+    }
+
+    const totalCount =
+      matchedTags.length +
+      matchedTypes.length +
+      matchedTitlePosts.length +
+      matchedContentPosts.length;
+
+    return jsonResponse({
+      matchedTags,
+      matchedTypes,
+      matchedTitlePosts,
+      matchedContentPosts,
+      totalCount,
+    });
+  }
+
   if (url.startsWith('/api/posts/') && method === 'GET') {
     const idOrSlug = decodeURIComponent(url.replace('/api/posts/', '').split('/')[0]);
     const post = vault.posts.find(
@@ -1086,7 +1258,18 @@ export async function handleOfflineApiRequest(
 
   // 4. FILES
   if (url === '/api/files' && method === 'GET') {
-    return jsonResponse({ files: vault.files });
+    const query = new URLSearchParams(input.split('?')[1] || '');
+    const page = query.get('page') ? Math.max(1, parseInt(query.get('page') || '1', 10)) : null;
+    const pageSize = query.get('pageSize') ? Math.min(100, Math.max(1, parseInt(query.get('pageSize') || '20', 10))) : null;
+
+    let files = vault.files;
+    let pagination;
+    if (page !== null && pageSize !== null) {
+      const total = files.length;
+      files = files.slice((page - 1) * pageSize, page * pageSize);
+      pagination = { page, pageSize, total, totalPages: Math.ceil(total / pageSize) || 1 };
+    }
+    return jsonResponse({ files, ...(pagination ? { pagination } : {}) });
   }
 
   // 5. VISITOR PROFILE, LIKES, NOTES & READING PROGRESS

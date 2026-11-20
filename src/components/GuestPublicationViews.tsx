@@ -54,475 +54,28 @@ import {
   trackVisitorEvent,
 } from '../lib/utils';
 import {
-  fetchAllPostsLegacy,
   fetchGraphPosts,
   fetchPostDetail,
   fetchPostSummaries,
   fetchPostsPage,
   fetchRecommendedPosts,
+  searchPosts,
   type PostFacets,
 } from '../lib/postsApi';
+import {
+  type SearchResults,
+  type ContentMatchSnippet,
+  type LogicalOperatorType,
+  type ParsedSearchClause,
+  type ParsedHeroSearchQuery,
+  type InlineFluentSearchSplit,
+  parseLogicalSearchQuery,
+  serializeSearchClauses,
+  splitFluentInlineSearch,
+  normalizeSearchString,
+} from '../lib/searchQuery';
 import { t, toPersianDigits } from '../lib/i18n';
 import { exportNotesToPdf, exportNotesToMarkdown } from '../lib/notesExport';
-
-interface ContentMatchSnippet {
-  sourceLabel: string;
-  excerptBefore: string;
-  matchedText: string;
-  excerptAfter: string;
-}
-
-export type LogicalOperatorType = 'AND' | 'OR';
-
-export interface ParsedSearchClause {
-  id: string;
-  text: string;
-  isExact: boolean;
-  negated: boolean;
-  joinWithPrev: LogicalOperatorType;
-  hasExplicitJoin?: boolean;
-  hasLeadingNot?: boolean;
-}
-
-export interface ParsedHeroSearchQuery {
-  raw: string;
-  clauses: ParsedSearchClause[];
-  positiveTerms: string[];
-}
-
-function normalizeSearchString(input: string): string {
-  return input
-    .toLowerCase()
-    .replace(/[\u200B-\u200D\uFEFF]/g, ' ')
-    .replace(/\u064A/g, '\u06CC')
-    .replace(/\u0643/g, '\u06A9')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-interface RawSearchToken {
-  text: string;
-  isExact: boolean;
-  isOperator: boolean;
-  opType?: LogicalOperatorType | 'NOT';
-  explicitNegated: boolean;
-}
-
-function tokenizeHeroSearchQuery(input: string): RawSearchToken[] {
-  const tokens: RawSearchToken[] = [];
-  let i = 0;
-  const n = input.length;
-
-  while (i < n) {
-    while (i < n && /\s/.test(input[i])) {
-      i++;
-    }
-    if (i >= n) break;
-
-    // Check for explicit Persian/English NOT prefix attached to next token (e.g. بدون, NOT)
-    const rest = input.slice(i);
-    const notWordMatch = rest.match(/^(?:بدون|NOT)(?:\s+|$)/i);
-    if (notWordMatch) {
-      tokens.push({
-        text: notWordMatch[0].trim(),
-        isExact: false,
-        isOperator: true,
-        opType: 'NOT',
-        explicitNegated: false,
-      });
-      i += notWordMatch[0].length;
-      continue;
-    }
-
-    if (input[i] === '-' || input[i] === '!') {
-      if (i + 1 < n && !/\s/.test(input[i + 1])) {
-        // Negation prefix attached to next term (e.g. -کتاب or -«روز و شب»)
-        i++;
-        if (input[i] === '«' || input[i] === '"' || input[i] === '“') {
-          const char = input[i];
-          const closeChar = char === '«' ? '»' : char === '“' ? '”' : '"';
-          i++;
-          const startQuote = i;
-          while (i < n && input[i] !== closeChar) {
-            i++;
-          }
-          const quoteText = input.slice(startQuote, i).trim();
-          if (i < n && input[i] === closeChar) {
-            i++;
-          }
-          if (quoteText) {
-            tokens.push({
-              text: quoteText,
-              isExact: true,
-              isOperator: false,
-              explicitNegated: true,
-            });
-          }
-          continue;
-        } else {
-          const wordStart = i;
-          while (
-            i < n &&
-            !/\s/.test(input[i]) &&
-            input[i] !== '«' &&
-            input[i] !== '"' &&
-            input[i] !== '“'
-          ) {
-            i++;
-          }
-          const word = input.slice(wordStart, i).trim();
-          if (word) {
-            tokens.push({
-              text: word,
-              isExact: false,
-              isOperator: false,
-              explicitNegated: true,
-            });
-          }
-          continue;
-        }
-      } else {
-        tokens.push({
-          text: input[i],
-          isExact: false,
-          isOperator: true,
-          opType: 'NOT',
-          explicitNegated: false,
-        });
-        i++;
-        continue;
-      }
-    }
-
-    if (i >= n) break;
-
-    // Exact quotation: «...» or "..." or “...”
-    // Operator extraction MUST be ignored until the quote is closed!
-    const char = input[i];
-    if (char === '«' || char === '"' || char === '“') {
-      const closeChar = char === '«' ? '»' : char === '“' ? '”' : '"';
-      i++; // consume opening quote
-      const startQuote = i;
-      while (i < n && input[i] !== closeChar) {
-        i++;
-      }
-      const quoteText = input.slice(startQuote, i).trim();
-      if (i < n && input[i] === closeChar) {
-        i++; // consume closing quote
-      }
-      if (quoteText) {
-        tokens.push({
-          text: quoteText,
-          isExact: true,
-          isOperator: false,
-          explicitNegated: false,
-        });
-      }
-      continue;
-    }
-
-    // Normal word / operand scanning until next space or opening quote
-    const wordStart = i;
-    while (
-      i < n &&
-      !/\s/.test(input[i]) &&
-      input[i] !== '«' &&
-      input[i] !== '"' &&
-      input[i] !== '“'
-    ) {
-      i++;
-    }
-    const word = input.slice(wordStart, i).trim();
-    if (!word) continue;
-
-    const upper = word.toUpperCase();
-    if (upper === 'OR' || word === '||' || word === '|' || word === '\u06CC\u0627') {
-      tokens.push({
-        text: word,
-        isExact: false,
-        isOperator: true,
-        opType: 'OR',
-        explicitNegated: false,
-      });
-      continue;
-    }
-    if (upper === 'AND' || word === '&&' || word === '&' || word === '\u0648') {
-      tokens.push({
-        text: word,
-        isExact: false,
-        isOperator: true,
-        opType: 'AND',
-        explicitNegated: false,
-      });
-      continue;
-    }
-    if (upper === 'NOT' || word === '\u0628\u062F\u0648\u0646' || word === '!') {
-      tokens.push({
-        text: word,
-        isExact: false,
-        isOperator: true,
-        opType: 'NOT',
-        explicitNegated: false,
-      });
-      continue;
-    }
-
-    tokens.push({
-      text: word,
-      isExact: false,
-      isOperator: false,
-      explicitNegated: false,
-    });
-  }
-
-  return tokens;
-}
-
-export function parseLogicalSearchQuery(rawQuery: string): ParsedHeroSearchQuery {
-  const cleaned = rawQuery.trim();
-  if (!cleaned) {
-    return { raw: '', clauses: [], positiveTerms: [] };
-  }
-
-  const rawTokens = tokenizeHeroSearchQuery(cleaned);
-  const clauses: ParsedSearchClause[] = [];
-  let currentExplicitJoin: LogicalOperatorType | null = null;
-  let currentNegated = false;
-  let currentPhraseWords: string[] = [];
-  let phraseJoin: LogicalOperatorType = 'AND';
-  let phraseHasExplicitJoin = false;
-  let phraseNegated = false;
-  let phraseHasLeadingNot = false;
-
-  const flushCurrentPhrase = () => {
-    if (currentPhraseWords.length > 0) {
-      const merged = currentPhraseWords.join(' ').trim();
-      if (merged) {
-        clauses.push({
-          id: `clause-${clauses.length}-${merged}`,
-          text: merged,
-          isExact: false,
-          negated: phraseNegated,
-          joinWithPrev: phraseJoin,
-          hasExplicitJoin: phraseHasExplicitJoin,
-          hasLeadingNot: phraseHasLeadingNot,
-        });
-      }
-      currentPhraseWords = [];
-      phraseJoin = 'AND';
-      phraseHasExplicitJoin = false;
-      phraseNegated = false;
-      phraseHasLeadingNot = false;
-    }
-  };
-
-  for (const tok of rawTokens) {
-    if (tok.isOperator) {
-      flushCurrentPhrase();
-      if (tok.opType === 'OR') {
-        currentExplicitJoin = 'OR';
-      } else if (tok.opType === 'AND') {
-        currentExplicitJoin = 'AND';
-      } else if (tok.opType === 'NOT') {
-        currentNegated = true;
-      }
-      continue;
-    }
-
-    const isNegated = tok.explicitNegated || currentNegated;
-
-    if (tok.isExact) {
-      flushCurrentPhrase();
-      clauses.push({
-        id: `clause-${clauses.length}-${tok.text}`,
-        text: tok.text,
-        isExact: true,
-        negated: isNegated,
-        joinWithPrev: currentExplicitJoin || 'AND',
-        hasExplicitJoin: Boolean(currentExplicitJoin),
-        hasLeadingNot: isNegated,
-      });
-      currentExplicitJoin = null;
-      currentNegated = false;
-    } else {
-      if (currentPhraseWords.length === 0) {
-        phraseJoin = currentExplicitJoin || 'AND';
-        phraseHasExplicitJoin = Boolean(currentExplicitJoin);
-        phraseNegated = isNegated;
-        phraseHasLeadingNot = isNegated;
-        currentExplicitJoin = null;
-        currentNegated = false;
-      }
-      currentPhraseWords.push(tok.text);
-    }
-  }
-
-  flushCurrentPhrase();
-
-  const positiveTerms = clauses
-    .filter((c) => !c.negated && c.text.length > 0)
-    .map((c) => c.text);
-
-  return {
-    raw: cleaned,
-    clauses,
-    positiveTerms,
-  };
-}
-
-export function serializeSearchClauses(clauses: ParsedSearchClause[]): string {
-  return clauses
-    .map((c) => {
-      const joinPrefix = c.hasExplicitJoin
-        ? c.joinWithPrev === 'OR'
-          ? '\u06CC\u0627 '
-          : '\u0648 '
-        : '';
-      const negPrefix = c.hasLeadingNot || c.negated ? '\u0628\u062F\u0648\u0646 ' : '';
-      const body = c.isExact ? `«${c.text}»` : c.text;
-      return `${joinPrefix}${negPrefix}${body}`.trim();
-    })
-    .join(' ');
-}
-
-interface InlineFluentSearchSplit {
-  committedText: string;
-  draftInput: string;
-  committedClauses: ParsedSearchClause[];
-  trailingJoinOp: LogicalOperatorType | null;
-  trailingNegation: boolean;
-}
-
-function splitFluentInlineSearch(raw: string): InlineFluentSearchSplit {
-  if (!raw) {
-    return {
-      committedText: '',
-      draftInput: '',
-      committedClauses: [],
-      trailingJoinOp: null,
-      trailingNegation: false,
-    };
-  }
-
-  // Exact quote tracking: any operator inside «...» or "..." or unclosed quotes
-  // must NOT trigger boundary splitting until the quote is closed!
-  let inQuote: '«' | '"' | '“' | null = null;
-  let splitIndex = 0;
-  let i = 0;
-  const n = raw.length;
-
-  while (i < n) {
-    const ch = raw[i];
-    if (inQuote) {
-      const closeCh = inQuote === '«' ? '»' : inQuote === '“' ? '”' : '"';
-      if (ch === closeCh) {
-        inQuote = null;
-        i++;
-        // If a quote just closed and is followed by space or end of string, it is committed
-        if (i < n && /\s/.test(raw[i])) {
-          while (i < n && /\s/.test(raw[i])) i++;
-          splitIndex = i;
-        } else if (i === n) {
-          splitIndex = n;
-        }
-        continue;
-      }
-      i++;
-      continue;
-    }
-
-    if (ch === '«' || ch === '"' || ch === '“') {
-      inQuote = ch;
-      i++;
-      continue;
-    }
-
-    const rest = raw.slice(i);
-    // Detect logical operator boundary outside quotes: (و, یا, بدون, AND, OR, NOT, ||, &&, -, !)
-    // Matches at start of string or after space, followed by space
-    const opMatch = rest.match(/^(?:(^|\s+)(و|یا|بدون|AND|OR|NOT|\|\||&&)(\s+)|(^|\s+)([-!]))/i);
-    if (opMatch) {
-      splitIndex = i + opMatch[0].length;
-      i += opMatch[0].length;
-      continue;
-    }
-
-    i++;
-  }
-
-  const committedText = raw.slice(0, splitIndex);
-  const draftInput = raw.slice(splitIndex);
-  const parsedCommitted = parseLogicalSearchQuery(committedText);
-
-  const trimmedCommitted = committedText.trimEnd();
-  let trailingJoinOp: LogicalOperatorType | null = null;
-  let trailingNegation = false;
-
-  if (/(?:^|\s)(?:\u06CC\u0627|OR|\|\|)$/i.test(trimmedCommitted)) {
-    trailingJoinOp = 'OR';
-  } else if (/(?:^|\s)(?:\u0648|AND|&&)$/i.test(trimmedCommitted)) {
-    trailingJoinOp = 'AND';
-  }
-  if (/(?:^|\s)(?:\u0628\u062F\u0648\u0646|NOT)$/i.test(trimmedCommitted)) {
-    trailingNegation = true;
-  }
-
-  return {
-    committedText,
-    draftInput,
-    committedClauses: parsedCommitted.clauses,
-    trailingJoinOp,
-    trailingNegation,
-  };
-}
-
-function evaluateClauseOnCorpus(clause: ParsedSearchClause, normalizedCorpus: string): boolean {
-  const target = normalizeSearchString(clause.text);
-  if (!target) return true;
-  let contains: boolean;
-  if (clause.isExact) {
-    contains = normalizedCorpus.includes(target);
-  } else {
-    const words = target.split(/\s+/).filter(Boolean);
-    contains =
-      words.length > 1
-        ? words.every((w) => normalizedCorpus.includes(w))
-        : normalizedCorpus.includes(target);
-  }
-  return clause.negated ? !contains : contains;
-}
-
-export function evaluateParsedQueryOnCorpus(
-  parsed: ParsedHeroSearchQuery,
-  rawCorpusText: string
-): boolean {
-  if (parsed.clauses.length === 0) return true;
-  const corpus = normalizeSearchString(rawCorpusText);
-
-  let currentGroupResult = true;
-  let groupInitialized = false;
-
-  for (let i = 0; i < parsed.clauses.length; i++) {
-    const clause = parsed.clauses[i];
-    const clauseVal = evaluateClauseOnCorpus(clause, corpus);
-
-    if (i === 0) {
-      currentGroupResult = clauseVal;
-      groupInitialized = true;
-    } else if (clause.joinWithPrev === 'AND') {
-      currentGroupResult = (groupInitialized ? currentGroupResult : true) && clauseVal;
-      groupInitialized = true;
-    } else {
-      if (groupInitialized && currentGroupResult) {
-        return true;
-      }
-      currentGroupResult = clauseVal;
-      groupInitialized = true;
-    }
-  }
-
-  return groupInitialized ? currentGroupResult : false;
-}
 
 function highlightMatchedTerms(text: string, terms: string[]): React.ReactNode {
   if (!text) return null;
@@ -554,106 +107,6 @@ function highlightMatchedTerms(text: string, terms: string[]): React.ReactNode {
     }
     return <React.Fragment key={idx}>{part}</React.Fragment>;
   });
-}
-
-function buildContentSnippets(
-  post: PostRecord,
-  positiveTerms: string[],
-  fallbackQuery: string
-): ContentMatchSnippet[] {
-  const snippets: ContentMatchSnippet[] = [];
-  const candidateTerms =
-    positiveTerms.length > 0
-      ? positiveTerms
-      : fallbackQuery.trim()
-      ? [fallbackQuery.trim()]
-      : [];
-
-  const sources: { label: string; text: string }[] = [
-    {
-      label: t('posts.snippet.source_abstract'),
-      text: String(post.fields.abstract || post.fields.description || ''),
-    },
-    ...post.contentBlocks.map((b) => ({
-      label:
-        b.type === 'h1' || b.type === 'h2' || b.type === 'h3'
-          ? t('posts.snippet.source_heading')
-          : b.type === 'blockquote'
-          ? t('posts.snippet.source_quote')
-          : b.type === 'callout'
-          ? b.calloutTitle || t('posts.snippet.source_callout')
-          : t('posts.snippet.source_body'),
-      text: [
-        b.content,
-        b.calloutTitle,
-        ...(b.listItems?.map((li) => li.text) || []),
-        ...(b.tableRows?.flatMap((r) => r) || []),
-      ]
-        .filter(Boolean)
-        .join(' '),
-    })),
-  ];
-
-  if (post.fields.resources) {
-    sources.push({
-      label: t('posts.snippet.source_references'),
-      text: String(post.fields.resources),
-    });
-  }
-
-  for (const src of sources) {
-    if (!src.text) continue;
-    const cleanText = src.text
-      .replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, '$2')
-      .replace(/\[\[([^\]]+)\]\]/g, '$1')
-      .replace(/(\*\*|\*|__|~~|==|`)/g, '');
-
-    const lowerClean = cleanText.toLowerCase();
-    let matchedTerm = '';
-    let idx = -1;
-
-    for (const term of candidateTerms) {
-      const foundIdx = lowerClean.indexOf(term.toLowerCase());
-      if (foundIdx !== -1) {
-        idx = foundIdx;
-        matchedTerm = term;
-        break;
-      }
-    }
-
-    if (idx !== -1 && matchedTerm) {
-      const start = Math.max(0, idx - 58);
-      const end = Math.min(cleanText.length, idx + matchedTerm.length + 72);
-      snippets.push({
-        sourceLabel: src.label,
-        excerptBefore: (start > 0 ? '…' : '') + cleanText.slice(start, idx),
-        matchedText: cleanText.slice(idx, idx + matchedTerm.length),
-        excerptAfter:
-          cleanText.slice(idx + matchedTerm.length, end) +
-          (end < cleanText.length ? '…' : ''),
-      });
-      if (snippets.length >= 2) break;
-    }
-  }
-
-  if (snippets.length === 0) {
-    const fallbackText = String(
-      post.fields.abstract ||
-        post.fields.description ||
-        post.contentBlocks[0]?.content ||
-        ''
-    ).slice(0, 140);
-    if (fallbackText) {
-      snippets.push({
-        sourceLabel: t('posts.snippet.source_abstract_match'),
-        excerptBefore: fallbackText + '…',
-        matchedText: '',
-        excerptAfter: '',
-      });
-    }
-  }
-
-  return snippets;
 }
 
 // ============================================================================
@@ -737,10 +190,15 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
   const [archiveLoading, setArchiveLoading] = useState(true);
   const [archiveLoadingMore, setArchiveLoadingMore] = useState(false);
   const [facets, setFacets] = useState<PostFacets | null>(null);
-  const [searchCorpus, setSearchCorpus] = useState<PostRecord[] | null>(null);
-  const [searchCorpusLoading, setSearchCorpusLoading] = useState(false);
-  const [searchCorpusError, setSearchCorpusError] = useState(false);
-  const searchCorpusRequestedRef = useRef(false);
+  const [searchResults, setSearchResults] = useState<SearchResults>({
+    matchedTags: [],
+    matchedTypes: [],
+    matchedTitlePosts: [],
+    matchedContentPosts: [],
+    totalCount: 0,
+  });
+  const [searchLoading, setSearchLoading] = useState(false);
+  const [searchError, setSearchError] = useState(false);
   const graphRequestedRef = useRef(false);
   const archiveRequestRef = useRef(0);
   const [recommendedPosts, setRecommendedPosts] = useState<PostRecord[]>([]);
@@ -924,43 +382,6 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
     [facets]
   );
 
-  const searchCorpusPosts = useMemo(
-    () => (searchCorpus || []).filter((post) => post.status === 'RELEASED'),
-    [searchCorpus]
-  );
-
-  const searchCorpusTagsWithCounts = useMemo(() => {
-    const map = new Map<string, { name: string; count: number; posts: PostRecord[] }>();
-    for (const post of searchCorpusPosts) {
-      for (const tg of post.tags) {
-        const existing = map.get(tg);
-        if (existing) {
-          existing.count += 1;
-          existing.posts.push(post);
-        } else {
-          map.set(tg, { name: tg, count: 1, posts: [post] });
-        }
-      }
-    }
-    return Array.from(map.values()).sort((a, b) => b.count - a.count);
-  }, [searchCorpusPosts]);
-
-  const searchCorpusTypesWithCounts = useMemo(() => {
-    const map = new Map<string, { name: string; count: number; posts: PostRecord[] }>();
-    for (const post of searchCorpusPosts) {
-      const typeValue = String(post.fields.type || '').trim();
-      if (!typeValue) continue;
-      const existing = map.get(typeValue);
-      if (existing) {
-        existing.count += 1;
-        existing.posts.push(post);
-      } else {
-        map.set(typeValue, { name: typeValue, count: 1, posts: [post] });
-      }
-    }
-    return Array.from(map.values()).sort((a, b) => b.count - a.count);
-  }, [searchCorpusPosts]);
-
   const filterableFields = useMemo(() => {
     return fieldDefinitions.filter(
       (f) =>
@@ -981,21 +402,6 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
   );
 
   const isHeroSearchActive = parsedHeroQuery.clauses.length > 0;
-
-  // Search still needs the whole corpus until the Phase 4 search endpoint.
-  // Fetch it lazily, only once, the first time the reader actually searches.
-  useEffect(() => {
-    if (!isHeroSearchActive || searchCorpus || searchCorpusRequestedRef.current) return;
-    searchCorpusRequestedRef.current = true;
-    setSearchCorpusLoading(true);
-    fetchAllPostsLegacy()
-      .then((posts) => setSearchCorpus(posts))
-      .catch(() => setSearchCorpusError(true))
-      .finally(() => {
-        searchCorpusRequestedRef.current = false;
-        setSearchCorpusLoading(false);
-      });
-  }, [isHeroSearchActive, searchCorpus]);
 
   const handleToggleJoinOperator = (clauseIdx: number) => {
     const nextClauses = inlineSearchSplit.committedClauses.map((c, idx) =>
@@ -1053,138 +459,41 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
     heroSearchInputRef.current?.focus();
   };
 
-  const realtimeSearchResults = useMemo(() => {
+  useEffect(() => {
     if (!isHeroSearchActive) {
-      return {
-        matchedTags: [] as { name: string; count: number; posts: PostRecord[] }[],
-        matchedTypes: [] as { name: string; count: number; posts: PostRecord[] }[],
-        matchedTitlePosts: [] as {
-          post: PostRecord;
-          inTitle: boolean;
-          inSubtitle: boolean;
-          inSubSubtitle: boolean;
-        }[],
-        matchedContentPosts: [] as {
-          post: PostRecord;
-          snippets: ContentMatchSnippet[];
-        }[],
+      setSearchResults({
+        matchedTags: [],
+        matchedTypes: [],
+        matchedTitlePosts: [],
+        matchedContentPosts: [],
         totalCount: 0,
-      };
+      });
+      setSearchLoading(false);
+      setSearchError(false);
+      return;
     }
 
-    const matchedTags = searchCorpusTagsWithCounts.filter((tagItem) => {
-      const tagCorpus = [
-        tagItem.name,
-        `#${tagItem.name}`,
-        ...tagItem.posts.map(
-          (p) => `${p.title} ${p.fields.subtitle || ''} ${p.fields.subSubtitle || ''}`
-        ),
-      ].join(' ');
-      return evaluateParsedQueryOnCorpus(parsedHeroQuery, tagCorpus);
-    });
-
-    const matchedTypes = searchCorpusTypesWithCounts.filter((typeItem) => {
-      const typeCorpus = [
-        typeItem.name,
-        ...typeItem.posts.map(
-          (p) => `${p.title} ${p.fields.subtitle || ''} ${p.tags.join(' ')}`
-        ),
-      ].join(' ');
-      return evaluateParsedQueryOnCorpus(parsedHeroQuery, typeCorpus);
-    });
-
-    const matchedTitlePosts: {
-      post: PostRecord;
-      inTitle: boolean;
-      inSubtitle: boolean;
-      inSubSubtitle: boolean;
-    }[] = [];
-
-    for (const post of searchCorpusPosts) {
-      const titleStr = post.title || '';
-      const subStr = String(post.fields.subtitle || '');
-      const subSubStr = String(post.fields.subSubtitle || '');
-      const combinedHeadings = `${titleStr} ${subStr} ${subSubStr}`;
-
-      if (evaluateParsedQueryOnCorpus(parsedHeroQuery, combinedHeadings)) {
-        const posTerms = parsedHeroQuery.positiveTerms;
-        const inTitle =
-          posTerms.length === 0 ||
-          posTerms.some((tItem) =>
-            normalizeSearchString(titleStr).includes(normalizeSearchString(tItem))
-          );
-        const inSubtitle = posTerms.some((tItem) =>
-          normalizeSearchString(subStr).includes(normalizeSearchString(tItem))
-        );
-        const inSubSubtitle = posTerms.some((tItem) =>
-          normalizeSearchString(subSubStr).includes(normalizeSearchString(tItem))
-        );
-
-        matchedTitlePosts.push({
-          post,
-          inTitle,
-          inSubtitle,
-          inSubSubtitle,
+    setSearchLoading(true);
+    setSearchError(false);
+    const handle = window.setTimeout(() => {
+      searchPosts(heroSearchQuery)
+        .then((res) => {
+          setSearchResults(res);
+        })
+        .catch(() => {
+          setSearchError(true);
+        })
+        .finally(() => {
+          setSearchLoading(false);
         });
-      }
-    }
+    }, 250);
 
-    const matchedContentPosts: {
-      post: PostRecord;
-      snippets: ContentMatchSnippet[];
-    }[] = [];
+    return () => window.clearTimeout(handle);
+  }, [heroSearchQuery, isHeroSearchActive]);
 
-    for (const post of searchCorpusPosts) {
-      const bodyText = [
-        String(post.fields.abstract || ''),
-        String(post.fields.description || ''),
-        String(post.fields.resources || ''),
-        post.rawMarkdown || '',
-        ...post.contentBlocks.map((b) =>
-          [
-            b.content,
-            b.calloutTitle,
-            ...(b.listItems?.map((li) => li.text) || []),
-            ...(b.tableRows?.flatMap((r) => r) || []),
-          ]
-            .filter(Boolean)
-            .join(' ')
-        ),
-      ].join(' ');
-
-      if (evaluateParsedQueryOnCorpus(parsedHeroQuery, bodyText)) {
-        matchedContentPosts.push({
-          post,
-          snippets: buildContentSnippets(
-            post,
-            parsedHeroQuery.positiveTerms,
-            heroSearchQuery
-          ),
-        });
-      }
-    }
-
-    const totalCount =
-      matchedTags.length +
-      matchedTypes.length +
-      matchedTitlePosts.length +
-      matchedContentPosts.length;
-
-    return {
-      matchedTags,
-      matchedTypes,
-      matchedTitlePosts,
-      matchedContentPosts,
-      totalCount,
-    };
-  }, [
-    isHeroSearchActive,
-    parsedHeroQuery,
-    heroSearchQuery,
-    searchCorpusTagsWithCounts,
-    searchCorpusTypesWithCounts,
-    searchCorpusPosts,
-  ]);
+  const realtimeSearchResults = useMemo(() => {
+    return searchResults;
+  }, [searchResults]);
 
   // Load the lightweight graph corpus only when the graph is opened.
   useEffect(() => {
@@ -2017,7 +1326,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
              ========================================================================== */}
           {isHeroSearchActive ? (
             <section className="space-y-8 pt-1 pb-12 font-sans-ui">
-              {(!searchCorpus && !searchCorpusError) || searchCorpusLoading ? (
+              {searchLoading ? (
                 <div className="py-16 text-center text-xs text-[#64748B] dark:text-[#94A3B8]">
                   {t('common.loading')}
                 </div>
