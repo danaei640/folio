@@ -366,30 +366,14 @@ function logAudit(userId: string | null, username: string, action: string, detai
 // ============================================================================
 // 3. SEED INITIAL ADMIN USER, DYNAMIC FIELDS, MINIO ASSETS & EDITORIAL POSTS
 // ============================================================================
-function seedDatabaseIfNeeded() {
-  const userCount = (db.prepare('SELECT COUNT(*) as c FROM users').get() as { c: number }).c;
-  if (userCount > 0) return;
+export function ensureSystemDefaults() {
+  ensureTeamSettingsSeeded();
 
   const now = new Date().toISOString();
 
-  // 1. Seed Users (First user with ADMIN role, plus two editors)
-  const adminId = 'usr-admin-01';
-  const editorElenaId = 'usr-editor-02';
-  const editorDariusId = 'usr-editor-03';
-
-  const insertUser = db.prepare(`
-    INSERT INTO users (id, username, display_name, password_hash, role, is_active, created_at)
-    VALUES (?, ?, ?, ?, ?, 1, ?)
-  `);
-  insertUser.run(adminId, 'admin', 'آرشام میرزایی (سردبیر ارشد)', hashPassword('admin123'), 'ADMIN', now);
-  insertUser.run(editorElenaId, 'elena', 'سهراب اخوان (پژوهشگر هنر و معماری)', hashPassword('editor123'), 'EDITOR', now);
-  insertUser.run(editorDariusId, 'darius', 'پروانه رضوانی (متخصص نسخ خطی)', hashPassword('editor123'), 'EDITOR', now);
-
-  logAudit(adminId, 'admin', 'SYSTEM_SEED', 'ایجاد حساب‌های اولیه سردبیری و اعضای هیئت تحریریه در پایگاه داده');
-
-  // 2. Seed Dynamic Field Definitions (Persian canonical metadata fields)
+  // 1. Ensure Dynamic Field Definitions (Persian canonical metadata fields)
   const insertField = db.prepare(`
-    INSERT INTO field_definitions (id, name, label, type, is_default, is_required, options, created_at)
+    INSERT OR IGNORE INTO field_definitions (id, name, label, type, is_default, is_required, options, created_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
@@ -422,9 +406,56 @@ function seedDatabaseIfNeeded() {
   insertField.run(fieldIssueDateId, 'issueDate', 'تاریخ انتشار', 'DATE', 0, 0, null, now);
   insertField.run(fieldEditionNumberId, 'issueNumber', 'شماره نشریه', 'NUMBER', 0, 0, null, now);
 
-  // 3. Seed Tags
+  // 2. Ensure primary Admin User exists (only 1 admin, no mock editors in fresh mode)
+  const adminRow = db.prepare("SELECT id FROM users WHERE role = 'ADMIN' LIMIT 1").get();
+  if (!adminRow) {
+    const adminId = 'usr-admin-01';
+    const insertUser = db.prepare(`
+      INSERT INTO users (id, username, display_name, password_hash, role, is_active, created_at)
+      VALUES (?, ?, ?, ?, 'ADMIN', 1, ?)
+    `);
+    insertUser.run(
+      adminId,
+      'admin',
+      'آرشام میرزایی (سردبیر ارشد)',
+      hashPassword(process.env.FOLIO_ADMIN_PASSWORD || 'admin123'),
+      now
+    );
+    logAudit(adminId, 'admin', 'SYSTEM_BOOTSTRAP', 'راه‌اندازی اولیه سامانه فولیو و ایجاد حساب مدیر ارشد');
+  }
+
+  ensureCanonicalPostMetadata();
+}
+
+export function seedMockData(force = false) {
+  ensureSystemDefaults();
+
+  const postCount = (db.prepare('SELECT COUNT(*) as c FROM posts').get() as { c: number }).c;
+  if (!force && postCount > 0) return;
+
+  const now = new Date().toISOString();
+
+  const adminRow = db.prepare("SELECT id FROM users WHERE role = 'ADMIN' LIMIT 1").get() as
+    | { id: string }
+    | undefined;
+  const adminId = adminRow?.id || 'usr-admin-01';
+
+  // 1. Seed Mock Editor Users (elena & darius)
+  const editorElenaId = 'usr-editor-02';
+  const editorDariusId = 'usr-editor-03';
+
+  const insertUser = db.prepare(`
+    INSERT OR IGNORE INTO users (id, username, display_name, password_hash, role, is_active, created_at)
+    VALUES (?, ?, ?, ?, ?, 1, ?)
+  `);
+  insertUser.run(editorElenaId, 'elena', 'سهراب اخوان (پژوهشگر هنر و معماری)', hashPassword('editor123'), 'EDITOR', now);
+  insertUser.run(editorDariusId, 'darius', 'پروانه رضوانی (متخصص نسخ خطی)', hashPassword('editor123'), 'EDITOR', now);
+
+  logAudit(editorElenaId, 'elena', 'SYSTEM_SEED', 'ایجاد حساب‌های اولیه اعضای هیئت تحریریه در پایگاه داده');
+
+  // 2. Seed Tags
   const insertTag = db.prepare(`
-    INSERT INTO tags (id, name, slug, color, created_at) VALUES (?, ?, ?, ?, ?)
+    INSERT OR IGNORE INTO tags (id, name, slug, color, created_at) VALUES (?, ?, ?, ?, ?)
   `);
   insertTag.run('tag-1', 'رساله پژوهشی', 'رساله-پژوهشی', '#1E40AF', now);
   insertTag.run('tag-2', 'سفال و سرامیک', 'سفال-و-سرامیک', '#1E40AF', now);
@@ -462,14 +493,14 @@ function seedDatabaseIfNeeded() {
     },
     {
       id: 'ast-int-05',
-      file: '/src/assets/images/cool_editorial_library_archive_1794840018426.jpg',
+      file: '/src/assets/images/editorial_minimalist_interior_1794299351804.jpg',
       name: 'خلوت-پژوهش-تحریریه.jpg',
       caption: 'تصویر ۵ — میز پژوهش و مطالعه عمیق در فضای تحریریه با ترکیب نور سرد و روشنایی کهربایی.',
     },
   ];
 
   const insertAsset = db.prepare(`
-    INSERT INTO media_assets (id, sha256_hash, original_name, mime_type, size_bytes, storage_key, public_url, uploaded_by, created_at)
+    INSERT OR IGNORE INTO media_assets (id, sha256_hash, original_name, mime_type, size_bytes, storage_key, public_url, uploaded_by, created_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
@@ -809,6 +840,12 @@ function seedDatabaseIfNeeded() {
     now,
     lockExpires
   );
+
+  ensureCanonicalPostMetadata();
+  seedVisitorAnalyticsIfNeeded();
+  seedPendingModerationPostIfNeeded();
+  initOrRebuildPostFts();
+  logAudit('usr-admin-01', 'admin', 'SYSTEM_MOCK_SEEDED', 'بارگذاری موفق داده‌های آزمایشی و نمونه برای محیط توسعه');
 }
 
 /**
@@ -1217,8 +1254,26 @@ function ensureCanonicalPostMetadata() {
   );
 }
 
-seedDatabaseIfNeeded();
-ensureCanonicalPostMetadata();
+ensureSystemDefaults();
+
+const SHOULD_SEED_MOCK_DATA =
+  process.env.FOLIO_MOCK_DATA === 'true' ||
+  process.env.FOLIO_LOAD_MOCK_DATA === 'true' ||
+  process.env.SEED_MOCK_DATA === 'true' ||
+  process.env.SEED_TEST_DATA === 'true' ||
+  process.argv.includes('--mock') ||
+  process.argv.includes('--seed');
+
+if (SHOULD_SEED_MOCK_DATA) {
+  console.log('🌱 Seeding development test and mock data into SQLite...');
+  seedMockData();
+  console.log('✓ Development test and mock data loaded successfully.');
+}
+
+if (process.argv.includes('--seed-only')) {
+  console.log('✨ Seed-only operation completed. Exiting.');
+  process.exit(0);
+}
 
 function seedVisitorAnalyticsIfNeeded() {
   const visitorCount = (
@@ -1362,8 +1417,6 @@ function seedVisitorAnalyticsIfNeeded() {
     );
   }
 }
-
-seedVisitorAnalyticsIfNeeded();
 
 // ============================================================================
 // 4. HELPER QUERIES TO HYDRATE POSTS & MEDIA ASSETS
@@ -2340,7 +2393,6 @@ function seedPendingModerationPostIfNeeded() {
   }
 }
 
-seedPendingModerationPostIfNeeded();
 initOrRebuildPostFts();
 
 // ============================================================================

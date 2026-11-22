@@ -139,7 +139,10 @@ export function isOfflineEngineActive(): boolean {
   return false;
 }
 
-function getDefaultOfflineSeed(visitorHash: string): FolioOfflineVaultSnapshot {
+function getDefaultOfflineSeed(
+  visitorHash: string,
+  includeSampleData = false
+): FolioOfflineVaultSnapshot {
   const now = new Date().toISOString();
   const defaultFields: FieldDefinition[] = [
     {
@@ -416,20 +419,20 @@ function getDefaultOfflineSeed(visitorHash: string): FolioOfflineVaultSnapshot {
   return {
     version: '1.0.0',
     exportedAt: now,
-    posts: defaultPosts,
+    posts: includeSampleData ? defaultPosts : [],
     fields: defaultFields,
-    tags: defaultTags,
+    tags: includeSampleData ? defaultTags : [],
     files: [],
     visitorProfile: {
       cookieHash: visitorHash,
       consentAccepted: true,
       consentAcceptedAt: now,
       preferences: { darkMode: false, readerDirection: 'RTL', readerJustify: true },
-      tagAffinity: { 'معماری و هندسه': 8, 'رساله پژوهشی': 6 },
+      tagAffinity: {},
       readingHistory: [],
       likedPostIds: [],
       readLaterPostIds: [],
-      postLikeCounts: { 'post-architecture-silence': 3, 'post-tactile-clay': 2 },
+      postLikeCounts: {},
       notes: [],
       linkedUserId: null,
       linkedUsername: null,
@@ -438,6 +441,17 @@ function getDefaultOfflineSeed(visitorHash: string): FolioOfflineVaultSnapshot {
       lastSeenAt: now,
     },
     currentUser: null,
+  };
+}
+
+export function getMockOfflineSeed(visitorHash: string): FolioOfflineVaultSnapshot {
+  const seed = getDefaultOfflineSeed(visitorHash, true);
+  return {
+    ...seed,
+    visitorProfile: {
+      ...seed.visitorProfile,
+      tagAffinity: { 'معماری و هندسه': 8, 'رساله پژوهشی': 6 },
+    },
   };
 }
 

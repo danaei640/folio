@@ -1,119 +1,31 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { handleOfflineApiRequest, saveLocalOfflineVault, type FolioOfflineVaultSnapshot } from './offlineEngine';
-import type { PostRecord } from '../types/folio';
+import { handleOfflineApiRequest, saveLocalOfflineVault, getMockOfflineSeed } from './offlineEngine';
 
 const VISITOR_HASH = 'test_visitor_hash';
-const NOW = new Date().toISOString();
 
-const samplePosts: PostRecord[] = [
-  {
-    id: 'post-1',
-    slug: 'architecture-silence',
-    title: 'معماری سکوت در کویر',
-    coverImage: null,
-    status: 'RELEASED',
-    direction: 'RTL',
-    justifyParagraphs: false,
-    contentBlocks: [
-      {
-        id: 'b1',
-        type: 'paragraph',
-        content: 'کویر با آرامش و سکوت خود الهام‌بخش معماران کویری ایران بوده است.',
-      },
-    ],
-    rawMarkdown: 'کویر با آرامش و سکوت خود الهام‌بخش معماران کویری ایران بوده است.',
-    authorId: 'usr-local-vault',
-    authorName: 'نگارنده محلی',
-    authorUsername: 'local_writer',
-    fields: {
-      type: 'رساله پژوهشی',
-      subtitle: 'هندسه نور و سایه',
-      abstract: 'پژوهشی در معماری خاک و خشت کویر',
+// Minimal in-memory localStorage so the offline vault persists in the Node test env.
+if (typeof globalThis.localStorage === 'undefined') {
+  const store = new Map<string, string>();
+  (globalThis as any).localStorage = {
+    getItem: (key: string) => store.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      store.set(key, String(value));
     },
-    tags: ['معماری', 'کویر'],
-    lock: null,
-    createdAt: NOW,
-    updatedAt: NOW,
-    publishedAt: NOW,
-  },
-  {
-    id: 'post-2',
-    slug: 'pottery-clay',
-    title: 'کیمیای سفال نیشابور',
-    coverImage: null,
-    status: 'RELEASED',
-    direction: 'RTL',
-    justifyParagraphs: false,
-    contentBlocks: [
-      {
-        id: 'b2',
-        type: 'paragraph',
-        content: 'سفالگری و لعاب زرین‌فام یکی از برجسته‌ترین دستاوردهای هنری است.',
-      },
-    ],
-    rawMarkdown: 'سفالگری و لعاب زرین‌فام یکی از برجسته‌ترین دستاوردهای هنری است.',
-    authorId: 'usr-local-vault',
-    authorName: 'نگارنده محلی',
-    authorUsername: 'local_writer',
-    fields: {
-      type: 'جستار هنری',
-      subtitle: 'خاک و کیمیاگری',
-      abstract: 'بررسی لعاب و نقوش بر روی سفالینه‌های سده‌های میانه',
+    removeItem: (key: string) => {
+      store.delete(key);
     },
-    tags: ['سفال', 'هنر'],
-    lock: null,
-    createdAt: NOW,
-    updatedAt: NOW,
-    publishedAt: NOW,
-  },
-  {
-    id: 'post-3',
-    slug: 'draft-unreleased',
-    title: 'پیش‌نویس منتشر نشده درباره معماری مدرن',
-    coverImage: null,
-    status: 'DRAFT',
-    direction: 'RTL',
-    justifyParagraphs: false,
-    contentBlocks: [],
-    rawMarkdown: 'این پیش‌نویس نباید در جستجوی میهمانان دیده شود.',
-    authorId: 'usr-local-vault',
-    authorName: 'نگارنده محلی',
-    authorUsername: 'local_writer',
-    fields: {},
-    tags: ['معماری'],
-    lock: null,
-    createdAt: NOW,
-    updatedAt: NOW,
-    publishedAt: null,
-  },
-];
+    clear: () => store.clear(),
+    key: (index: number) => Array.from(store.keys())[index] ?? null,
+    get length() {
+      return store.size;
+    },
+  };
+}
 
 describe('Offline /api/search route parity', () => {
   beforeEach(() => {
-    const vault: FolioOfflineVaultSnapshot = {
-      version: '1.0.0',
-      exportedAt: NOW,
-      currentUser: null, // Guest visitor
-      fields: [],
-      tags: [],
-      posts: samplePosts,
-      files: [],
-      visitorProfile: {
-        cookieHash: VISITOR_HASH,
-        consentAccepted: true,
-        consentAcceptedAt: NOW,
-        preferences: {},
-        readingHistory: [],
-        tagAffinity: {},
-        notes: [],
-        readLaterPostIds: [],
-        likedPostIds: [],
-        postLikeCounts: {},
-        firstSeenAt: NOW,
-        lastSeenAt: NOW,
-      },
-    };
-    saveLocalOfflineVault(vault);
+    // Fresh installs start empty; tests opt into the sample vault explicitly.
+    saveLocalOfflineVault(getMockOfflineSeed(VISITOR_HASH));
   });
 
   it('returns categorized matches for single Persian word', async () => {

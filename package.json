@@ -4,7 +4,12 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
+    "setup": "bash setup.sh",
     "dev": "tsx server.ts",
+    "dev:mock": "tsx server.ts --mock",
+    "dev:test": "tsx server.ts --mock",
+    "seed": "tsx server.ts --mock --seed-only",
+    "db:reset": "node scripts/reset-db.js",
     "build": "vite build",
     "start": "tsx server.ts",
     "preview": "vite preview",
