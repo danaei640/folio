@@ -38,6 +38,7 @@ import {
 } from './components/CookieBannerAndHistoryDrawer';
 import { TauriOfflineModal } from './components/TauriOfflineModal';
 import { TeamServerSyncModal } from './components/TeamServerSyncModal';
+import { EditorialFooter } from './components/EditorialFooter';
 import {
   getDefaultLocalVaultOwner,
   isOfflineEngineActive,
@@ -994,108 +995,29 @@ export default function App() {
       {/* MAIN ROUTE VIEWPORT */}
       <main className="flex-1">{renderMainViewport()}</main>
 
-      {/* QUIET ROLE-GATED EDITORIAL FOOTER */}
-      <footer className="border-t border-[#E2E8F0] dark:border-[#1E293B] py-8 px-6 font-sans-ui text-xs text-[#64748B] dark:text-[#94A3B8] bg-[#F1F5F9]/50 dark:bg-[#0B111E]">
-        <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-4">
-          <div className="font-medium text-[#475569] dark:text-[#94A3B8]">
-            {t('app.brand.name')} — {t('app.brand.description')}
-          </div>
-          <div className="flex flex-wrap items-center gap-6">
-            <a
-              href="/posts"
-              onClick={(e) => {
-                e.preventDefault();
-                navigate('/posts');
-              }}
-              className="hover:text-[#0F172A] dark:hover:text-white transition-colors"
-            >
-              {t('app.footer.all_posts')}
-            </a>
-            <a
-              href="/tags"
-              onClick={(e) => {
-                e.preventDefault();
-                navigate('/tags');
-              }}
-              className="hover:text-[#0F172A] dark:hover:text-white transition-colors"
-            >
-              {t('app.footer.all_tags')}
-            </a>
-            <a
-              href="#library"
-              onClick={(e) => {
-                e.preventDefault();
-                setHistoryDrawerOpen(true);
-              }}
-              className="hover:text-[#0F172A] dark:hover:text-white font-medium text-[#1E40AF] dark:text-[#38BDF8] transition-colors"
-            >
-              {t('app.footer.reading_history')}
-            </a>
-
-            {canAccessEditor && (
-              <>
-                <a
-                  href="/editor"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    navigate('/editor');
-                  }}
-                  className="hover:text-[#0F172A] dark:hover:text-white transition-colors"
-                >
-                  {t('app.footer.editor_studio')}
-                </a>
-                <a
-                  href="/editor/files"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    navigate('/editor/files');
-                  }}
-                  className="hover:text-[#0F172A] dark:hover:text-white transition-colors"
-                >
-                  {t('app.footer.media_archive')}
-                </a>
-              </>
-            )}
-
-            {canAccessAdmin && (
-              <a
-                href="/admin/users"
-                onClick={(e) => {
-                  e.preventDefault();
-                  navigate('/admin/users');
-                }}
-                className="hover:text-[#0F172A] dark:hover:text-white transition-colors"
-              >
-                {t('app.footer.admin_panel')}
-              </a>
-            )}
-
-            <a
-              href="#desktop"
-              onClick={(e) => {
-                e.preventDefault();
-                setTauriModalOpen(true);
-              }}
-              className="hover:text-[#0F172A] dark:hover:text-white transition-colors"
-            >
-              {t('app.footer.desktop_export')}
-            </a>
-
-            {!currentUser && (
-              <a
-                href="/auth"
-                onClick={(e) => {
-                  e.preventDefault();
-                  navigate('/auth');
-                }}
-                className="hover:text-[#0F172A] dark:hover:text-white transition-colors"
-              >
-                {t('app.nav.staff_login')}
-              </a>
-            )}
-          </div>
-        </div>
-      </footer>
+      {/* INVERTED EDITORIAL FOOTER */}
+      <EditorialFooter
+        navigate={navigate}
+        onOpenHistoryDrawer={(tab) => {
+          if (tab) setHistoryDrawerTab(tab);
+          setHistoryDrawerOpen(true);
+        }}
+        onOpenTauriModal={() => setTauriModalOpen(true)}
+        onOpenTeamSyncModal={() => setTeamSyncModalOpen(true)}
+        onOpenAccountModal={() => {
+          setPendingLikePostId(null);
+          setPendingReadLaterPostId(null);
+          setAccountMergeModalOpen(true);
+        }}
+        onResetProfile={handleResetVisitorProfile}
+        currentUser={currentUser}
+        canAccessEditor={canAccessEditor}
+        canAccessAdmin={canAccessAdmin}
+        offlineModeActive={offlineModeActive}
+        darkMode={darkMode}
+        onToggleDarkMode={handleToggleDarkMode}
+        visitorProfile={visitorProfile}
+      />
 
       {/* PERSISTENT BOTTOM COOKIE CONSENT BANNER */}
       <PersistentCookieBanner
