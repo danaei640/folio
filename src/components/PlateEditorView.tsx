@@ -110,6 +110,151 @@ const getCalloutVariants = (): {
   { variant: 'bug', label: '[!BUG]', description: t('plate.callout.bug') },
 ];
 
+const propertiesToCopy = [
+  'direction',
+  'boxSizing',
+  'width',
+  'height',
+  'overflowX',
+  'overflowY',
+  'borderTopWidth',
+  'borderRightWidth',
+  'borderBottomWidth',
+  'borderLeftWidth',
+  'borderStyle',
+  'paddingTop',
+  'paddingRight',
+  'paddingBottom',
+  'paddingLeft',
+  'fontStyle',
+  'fontVariant',
+  'fontWeight',
+  'fontStretch',
+  'fontSize',
+  'fontSizeAdjust',
+  'lineHeight',
+  'fontFamily',
+  'textAlign',
+  'textTransform',
+  'textIndent',
+  'textDecoration',
+  'letterSpacing',
+  'wordSpacing',
+  'tabSize',
+  'whiteSpace',
+  'wordWrap',
+  'wordBreak',
+] as const;
+
+export function getCaretCoordinates(
+  element: HTMLTextAreaElement | HTMLInputElement,
+  position: number
+): { top: number; left: number; height: number } {
+  if (typeof window === 'undefined' || !element) {
+    return { top: 0, left: 0, height: 24 };
+  }
+
+  const isInput = element.nodeName === 'INPUT';
+  const computed = window.getComputedStyle(element);
+
+  const div = document.createElement('div');
+  div.id = 'input-textarea-caret-position-mirror-div';
+  document.body.appendChild(div);
+
+  const style = div.style;
+  style.whiteSpace = isInput ? 'nowrap' : 'pre-wrap';
+  if (!isInput) {
+    style.wordWrap = 'break-word';
+  }
+  style.position = 'absolute';
+  style.visibility = 'hidden';
+  style.pointerEvents = 'none';
+  style.top = '0px';
+  style.left = '0px';
+
+  for (const prop of propertiesToCopy) {
+    const cssName = prop.replace(/([A-Z])/g, '-$1').toLowerCase();
+    const val = computed.getPropertyValue(cssName);
+    if (val) {
+      style.setProperty(cssName, val);
+    }
+  }
+
+  style.width = `${element.clientWidth}px`;
+
+  const textContent = element.value.substring(0, position);
+  div.textContent = textContent;
+
+  if (isInput) {
+    div.textContent = textContent.replace(/\s/g, '\u00a0');
+  }
+
+  const span = document.createElement('span');
+  span.textContent = element.value.substring(position) || '.';
+  div.appendChild(span);
+
+  const borderTop = parseInt(computed.borderTopWidth || '0', 10) || 0;
+  const borderLeft = parseInt(computed.borderLeftWidth || '0', 10) || 0;
+  const lineHeight = parseInt(computed.lineHeight || '24', 10) || 24;
+
+  const coordinates = {
+    top: span.offsetTop + borderTop,
+    left: span.offsetLeft + borderLeft,
+    height: span.offsetHeight || lineHeight,
+  };
+
+  document.body.removeChild(div);
+
+  return coordinates;
+}
+
+export function computeSlashMenuPosition(
+  textarea: HTMLTextAreaElement,
+  charIndex: number,
+  isRtl: boolean
+): { top: number; left: number } {
+  const caret = getCaretCoordinates(textarea, charIndex);
+  const blockEl = textarea.closest('.group.relative') as HTMLElement | null;
+
+  const textareaRect = textarea.getBoundingClientRect();
+  const blockRect = blockEl ? blockEl.getBoundingClientRect() : textareaRect;
+
+  const textareaTopInBlock = textareaRect.top - blockRect.top;
+  const textareaLeftInBlock = textareaRect.left - blockRect.left;
+
+  const cursorYInBlock = textareaTopInBlock + caret.top - textarea.scrollTop;
+  const cursorXInBlock = textareaLeftInBlock + caret.left - textarea.scrollLeft;
+  const cursorHeight = caret.height || 24;
+
+  const menuHeight = 280;
+  const menuWidth = 320;
+  const blockWidth = blockEl ? blockEl.clientWidth : textarea.clientWidth;
+
+  // Viewport bounds awareness: if dropdown overflows viewport bottom, flip upwards above cursor
+  const screenY = textareaRect.top + caret.top - textarea.scrollTop + cursorHeight + 6;
+  const spaceBelow = window.innerHeight - screenY;
+  const spaceAbove = textareaRect.top + caret.top - textarea.scrollTop;
+  const opensUpward = spaceBelow < menuHeight && spaceAbove > spaceBelow;
+
+  const top = opensUpward
+    ? Math.max(0, cursorYInBlock - menuHeight - 6)
+    : cursorYInBlock + cursorHeight + 6;
+
+  let left: number;
+  if (isRtl) {
+    // In RTL, align right edge of floating menu near cursor
+    left = cursorXInBlock - menuWidth + 24;
+  } else {
+    // In LTR, align left edge with cursor
+    left = cursorXInBlock;
+  }
+
+  // Clamp within block bounds
+  left = Math.max(8, Math.min(left, Math.max(8, blockWidth - menuWidth - 8)));
+
+  return { top, left };
+}
+
 const AutoResizeTextarea: React.FC<{
   value: string;
   onChange: (val: string, e: React.ChangeEvent<HTMLTextAreaElement>) => void;
@@ -231,13 +376,22 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
     blockIndex: number;
     query: string;
     selectedIndex: number;
+    slashIndex: number;
+    position: { top: number; left: number };
   } | null>(null);
+
+  const slashMenuContainerRef = useRef<HTMLDivElement | null>(null);
+  const slashListRef = useRef<HTMLDivElement | null>(null);
+  const slashItemRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const dismissedSlashRef = useRef<{ blockId: string; slashIndex: number } | null>(null);
 
   const [wikiMenuState, setWikiMenuState] = useState<{
     blockId: string;
     query: string;
     selectedIndex: number;
   } | null>(null);
+  const wikiListRef = useRef<HTMLDivElement | null>(null);
+  const wikiItemRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   const [embedMenuState, setEmbedMenuState] = useState<{
     blockId: string;
@@ -251,12 +405,16 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
     query: string;
     selectedIndex: number;
   } | null>(null);
+  const tagListRef = useRef<HTMLDivElement | null>(null);
+  const tagItemRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   const [calloutMenuState, setCalloutMenuState] = useState<{
     blockId: string;
     query: string;
     selectedIndex: number;
   } | null>(null);
+  const calloutListRef = useRef<HTMLDivElement | null>(null);
+  const calloutItemRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   const [saveState, setSaveState] = useState<'saved' | 'saving' | 'unsaved' | 'locked'>('saved');
   const [lastSavedTime, setLastSavedTime] = useState<string>(
@@ -286,6 +444,100 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [mediaModalOpen]);
+
+  // Auto-scroll slash menu selected item into view during arrow navigation
+  useEffect(() => {
+    if (!slashMenuState) return;
+    const listEl = slashListRef.current;
+    const itemEl = slashItemRefs.current[slashMenuState.selectedIndex];
+    if (!listEl || !itemEl) return;
+
+    const listRect = listEl.getBoundingClientRect();
+    const itemRect = itemEl.getBoundingClientRect();
+
+    if (itemRect.bottom > listRect.bottom) {
+      listEl.scrollTop += itemRect.bottom - listRect.bottom + 6;
+    } else if (itemRect.top < listRect.top) {
+      listEl.scrollTop -= listRect.top - itemRect.top + 6;
+    }
+  }, [slashMenuState?.selectedIndex, slashMenuState?.query]);
+
+  // Click outside to dismiss floating slash menu
+  useEffect(() => {
+    if (!slashMenuState) return;
+
+    const handlePointerDown = (e: PointerEvent) => {
+      const target = e.target as Node | null;
+      if (!target) return;
+      if (
+        slashMenuContainerRef.current &&
+        slashMenuContainerRef.current.contains(target)
+      ) {
+        return;
+      }
+      const activeInput = blockInputRefs.current[slashMenuState.blockId];
+      if (activeInput && activeInput.contains(target)) {
+        return;
+      }
+      setSlashMenuState(null);
+    };
+
+    document.addEventListener('pointerdown', handlePointerDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+    };
+  }, [slashMenuState]);
+
+  // Auto-scroll for wiki menu
+  useEffect(() => {
+    if (!wikiMenuState) return;
+    const listEl = wikiListRef.current;
+    const itemEl = wikiItemRefs.current[wikiMenuState.selectedIndex];
+    if (!listEl || !itemEl) return;
+
+    const listRect = listEl.getBoundingClientRect();
+    const itemRect = itemEl.getBoundingClientRect();
+
+    if (itemRect.bottom > listRect.bottom) {
+      listEl.scrollTop += itemRect.bottom - listRect.bottom + 6;
+    } else if (itemRect.top < listRect.top) {
+      listEl.scrollTop -= listRect.top - itemRect.top + 6;
+    }
+  }, [wikiMenuState?.selectedIndex, wikiMenuState?.query]);
+
+  // Auto-scroll for tag menu
+  useEffect(() => {
+    if (!tagMenuState) return;
+    const listEl = tagListRef.current;
+    const itemEl = tagItemRefs.current[tagMenuState.selectedIndex];
+    if (!listEl || !itemEl) return;
+
+    const listRect = listEl.getBoundingClientRect();
+    const itemRect = itemEl.getBoundingClientRect();
+
+    if (itemRect.bottom > listRect.bottom) {
+      listEl.scrollTop += itemRect.bottom - listRect.bottom + 6;
+    } else if (itemRect.top < listRect.top) {
+      listEl.scrollTop -= listRect.top - itemRect.top + 6;
+    }
+  }, [tagMenuState?.selectedIndex, tagMenuState?.query]);
+
+  // Auto-scroll for callout menu
+  useEffect(() => {
+    if (!calloutMenuState) return;
+    const listEl = calloutListRef.current;
+    const itemEl = calloutItemRefs.current[calloutMenuState.selectedIndex];
+    if (!listEl || !itemEl) return;
+
+    const listRect = listEl.getBoundingClientRect();
+    const itemRect = itemEl.getBoundingClientRect();
+
+    if (itemRect.bottom > listRect.bottom) {
+      listEl.scrollTop += itemRect.bottom - listRect.bottom + 6;
+    } else if (itemRect.top < listRect.top) {
+      listEl.scrollTop -= listRect.top - itemRect.top + 6;
+    }
+  }, [calloutMenuState?.selectedIndex, calloutMenuState?.query]);
   const [mediaModalTarget, setMediaModalTarget] = useState<
     | { mode: 'cover' }
     | { mode: 'single-block'; blockId: string }
@@ -544,20 +796,42 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
       const targetBlock = blocks[index];
       if (!targetBlock) return;
 
-      const cleanedContent = targetBlock.content.replace(/(?:^|\s)\/[a-zA-Z0-9_-]*$/, '').trim();
+      let beforeSlash = targetBlock.content;
+      let afterSlash = '';
 
-      if (!cleanedContent && targetBlock.type === 'paragraph') {
+      if (
+        slashMenuState &&
+        slashMenuState.blockId === targetBlock.id &&
+        slashMenuState.slashIndex >= 0 &&
+        slashMenuState.slashIndex < targetBlock.content.length
+      ) {
+        beforeSlash = targetBlock.content.slice(0, slashMenuState.slashIndex);
+        if (beforeSlash.endsWith(' ')) {
+          beforeSlash = beforeSlash.slice(0, -1);
+        }
+        afterSlash = targetBlock.content
+          .slice(slashMenuState.slashIndex + 1 + slashMenuState.query.length)
+          .trimStart();
+      } else {
+        beforeSlash = targetBlock.content.replace(/(?:^|\s)\/[^\s/]*$/, '').trimEnd();
+      }
+
+      const defaultBlockContent =
+        type === 'math'
+          ? 'RT_{60} = \\frac{0.161 \\cdot V}{S \\cdot \\alpha}'
+          : type === 'mermaid'
+          ? 'graph LR\n  A[Obsidian] --> B(Folio)\n  B --> C[Gallery]'
+          : type === 'callout'
+          ? t('plate.default.callout_body')
+          : '';
+
+      const contentToApply = afterSlash || defaultBlockContent;
+
+      if (!beforeSlash.trim() && targetBlock.type === 'paragraph') {
         const patched: PlateBlock = {
           ...targetBlock,
           type,
-          content:
-            type === 'math'
-              ? 'RT_{60} = \\frac{0.161 \\cdot V}{S \\cdot \\alpha}'
-              : type === 'mermaid'
-              ? 'graph LR\n  A[Obsidian] --> B(Folio)\n  B --> C[Gallery]'
-              : type === 'callout'
-              ? t('plate.default.callout_body')
-              : '',
+          content: contentToApply,
           calloutVariant: type === 'callout' ? 'note' : undefined,
           calloutTitle: type === 'callout' ? t('plate.default.callout_title') : undefined,
           tableRows:
@@ -570,7 +844,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
               : undefined,
           listItems:
             type === 'ul' || type === 'ol'
-              ? [{ text: '', checked: extraPatch.listItems?.[0]?.checked }]
+              ? [{ text: afterSlash, checked: extraPatch.listItems?.[0]?.checked }]
               : undefined,
           mediaUrl:
             type === 'media'
@@ -603,14 +877,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
         const newBlock: PlateBlock = {
           id: newId,
           type,
-          content:
-            type === 'math'
-              ? 'RT_{60} = \\frac{0.161 \\cdot V}{S \\cdot \\alpha}'
-              : type === 'mermaid'
-              ? 'graph LR\n  A[Obsidian] --> B(Folio)\n  B --> C[Gallery]'
-              : type === 'callout'
-              ? t('plate.default.callout_body')
-              : '',
+          content: contentToApply,
           direction,
           calloutVariant: type === 'callout' ? 'note' : undefined,
           calloutTitle: type === 'callout' ? t('plate.default.callout_title') : undefined,
@@ -624,7 +891,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
               : undefined,
           listItems:
             type === 'ul' || type === 'ol'
-              ? [{ text: '', checked: extraPatch.listItems?.[0]?.checked }]
+              ? [{ text: afterSlash, checked: extraPatch.listItems?.[0]?.checked }]
               : undefined,
           mediaUrl:
             type === 'media'
@@ -638,7 +905,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
 
         setBlocks((prev) => {
           const next = [...prev];
-          next[index] = { ...next[index], content: cleanedContent };
+          next[index] = { ...next[index], content: beforeSlash };
           next.splice(index + 1, 0, newBlock);
           return next;
         });
@@ -650,7 +917,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
         }
       }
     },
-    [blocks, closeAllAutocompleteMenus, direction, focusBlock, isLockedByOther]
+    [blocks, closeAllAutocompleteMenus, direction, focusBlock, isLockedByOther, slashMenuState]
   );
 
   const slashCommands: SlashCommandItem[] = [
@@ -869,8 +1136,17 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
       )
     : [];
 
-  const handleBlockTextChange = (block: PlateBlock, index: number, val: string) => {
+  const handleBlockTextChange = (
+    block: PlateBlock,
+    index: number,
+    val: string,
+    textareaEl?: HTMLTextAreaElement | null
+  ) => {
     if (isLockedByOther) return;
+
+    const textarea = textareaEl || (blockInputRefs.current[block.id] as HTMLTextAreaElement | null);
+    const cursorPos = textarea ? textarea.selectionStart : val.length;
+    const textBeforeCursor = val.slice(0, cursorPos);
 
     if (
       block.type === 'paragraph' ||
@@ -1056,18 +1332,49 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
       setWikiMenuState(null);
     }
 
-    const slashMatch = val.match(/(?:^|\s)\/([a-zA-Z0-9_-]*)$/);
+    const slashMatch =
+      textBeforeCursor.match(/(?:^|\s|[([{"'«،,.:;!?-])\/([^\s/]*)$/) ||
+      textBeforeCursor.match(/\/([^\s/]*)$/);
+
     if (slashMatch) {
-      setSlashMenuState({
-        blockId: block.id,
-        blockIndex: index,
-        query: slashMatch[1] || '',
-        selectedIndex: 0,
-      });
-      setTagMenuState(null);
-      return;
+      const slashIndex = textBeforeCursor.lastIndexOf('/');
+      const isDismissed =
+        dismissedSlashRef.current &&
+        dismissedSlashRef.current.blockId === block.id &&
+        dismissedSlashRef.current.slashIndex === slashIndex;
+
+      if (!isDismissed) {
+        const query = slashMatch[1] || '';
+        const isRtl =
+          block.direction === 'RTL' ||
+          (block.direction !== 'LTR' && direction === 'RTL');
+
+        const pos = textarea
+          ? computeSlashMenuPosition(textarea, slashIndex + 1, isRtl)
+          : { top: 32, left: 8 };
+
+        setSlashMenuState({
+          blockId: block.id,
+          blockIndex: index,
+          query,
+          selectedIndex: 0,
+          slashIndex,
+          position: pos,
+        });
+        setTagMenuState(null);
+        return;
+      }
     } else if (slashMenuState?.blockId === block.id) {
       setSlashMenuState(null);
+    }
+
+    if (
+      dismissedSlashRef.current &&
+      dismissedSlashRef.current.blockId === block.id &&
+      (val.charAt(dismissedSlashRef.current.slashIndex) !== '/' ||
+        dismissedSlashRef.current.slashIndex >= val.length)
+    ) {
+      dismissedSlashRef.current = null;
     }
 
     const tagMatch = val.match(/(?:^|\s)#([A-Za-z0-9_/-]+)$/);
@@ -1174,31 +1481,40 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
     if (slashMenuState && slashMenuState.blockId === block.id) {
       if (e.key === 'ArrowDown') {
         e.preventDefault();
-        setSlashMenuState((prev) =>
-          prev
-            ? {
-                ...prev,
-                selectedIndex:
-                  filteredSlashCommands.length > 0
-                    ? (prev.selectedIndex + 1) % filteredSlashCommands.length
-                    : 0,
-              }
-            : null
-        );
+        setSlashMenuState((prev) => {
+          if (!prev) return null;
+          const total = filteredSlashCommands.length;
+          if (total === 0) return prev;
+          return {
+            ...prev,
+            selectedIndex: (prev.selectedIndex + 1) % total,
+          };
+        });
         return;
       }
       if (e.key === 'ArrowUp') {
         e.preventDefault();
+        setSlashMenuState((prev) => {
+          if (!prev) return null;
+          const total = filteredSlashCommands.length;
+          if (total === 0) return prev;
+          return {
+            ...prev,
+            selectedIndex: (prev.selectedIndex - 1 + total) % total,
+          };
+        });
+        return;
+      }
+      if (e.key === 'Home') {
+        e.preventDefault();
+        setSlashMenuState((prev) => (prev ? { ...prev, selectedIndex: 0 } : null));
+        return;
+      }
+      if (e.key === 'End') {
+        e.preventDefault();
         setSlashMenuState((prev) =>
           prev
-            ? {
-                ...prev,
-                selectedIndex:
-                  filteredSlashCommands.length > 0
-                    ? (prev.selectedIndex - 1 + filteredSlashCommands.length) %
-                      filteredSlashCommands.length
-                    : 0,
-              }
+            ? { ...prev, selectedIndex: Math.max(0, filteredSlashCommands.length - 1) }
             : null
         );
         return;
@@ -1215,6 +1531,11 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
       }
       if (e.key === 'Escape') {
         e.preventDefault();
+        e.stopPropagation();
+        dismissedSlashRef.current = {
+          blockId: slashMenuState.blockId,
+          slashIndex: slashMenuState.slashIndex,
+        };
         setSlashMenuState(null);
         return;
       }
@@ -2526,6 +2847,8 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                               blockIndex: index + 1,
                               query: '',
                               selectedIndex: 0,
+                              slashIndex: 0,
+                              position: { top: 32, left: direction === 'RTL' ? 8 : 8 },
                             });
                             setTimeout(() => focusBlock(newId, 'end'), 10);
                           }}
@@ -2713,8 +3036,15 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                               } else if (selectionRange?.blockId === block.id) {
                                 setSelectionRange(null);
                               }
+                              if (slashMenuState && slashMenuState.blockId === block.id) {
+                                const textBefore = targetEl.value.slice(0, s);
+                                const slashMatch = textBefore.match(/\/([^\s/]*)$/);
+                                if (!slashMatch) {
+                                  setSlashMenuState(null);
+                                }
+                              }
                             }}
-                            onChange={(val) => handleBlockTextChange(block, index, val)}
+                            onChange={(val, e) => handleBlockTextChange(block, index, val, e.target)}
                             onKeyDown={(e) => handleBlockKeyDown(e, block, index)}
                             placeholder={
                               isFocused || blocks.length === 1
@@ -2814,7 +3144,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                           disabled={isLockedByOther}
                           value={block.content}
                           onFocus={() => setFocusedBlockId(block.id)}
-                          onChange={(val) => handleBlockTextChange(block, index, val)}
+                          onChange={(val, e) => handleBlockTextChange(block, index, val, e.target)}
                           onKeyDown={(e) => handleBlockKeyDown(e, block, index)}
                           className="text-sm text-[#1E293B] dark:text-[#E2E8F0] leading-relaxed"
                         />
@@ -3196,61 +3526,89 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                     {/* FLOATING `/` SLASH COMMAND MENU */}
                     {slashMenuState && slashMenuState.blockId === block.id && (
                       <div
-                        dir="rtl"
-                        className="absolute left-0 top-full mt-1.5 z-50 w-80 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] shadow-2xl overflow-hidden font-sans-ui"
+                        ref={slashMenuContainerRef}
+                        dir={blockDir}
+                        id="slash-command-menu"
+                        role="listbox"
+                        aria-label="دستورات فرمت و محتوا"
+                        tabIndex={-1}
+                        style={{
+                          top: `${slashMenuState.position.top}px`,
+                          left: `${slashMenuState.position.left}px`,
+                        }}
+                        className="absolute z-50 w-80 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] shadow-2xl overflow-hidden font-sans-ui transition-[top,left] duration-75"
                       >
-                        <div className="max-h-64 overflow-y-auto p-1.5 space-y-0.5">
-                          {filteredSlashCommands.map((cmd, cIdx) => {
-                            const IconComp = cmd.icon;
-                            const isSelected = cIdx === slashMenuState.selectedIndex;
-                            return (
-                              <button
-                                key={cmd.id}
-                                type="button"
-                                onMouseEnter={() =>
-                                  setSlashMenuState((prev) =>
-                                    prev ? { ...prev, selectedIndex: cIdx } : null
-                                  )
-                                }
-                                onClick={() => cmd.action(index)}
-                                className={`w-full text-right px-2.5 py-2 rounded-lg flex items-center justify-between gap-3 transition-colors ${
-                                  isSelected
-                                    ? 'bg-[#1E40AF] text-white'
-                                    : 'hover:bg-[#F1F5F9] dark:hover:bg-[#111A2E] text-[#0F172A] dark:text-[#F1F5F9]'
-                                }`}
-                              >
-                                <div className="flex items-center gap-2.5 min-w-0">
-                                  <IconComp
-                                    className={`w-4 h-4 shrink-0 ${
-                                      isSelected ? 'text-white' : 'text-[#1E40AF] dark:text-[#38BDF8]'
-                                    }`}
-                                  />
-                                  <div className="truncate text-right">
-                                    <div className="text-xs font-medium truncate">
-                                      {cmd.label}
-                                    </div>
-                                    <div
-                                      className={`text-[11px] truncate ${
-                                        isSelected ? 'text-white/80' : 'text-[#64748B]'
+                        <div
+                          ref={slashListRef}
+                          role="presentation"
+                          className="max-h-64 overflow-y-auto p-1.5 space-y-0.5 scroll-smooth overscroll-contain"
+                        >
+                          {filteredSlashCommands.length === 0 ? (
+                            <div className="px-3 py-4 text-center text-xs text-[#64748B]">
+                              {t('common.no_results') || 'دستوری یافت نشد'}
+                            </div>
+                          ) : (
+                            filteredSlashCommands.map((cmd, cIdx) => {
+                              const IconComp = cmd.icon;
+                              const isSelected = cIdx === slashMenuState.selectedIndex;
+                              return (
+                                <button
+                                  key={cmd.id}
+                                  id={`slash-cmd-${cmd.id}`}
+                                  role="option"
+                                  aria-selected={isSelected}
+                                  ref={(el) => {
+                                    slashItemRefs.current[cIdx] = el;
+                                  }}
+                                  type="button"
+                                  onMouseDown={(e) => e.preventDefault()}
+                                  onMouseEnter={() =>
+                                    setSlashMenuState((prev) =>
+                                      prev ? { ...prev, selectedIndex: cIdx } : null
+                                    )
+                                  }
+                                  onClick={() => cmd.action(index)}
+                                  className={`w-full ${
+                                    blockDir === 'rtl' ? 'text-right' : 'text-left'
+                                  } px-2.5 py-2 rounded-lg flex items-center justify-between gap-3 transition-colors ${
+                                    isSelected
+                                      ? 'bg-[#1E40AF] text-white'
+                                      : 'hover:bg-[#F1F5F9] dark:hover:bg-[#111A2E] text-[#0F172A] dark:text-[#F1F5F9]'
+                                  }`}
+                                >
+                                  <div className="flex items-center gap-2.5 min-w-0">
+                                    <IconComp
+                                      className={`w-4 h-4 shrink-0 ${
+                                        isSelected ? 'text-white' : 'text-[#1E40AF] dark:text-[#38BDF8]'
                                       }`}
-                                    >
-                                      {cmd.description}
+                                    />
+                                    <div className={`truncate ${blockDir === 'rtl' ? 'text-right' : 'text-left'}`}>
+                                      <div className="text-xs font-medium truncate">
+                                        {cmd.label}
+                                      </div>
+                                      <div
+                                        className={`text-[11px] truncate ${
+                                          isSelected ? 'text-white/80' : 'text-[#64748B]'
+                                        }`}
+                                      >
+                                        {cmd.description}
+                                      </div>
                                     </div>
                                   </div>
-                                </div>
-                                <span
-                                  className={`text-[10px]  px-1.5 py-0.5 rounded shrink-0 ${
-                                    isSelected
-                                      ? 'bg-white/20 text-white'
-                                      : 'bg-[#E2E8F0] dark:bg-[#1E293B] text-[#64748B]'
-                                  }`}
-                                  dir="ltr"
-                                >
-                                  {cmd.shortcut}
-                                </span>
-                              </button>
-                            );
-                          })}
+                                  <span
+                                    className={`text-[10px] px-1.5 py-0.5 rounded shrink-0 ${
+                                      isSelected
+                                        ? 'bg-white/20 text-white'
+                                        : 'bg-[#E2E8F0] dark:bg-[#1E293B] text-[#64748B]'
+                                    }`}
+                                    dir="ltr"
+                                  >
+                                    {cmd.shortcut}
+                                  </span>
+                                </button>
+                              );
+                            })
+                          )}
                         </div>
                       </div>
                     )}
@@ -3341,13 +3699,17 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                         dir="rtl"
                         className="absolute left-0 top-full mt-1.5 z-50 w-80 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] shadow-2xl overflow-hidden font-sans-ui"
                       >
-                        <div className="max-h-56 overflow-y-auto p-1.5 space-y-0.5">
+                        <div ref={wikiListRef} className="max-h-56 overflow-y-auto p-1.5 space-y-0.5 scroll-smooth">
                           {filteredWikiPosts.map((target, wIdx) => {
                             const isSelected = wIdx === wikiMenuState.selectedIndex;
                             return (
                               <button
                                 key={target.id}
+                                ref={(el) => {
+                                  wikiItemRefs.current[wIdx] = el;
+                                }}
                                 type="button"
+                                onMouseDown={(e) => e.preventDefault()}
                                 onMouseEnter={() =>
                                   setWikiMenuState((prev) =>
                                     prev ? { ...prev, selectedIndex: wIdx } : null
@@ -3376,13 +3738,17 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                         dir="rtl"
                         className="absolute left-0 top-full mt-1.5 z-50 w-64 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] shadow-2xl overflow-hidden font-sans-ui"
                       >
-                        <div className="max-h-48 overflow-y-auto p-1 space-y-0.5">
+                        <div ref={tagListRef} className="max-h-48 overflow-y-auto p-1 space-y-0.5 scroll-smooth">
                           {filteredTags.map((tagItem, tIdx) => {
                             const isSelected = tIdx === tagMenuState.selectedIndex;
                             return (
                               <button
                                 key={tagItem.id}
+                                ref={(el) => {
+                                  tagItemRefs.current[tIdx] = el;
+                                }}
                                 type="button"
+                                onMouseDown={(e) => e.preventDefault()}
                                 onMouseEnter={() =>
                                   setTagMenuState((prev) =>
                                     prev ? { ...prev, selectedIndex: tIdx } : null
@@ -3403,6 +3769,7 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                           {filteredTags.length === 0 && tagMenuState.query && (
                             <button
                               type="button"
+                              onMouseDown={(e) => e.preventDefault()}
                               onClick={() => insertHashtagIntoBlock(block.id, tagMenuState.query)}
                               className="w-full text-right px-2.5 py-1.5 rounded-lg bg-[#1E40AF] text-white text-xs flex items-center gap-2"
                             >
@@ -3420,13 +3787,17 @@ export const PlateEditorView: React.FC<PlateEditorViewProps> = ({
                         dir="rtl"
                         className="absolute left-0 top-full mt-1.5 z-50 w-72 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] shadow-2xl overflow-hidden font-sans-ui"
                       >
-                        <div className="max-h-56 overflow-y-auto p-1 space-y-0.5">
+                        <div ref={calloutListRef} className="max-h-56 overflow-y-auto p-1 space-y-0.5 scroll-smooth">
                           {filteredCalloutVariants.map((c, cIdx) => {
                             const isSelected = cIdx === calloutMenuState.selectedIndex;
                             return (
                               <button
                                 key={c.variant}
+                                ref={(el) => {
+                                  calloutItemRefs.current[cIdx] = el;
+                                }}
                                 type="button"
+                                onMouseDown={(e) => e.preventDefault()}
                                 onMouseEnter={() =>
                                   setCalloutMenuState((prev) =>
                                     prev ? { ...prev, selectedIndex: cIdx } : null
