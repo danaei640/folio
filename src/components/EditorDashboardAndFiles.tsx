@@ -427,14 +427,48 @@ export const EditorDashboardView: React.FC<EditorDashboardProps> = ({
           {t('common.loading')}
         </div>
       ) : posts.length === 0 ? (
-        <div className="rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/70 dark:bg-[#111A2E] px-5 py-12 text-center space-y-1.5">
-          <h3 className="text-sm font-serif-display font-semibold text-[#0F172A] dark:text-[#F8FAFC]">
-            {t('editor.empty.title')}
-          </h3>
-          <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
-            {t('editor.empty.desc')}
-          </p>
-        </div>
+        !searchQuery && statusFilter === 'ALL' && Object.keys(fieldFilters).length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-[#CBD5E1] dark:border-[#1E293B] bg-[#F1F5F9]/50 dark:bg-[#111A2E]/50 px-6 py-14 text-center space-y-4 max-w-xl mx-auto my-4 font-sans-ui">
+            <div className="w-14 h-14 rounded-2xl bg-[#1E40AF]/10 dark:bg-[#38BDF8]/10 text-[#1E40AF] dark:text-[#38BDF8] flex items-center justify-center mx-auto shadow-xs">
+              <Plus className="w-7 h-7" />
+            </div>
+            <div className="space-y-1.5">
+              <h3 className="text-base font-serif-display font-bold text-[#0F172A] dark:text-[#F8FAFC]">
+                {t('editor.empty_fresh.title')}
+              </h3>
+              <p className="text-xs text-[#64748B] dark:text-[#94A3B8] leading-relaxed max-w-md mx-auto">
+                {t('editor.empty_fresh.desc')}
+              </p>
+            </div>
+            <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
+              <button
+                type="button"
+                onClick={onCreateNewPost}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#1E40AF] text-white text-xs font-semibold hover:bg-[#1E3A8A] transition-colors shadow-xs"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>{t('editor.empty_fresh.new_post')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={onOpenObsidianModal}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-[#CBD5E1] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-xs font-semibold text-[#0F172A] dark:text-[#F8FAFC] hover:border-[#1E40AF] transition-colors"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                <span>{t('editor.empty_fresh.import_obsidian')}</span>
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/70 dark:bg-[#111A2E] px-5 py-12 text-center space-y-1.5">
+            <h3 className="text-sm font-serif-display font-semibold text-[#0F172A] dark:text-[#F8FAFC]">
+              {t('editor.empty.title')}
+            </h3>
+            <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+              {t('editor.empty.desc')}
+            </p>
+          </div>
+        )
       ) : (
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {posts.map((post) => {
@@ -805,6 +839,30 @@ export const EditorFilesView: React.FC<EditorFilesViewProps> = ({
                 <tr>
                   <td colSpan={6} className="py-10 text-center text-[#64748B]">
                     {t('common.loading')}
+                  </td>
+                </tr>
+              ) : filesPagination.visibleItems.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="py-14 px-4 text-center">
+                    <div className="max-w-md mx-auto space-y-3 font-sans-ui">
+                      <div className="w-12 h-12 rounded-2xl bg-[#1E40AF]/10 dark:bg-[#38BDF8]/10 text-[#1E40AF] dark:text-[#38BDF8] flex items-center justify-center mx-auto shadow-xs">
+                        <Upload className="w-6 h-6" />
+                      </div>
+                      <div className="text-sm font-serif-display font-bold text-[#0F172A] dark:text-[#F8FAFC]">
+                        {t('files.empty.title')}
+                      </div>
+                      <p className="text-xs text-[#64748B] dark:text-[#94A3B8] leading-relaxed">
+                        {t('files.empty.desc')}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => fileInputRef.current?.click()}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#1E40AF] text-white text-xs font-semibold hover:bg-[#1E3A8A] transition-colors shadow-xs"
+                      >
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>{t('files.upload_btn')}</span>
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ) : (

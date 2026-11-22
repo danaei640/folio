@@ -62,6 +62,31 @@ export const AuthLoginView: React.FC<AuthLoginViewProps> = ({
   const [password, setPassword] = useState('admin123');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [availablePresets, setAvailablePresets] = useState<
+    Array<{ username: string; role: 'ADMIN' | 'EDITOR'; displayName: string; passwordHint: string }>
+  >([
+    {
+      username: 'admin',
+      role: 'ADMIN',
+      displayName: `${t('app.role.admin')} (@admin)`,
+      passwordHint: 'admin123',
+    },
+  ]);
+
+  useEffect(() => {
+    let cancelled = false;
+    apiFetch('/api/auth/presets')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled && data?.presets && Array.isArray(data.presets) && data.presets.length > 0) {
+          setAvailablePresets(data.presets);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -117,44 +142,37 @@ export const AuthLoginView: React.FC<AuthLoginViewProps> = ({
         </div>
 
         {/* One-Click Seeded Credential Presets */}
-        <div className="p-3.5 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] space-y-2">
-          <div className="text-[11px] font-medium text-[#64748B]">
-            {t('auth.page.presets_label')}
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setUsername('admin');
-                setPassword('admin123');
-              }}
-              className="px-2.5 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] hover:border-[#1E40AF] dark:hover:border-[#38BDF8] text-right transition-colors"
+        {availablePresets.length > 0 && (
+          <div className="p-3.5 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] space-y-2">
+            <div className="text-[11px] font-medium text-[#64748B]">
+              {t('auth.page.presets_label')}
+            </div>
+            <div
+              className={`grid ${
+                availablePresets.length === 1 ? 'grid-cols-1' : 'grid-cols-2'
+              } gap-2`}
             >
-              <div className="text-xs font-semibold text-[#0F172A] dark:text-[#F1F5F9]">
-                {t('app.role.admin')} (@admin)
-              </div>
-              <div className="text-[10px]  text-[#64748B]" dir="ltr">
-                admin123
-              </div>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setUsername('elena');
-                setPassword('editor123');
-              }}
-              className="px-2.5 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] hover:border-[#1E40AF] dark:hover:border-[#38BDF8] text-right transition-colors"
-            >
-              <div className="text-xs font-semibold text-[#0F172A] dark:text-[#F1F5F9]">
-                {t('app.role.editor')} (@elena)
-              </div>
-              <div className="text-[10px]  text-[#64748B]" dir="ltr">
-                editor123
-              </div>
-            </button>
+              {availablePresets.map((preset) => (
+                <button
+                  key={preset.username}
+                  type="button"
+                  onClick={() => {
+                    setUsername(preset.username);
+                    setPassword(preset.passwordHint);
+                  }}
+                  className="px-2.5 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] hover:border-[#1E40AF] dark:hover:border-[#38BDF8] text-right transition-colors"
+                >
+                  <div className="text-xs font-semibold text-[#0F172A] dark:text-[#F1F5F9]">
+                    {preset.displayName}
+                  </div>
+                  <div className="text-[10px] text-[#64748B]" dir="ltr">
+                    {preset.passwordHint}
+                  </div>
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-1.5">
@@ -1187,7 +1205,14 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E2E8F0] dark:divide-[#1E293B]">
-                  {usersPagination.visibleItems.map((u) => (
+                  {usersPagination.visibleItems.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="py-8 text-center text-[#64748B]">
+                        {t('admin.users.empty')}
+                      </td>
+                    </tr>
+                  ) : (
+                    usersPagination.visibleItems.map((u) => (
                     <tr key={u.id} className="hover:bg-[#F1F5F9]/50 dark:hover:bg-[#111A2E]/50">
                       <td className="py-2.5 px-4  font-medium" dir="ltr">
                         @{u.username}
@@ -1236,7 +1261,8 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
                         )}
                       </td>
                     </tr>
-                  ))}
+                  ))
+                )}
                 </tbody>
               </table>
               <div className="px-4 py-3 border-t border-[#E2E8F0] dark:border-[#1E293B]">
@@ -1416,7 +1442,14 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E2E8F0] dark:divide-[#1E293B]">
-                  {fieldsPagination.visibleItems.map((f) => (
+                  {fieldsPagination.visibleItems.length === 0 ? (
+                    <tr>
+                      <td colSpan={4} className="py-8 text-center text-[#64748B]">
+                        {t('admin.fields.empty')}
+                      </td>
+                    </tr>
+                  ) : (
+                    fieldsPagination.visibleItems.map((f) => (
                     <tr key={f.id}>
                       <td className="py-2.5 px-4 font-medium">{f.label}</td>
                       <td className="py-2.5 px-4  text-[#64748B]" dir="ltr">
@@ -1436,7 +1469,8 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
                         )}
                       </td>
                     </tr>
-                  ))}
+                  ))
+                )}
                 </tbody>
               </table>
               <div className="px-4 py-3 border-t border-[#E2E8F0] dark:border-[#1E293B]">
@@ -1464,7 +1498,12 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
                 </span>
               </div>
               <div className="space-y-2.5">
-                {tagsPagination.visibleItems.map((tagItem) => {
+                {tagsPagination.visibleItems.length === 0 ? (
+                  <div className="p-8 text-center text-xs text-[#64748B] rounded-xl border border-dashed border-[#E2E8F0] dark:border-[#1E293B]">
+                    {t('admin.tags.empty')}
+                  </div>
+                ) : (
+                  tagsPagination.visibleItems.map((tagItem) => {
                   const isEditingThis = editingTagId === tagItem.id;
                   return (
                     <div
@@ -1529,7 +1568,8 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
                       )}
                     </div>
                   );
-                })}
+                })
+              )}
               </div>
               <PaginationControls
                 page={tagsPagination.page}
@@ -1648,7 +1688,15 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#E2E8F0] dark:divide-[#1E293B]">
-                      {topPostsPagination.visibleItems.map((tp) => (
+                      {topPostsPagination.visibleItems.length === 0 ? (
+                        <tr>
+                          <td colSpan={7} className="py-12 text-center text-[#64748B]">
+                            <Cookie className="w-6 h-6 mx-auto mb-2 opacity-40 text-[#1E40AF] dark:text-[#38BDF8]" />
+                            <span>{t('admin.analytics.empty')}</span>
+                          </td>
+                        </tr>
+                      ) : (
+                        topPostsPagination.visibleItems.map((tp) => (
                         <tr key={tp.postId} className="hover:bg-[#F1F5F9]/50 dark:hover:bg-[#111A2E]/50">
                           <td className="py-2.5 px-4 font-serif-display font-bold text-sm">
                             {tp.title}
@@ -1674,7 +1722,8 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
                             {t('common.percent', { val: toPersianDigits(tp.avgScrollPct) })}
                           </td>
                         </tr>
-                      ))}
+                      ))
+                    )}
                     </tbody>
                   </table>
                 </div>

@@ -28,6 +28,8 @@ import {
   Check,
   List,
   HelpCircle,
+  PenTool,
+  Lock,
 } from 'lucide-react';
 import type {
   FieldDefinition,
@@ -2158,22 +2160,61 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                   {t('common.loading_archive')}
                 </div>
               ) : archiveTotal === 0 ? (
-                <div className="py-16 text-center rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/40 dark:bg-[#111A2E]/40 space-y-3 font-sans-ui">
-                  <BookOpen className="w-7 h-7 text-[#64748B] mx-auto opacity-60" />
-                  <div className="text-base font-serif-display font-medium">
-                    {t('posts.empty.title')}
+                !archiveSearchQuery &&
+                !heroSearchQuery &&
+                selectedType === 'ALL' &&
+                selectedTag === 'ALL' &&
+                Object.keys(dynamicFilters).length === 0 ? (
+                  <div className="py-16 px-6 text-center rounded-2xl border border-dashed border-[#CBD5E1] dark:border-[#1E293B] bg-[#F1F5F9]/50 dark:bg-[#111A2E]/50 space-y-4 font-sans-ui max-w-2xl mx-auto my-4">
+                    <div className="w-14 h-14 rounded-2xl bg-[#1E40AF]/10 dark:bg-[#38BDF8]/10 text-[#1E40AF] dark:text-[#38BDF8] flex items-center justify-center mx-auto shadow-xs">
+                      <BookOpen className="w-7 h-7" />
+                    </div>
+                    <div className="space-y-1.5">
+                      <h3 className="text-lg font-serif-display font-bold text-[#0F172A] dark:text-[#F8FAFC]">
+                        {t('posts.empty_fresh.title')}
+                      </h3>
+                      <p className="text-xs text-[#475569] dark:text-[#94A3B8] leading-relaxed max-w-lg mx-auto">
+                        {t('posts.empty_fresh.desc')}
+                      </p>
+                    </div>
+                    <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
+                      <a
+                        href="/editor"
+                        className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#1E40AF] text-white text-xs font-semibold hover:bg-[#1E3A8A] transition-colors shadow-xs"
+                      >
+                        <PenTool className="w-3.5 h-3.5" />
+                        <span>{t('posts.empty_fresh.cta_editor')}</span>
+                      </a>
+                      <a
+                        href="/auth"
+                        className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-[#CBD5E1] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-xs font-semibold text-[#0F172A] dark:text-[#F8FAFC] hover:border-[#1E40AF] transition-colors"
+                      >
+                        <Lock className="w-3.5 h-3.5" />
+                        <span>{t('posts.empty_fresh.cta_login')}</span>
+                      </a>
+                    </div>
+                    <p className="text-[11px] text-[#64748B] dark:text-[#64748B] pt-2" dir="ltr">
+                      Tip: Run <code className="px-1.5 py-0.5 rounded bg-[#E2E8F0] dark:bg-[#1E293B] text-[#1E40AF] dark:text-[#38BDF8] font-mono">pnpm run dev:mock</code> or <code className="px-1.5 py-0.5 rounded bg-[#E2E8F0] dark:bg-[#1E293B] text-[#1E40AF] dark:text-[#38BDF8] font-mono">pnpm run seed</code> to populate test data.
+                    </p>
                   </div>
-                  <p className="text-xs text-[#64748B] max-w-md mx-auto">
-                    {t('posts.empty.desc')}
-                  </p>
-                  <button
-                    type="button"
-                    onClick={resetAllFilters}
-                    className="px-4 py-2 rounded-md bg-[#1E40AF] text-white text-xs font-medium hover:bg-[#1E3A8A]"
-                  >
-                    {t('common.clear_all')}
-                  </button>
-                </div>
+                ) : (
+                  <div className="py-16 text-center rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/40 dark:bg-[#111A2E]/40 space-y-3 font-sans-ui">
+                    <BookOpen className="w-7 h-7 text-[#64748B] mx-auto opacity-60" />
+                    <div className="text-base font-serif-display font-medium">
+                      {t('posts.empty.title')}
+                    </div>
+                    <p className="text-xs text-[#64748B] max-w-md mx-auto">
+                      {t('posts.empty.desc')}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={resetAllFilters}
+                      className="px-4 py-2 rounded-md bg-[#1E40AF] text-white text-xs font-medium hover:bg-[#1E3A8A]"
+                    >
+                      {t('common.clear_all')}
+                    </button>
+                  </div>
+                )
               ) : (
                 <>
                   <div

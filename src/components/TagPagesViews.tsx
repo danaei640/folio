@@ -394,69 +394,114 @@ export const TagsDirectoryView: React.FC<TagsDirectoryViewProps> = ({
         </div>
       </section>
 
-      {/* Editorial Glossary Cards Grid */}
-      <section className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {tagsPagination.visibleItems.map((tag) => (
-          <article
-            key={tag.id}
-            onClick={() => onOpenTag(tag.name)}
-            className="group cursor-pointer rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#111A2E] hover:border-[#1E40AF] dark:hover:border-[#38BDF8] p-6 transition-all flex flex-col justify-between gap-5 shadow-2xs"
+      {/* Editorial Glossary Cards Grid or Empty State */}
+      {enrichedTagEntries.length === 0 ? (
+        <div className="py-16 px-6 text-center rounded-2xl border border-dashed border-[#CBD5E1] dark:border-[#1E293B] bg-[#F1F5F9]/50 dark:bg-[#111A2E]/50 space-y-4 font-sans-ui max-w-xl mx-auto my-6">
+          <div className="w-14 h-14 rounded-2xl bg-[#1E40AF]/10 dark:bg-[#38BDF8]/10 text-[#1E40AF] dark:text-[#38BDF8] flex items-center justify-center mx-auto shadow-xs">
+            <Hash className="w-7 h-7" />
+          </div>
+          <div className="space-y-1.5">
+            <h3 className="text-lg font-serif-display font-bold text-[#0F172A] dark:text-[#F8FAFC]">
+              {t('tags.empty_fresh.title')}
+            </h3>
+            <p className="text-xs text-[#475569] dark:text-[#94A3B8] leading-relaxed max-w-md mx-auto">
+              {t('tags.empty_fresh.desc')}
+            </p>
+          </div>
+          <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
+            <button
+              type="button"
+              onClick={onBackToPosts}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#1E40AF] text-white text-xs font-semibold hover:bg-[#1E3A8A] transition-colors shadow-xs"
+            >
+              <ArrowRight className="w-3.5 h-3.5" />
+              <span>{t('reader.back_to_posts')}</span>
+            </button>
+          </div>
+        </div>
+      ) : filteredAndSortedTags.length === 0 ? (
+        <div className="py-16 px-6 text-center rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/40 dark:bg-[#111A2E]/40 space-y-3 font-sans-ui max-w-lg mx-auto my-6">
+          <Search className="w-7 h-7 text-[#64748B] mx-auto opacity-60" />
+          <h3 className="text-base font-serif-display font-semibold text-[#0F172A] dark:text-[#F8FAFC]">
+            {t('tags.empty_search.title')}
+          </h3>
+          <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+            {t('tags.empty_search.desc')}
+          </p>
+          <button
+            type="button"
+            onClick={() => setFilterQuery('')}
+            className="px-4 py-2 rounded-md bg-[#1E40AF] text-white text-xs font-medium hover:bg-[#1E3A8A]"
           >
-            <div className="space-y-3">
-              <div className="flex items-center justify-between gap-2 text-xs text-[#64748B] dark:text-[#94A3B8] ">
-                <span>
-                  {t('tags.index.card_stats', {
-                    passages: tag.passageCount,
-                    posts: tag.sourcePostCount,
-                  })}
-                </span>
-                <ArrowUpRight className="w-4 h-4 text-[#64748B] group-hover:text-[#1E40AF] dark:group-hover:text-[#38BDF8] transition-colors" />
-              </div>
+            {t('tags.empty_search.clear')}
+          </button>
+        </div>
+      ) : (
+        <>
+          <section className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {tagsPagination.visibleItems.map((tag) => (
+              <article
+                key={tag.id}
+                onClick={() => onOpenTag(tag.name)}
+                className="group cursor-pointer rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#111A2E] hover:border-[#1E40AF] dark:hover:border-[#38BDF8] p-6 transition-all flex flex-col justify-between gap-5 shadow-2xs"
+              >
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between gap-2 text-xs text-[#64748B] dark:text-[#94A3B8] ">
+                    <span>
+                      {t('tags.index.card_stats', {
+                        passages: tag.passageCount,
+                        posts: tag.sourcePostCount,
+                      })}
+                    </span>
+                    <ArrowUpRight className="w-4 h-4 text-[#64748B] group-hover:text-[#1E40AF] dark:group-hover:text-[#38BDF8] transition-colors" />
+                  </div>
 
-              <h2 className="text-xl sm:text-2xl font-serif-display font-bold text-[#0F172A] dark:text-[#F8FAFC] group-hover:text-[#1E40AF] dark:group-hover:text-[#38BDF8] transition-colors">
-                #{tag.name}
-              </h2>
+                  <h2 className="text-xl sm:text-2xl font-serif-display font-bold text-[#0F172A] dark:text-[#F8FAFC] group-hover:text-[#1E40AF] dark:group-hover:text-[#38BDF8] transition-colors">
+                    #{tag.name}
+                  </h2>
 
-              <p className="font-serif-prose text-sm text-[#334155] dark:text-[#CBD5E1] leading-relaxed line-clamp-3">
-                {toPersianDigits(
-                  tag.description || t('tags.index.default_desc', { tag: tag.name })
-                )}
-              </p>
-            </div>
-
-            <div className="pt-4 border-t border-[#E2E8F0] dark:border-[#1E293B] space-y-3">
-              {tag.relatedTags.length > 0 && (
-                <div
-                  className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#64748B] dark:text-[#94A3B8]"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <span>{t('tags.index.co_occurring')}</span>
-                  {tag.relatedTags.map((rt) => (
-                    <button
-                      key={rt}
-                      type="button"
-                      onClick={() => onOpenTag(rt)}
-                      className=" text-[#475569] dark:text-[#94A3B8] hover:text-[#1E40AF] dark:hover:text-[#38BDF8] hover:underline"
-                    >
-                      #{rt}
-                    </button>
-                  ))}
+                  <p className="font-serif-prose text-sm text-[#334155] dark:text-[#CBD5E1] leading-relaxed line-clamp-3">
+                    {toPersianDigits(
+                      tag.description || t('tags.index.default_desc', { tag: tag.name })
+                    )}
+                  </p>
                 </div>
-              )}
 
-              <div className="flex items-center justify-between text-xs font-semibold text-[#1E40AF] dark:text-[#38BDF8]">
-                <span>{t('tags.index.view_topic')}</span>
-                <ArrowLeft className="w-3.5 h-3.5" />
-              </div>
-            </div>
-          </article>
-        ))}
-      </section>
-      <LoadMoreButton
-        hasMore={tagsPagination.hasMore}
-        remaining={tagsPagination.remaining}
-        onClick={tagsPagination.loadMore}
-      />
+                <div className="pt-4 border-t border-[#E2E8F0] dark:border-[#1E293B] space-y-3">
+                  {tag.relatedTags.length > 0 && (
+                    <div
+                      className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#64748B] dark:text-[#94A3B8]"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <span>{t('tags.index.co_occurring')}</span>
+                      {tag.relatedTags.map((rt) => (
+                        <button
+                          key={rt}
+                          type="button"
+                          onClick={() => onOpenTag(rt)}
+                          className=" text-[#475569] dark:text-[#94A3B8] hover:text-[#1E40AF] dark:hover:text-[#38BDF8] hover:underline"
+                        >
+                          #{rt}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="flex items-center justify-between text-xs font-semibold text-[#1E40AF] dark:text-[#38BDF8]">
+                    <span>{t('tags.index.view_topic')}</span>
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                  </div>
+                </div>
+              </article>
+            ))}
+          </section>
+          <LoadMoreButton
+            hasMore={tagsPagination.hasMore}
+            remaining={tagsPagination.remaining}
+            onClick={tagsPagination.loadMore}
+          />
+        </>
+      )}
     </div>
   );
 };

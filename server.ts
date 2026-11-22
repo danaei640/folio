@@ -728,7 +728,7 @@ export function seedMockData(force = false) {
   ];
 
   const insertPost = db.prepare(`
-    INSERT INTO posts (
+    INSERT OR IGNORE INTO posts (
       id, slug, title, cover_image, status, direction, justify_paragraphs,
       content_blocks, raw_markdown, obsidian_folder, author_id, created_at, updated_at, published_at
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -2483,6 +2483,33 @@ async function startServer() {
   };
 
   // --- AUTHENTICATION & READER ACCOUNT MERGE API ---
+  app.get('/api/auth/presets', (_req: Request, res: Response) => {
+    const adminExists = Boolean(
+      db.prepare("SELECT id FROM users WHERE username = 'admin' AND is_active = 1").get()
+    );
+    const elenaExists = Boolean(
+      db.prepare("SELECT id FROM users WHERE username = 'elena' AND is_active = 1").get()
+    );
+    const presets = [];
+    if (adminExists) {
+      presets.push({
+        role: 'ADMIN',
+        username: 'admin',
+        displayName: 'مدیر مسئول (@admin)',
+        passwordHint: 'admin123',
+      });
+    }
+    if (elenaExists) {
+      presets.push({
+        role: 'EDITOR',
+        username: 'elena',
+        displayName: 'نویسنده تحریریه (@elena)',
+        passwordHint: 'editor123',
+      });
+    }
+    res.json({ presets });
+  });
+
   const loginSchema = z.object({
     username: z.string().min(1),
     password: z.string().min(1),
