@@ -817,7 +817,7 @@ export function seedMockData(force = false) {
   insertLink.run('lnk-p4-1', 'post-kyoto-alcove-draft', seedAssets[4].id, 'cover & inline-figure', seedAssets[4].caption);
 
   // 8. Seed Post Tags
-  const insertPostTag = db.prepare(`INSERT INTO post_tags (post_id, tag_id) VALUES (?, ?)`);
+  const insertPostTag = db.prepare(`INSERT OR IGNORE INTO post_tags (post_id, tag_id) VALUES (?, ?)`);
   insertPostTag.run('post-architecture-silence', 'tag-1');
   insertPostTag.run('post-architecture-silence', 'tag-3');
   insertPostTag.run('post-architecture-silence', 'tag-4');
@@ -830,7 +830,7 @@ export function seedMockData(force = false) {
   // 9. Seed active editor lock on the draft post
   const lockExpires = new Date(Date.now() + 1000 * 60 * 15).toISOString();
   db.prepare(`
-    INSERT INTO document_locks (post_id, user_id, username, display_name, acquired_at, expires_at)
+    INSERT OR REPLACE INTO document_locks (post_id, user_id, username, display_name, acquired_at, expires_at)
     VALUES (?, ?, ?, ?, ?, ?)
   `).run(
     'post-kyoto-alcove-draft',
