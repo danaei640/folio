@@ -141,7 +141,10 @@ The helper scripts (`setup.sh` and `setup.ps1`) also support additional flags fo
 
 | Command | Action |
 | :--- | :--- |
-| `pnpm dev` | Starts development server with hot module replacement (HMR) |
+| `pnpm dev` | Starts fresh development server with hot module replacement (HMR) (clean slate: 0 posts, 0 tags) |
+| `pnpm dev:mock` | Starts development server pre-loaded with mock test data for UI development & testing |
+| `pnpm seed` | Seeds mock posts, tags, media assets, and analytics into `./data/folio.db` |
+| `pnpm db:reset` | Wipes local SQLite database back to a clean fresh state |
 | `pnpm build` | Compiles frontend assets with Vite into `dist/` |
 | `pnpm start` | Launches full-stack server using compiled assets |
 | `pnpm test` | Runs test suite via Vitest |

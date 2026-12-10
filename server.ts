@@ -1427,8 +1427,9 @@ function cleanupExpiredLocks() {
 
 type PostSortMode = 'NEWEST' | 'OLDEST' | 'TITLE' | 'READING_TIME';
 
-const POST_FIELD_VALUE_EXPR = (alias: string) =>
-  `COALESCE(${alias}.keyword_value, ${alias}.string_value, CAST(${alias}.number_value AS TEXT), ${alias}.date_value)`;
+function POST_FIELD_VALUE_EXPR(alias: string): string {
+  return `COALESCE(${alias}.keyword_value, ${alias}.string_value, CAST(${alias}.number_value AS TEXT), ${alias}.date_value)`;
+}
 
 function parsePostSortMode(value: unknown): PostSortMode {
   const raw = String(value || '').trim().toUpperCase();

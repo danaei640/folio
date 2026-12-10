@@ -862,45 +862,29 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
               Compact Editorial Hero Banner + Logical Search Box
              ========================================================================== */}
           <section className="relative overflow-hidden rounded-2xl border border-[#CBD5E1] dark:border-[#1E293B] bg-[#F1F5F9] dark:bg-[#111A2E] px-5 py-6 sm:px-8 sm:py-7 shadow-xs">
-            {/* Cool Persian Blue & Sky Blue Mesh Gradient + Subtle Amber Glow */}
-            <div
+            {/* Theme-aware Hero Background Artwork */}
+            <img
+              src="/hero-image-light.webp"
+              alt=""
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 opacity-75 dark:opacity-35"
-              style={{
-                background:
-                  'radial-gradient(circle at 86% 18%, rgba(30, 64, 175, 0.14) 0%, transparent 50%), radial-gradient(circle at 14% 82%, rgba(2, 132, 199, 0.12) 0%, transparent 55%), radial-gradient(circle at 52% 48%, rgba(217, 119, 6, 0.06) 0%, transparent 62%)',
-              }}
+              decoding="async"
+              fetchPriority="high"
+              className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center opacity-70 select-none dark:hidden"
+            />
+            <img
+              src="/hero-image-dark.webp"
+              alt=""
+              aria-hidden="true"
+              decoding="async"
+              fetchPriority="high"
+              className="pointer-events-none absolute inset-0 hidden h-full w-full object-cover object-center opacity-65 select-none dark:block"
             />
 
-            {/* Bespoke SVG Architectural Line-Art Watermark (Persian Blue & Sky Blue) */}
-            <svg
+            {/* Subtle Readability Scrim + Cool Persian Blue & Sky Blue Ambient Tint */}
+            <div
               aria-hidden="true"
-              viewBox="0 0 600 220"
-              className="pointer-events-none absolute left-0 top-0 h-full w-auto opacity-15 dark:opacity-15 text-[#1E40AF] dark:text-[#38BDF8]"
-              fill="none"
-            >
-              <circle cx="95" cy="110" r="88" stroke="currentColor" strokeWidth="1" />
-              <circle
-                cx="95"
-                cy="110"
-                r="62"
-                stroke="#0284C7"
-                strokeWidth="0.9"
-                strokeDasharray="4 4"
-              />
-              <polygon
-                points="95,22 157,58 157,162 95,198 33,162 33,58"
-                stroke="currentColor"
-                strokeWidth="0.9"
-              />
-              <polygon
-                points="95,48 139,110 95,172 51,110"
-                stroke="#0284C7"
-                strokeWidth="0.9"
-              />
-              <line x1="0" y1="110" x2="260" y2="110" stroke="currentColor" strokeWidth="0.6" />
-              <line x1="95" y1="0" x2="95" y2="220" stroke="currentColor" strokeWidth="0.6" />
-            </svg>
+              className="pointer-events-none absolute inset-0 bg-linear-to-b from-[#F1F5F9]/60 via-[#F1F5F9]/35 to-[#F1F5F9]/70 dark:from-[#111A2E]/65 dark:via-[#111A2E]/40 dark:to-[#111A2E]/75"
+            />
 
             <div className="relative z-10 max-w-4xl mx-auto space-y-5">
               {/* SECTION 1: Hero Identity & Quick Stats */}
