@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import {
-  X,
   Server,
   KeyRound,
   UserPlus,
@@ -29,7 +28,23 @@ import {
   writeBrowserCookie,
 } from '../lib/utils';
 import { t, toPersianDigits } from '../lib/i18n';
-import { Portal } from './Portal';
+import { Button } from './ui/button';
+import { Input } from './ui/input';
+import { Label } from './ui/label';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from './ui/dialog';
+import { Tabs, TabsList, TabsTrigger } from './ui/tabs';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from './ui/select';
 
 interface TeamServerSyncModalProps {
   isOpen: boolean;
@@ -78,18 +93,6 @@ export const TeamServerSyncModal: React.FC<TeamServerSyncModalProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
-
-  useEffect(() => {
-    if (!isOpen) return;
     const hash = getOrCreateVisitorCookieHash();
     const postsFromVault = getLocalOfflinePostsForMigration(hash);
     setLocalPosts(postsFromVault);
@@ -123,8 +126,6 @@ export const TeamServerSyncModal: React.FC<TeamServerSyncModalProps> = ({
       setStep(1);
     }
   }, [isOpen, currentUser, offlineModeActive]);
-
-  if (!isOpen) return null;
 
   const liveServerFetch = async (path: string, options: RequestInit = {}) => {
     const hash = getOrCreateVisitorCookieHash();
@@ -279,90 +280,65 @@ export const TeamServerSyncModal: React.FC<TeamServerSyncModalProps> = ({
   const connState = getLocalServerConnectionState();
 
   return (
-    <Portal>
-      <div
-        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs font-sans-ui"
-        dir="rtl"
-        onClick={onClose}
-      >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="teamsync-modal-title"
-        className="w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-2xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-[#0F172A] dark:text-[#F1F5F9] shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Modal Header */}
-        <div className="px-6 py-4 border-b border-[#E2E8F0] dark:border-[#1E293B] flex items-center justify-between bg-[#F1F5F9] dark:bg-[#111A2E]">
-          <div className="space-y-0.5">
-            <div className="flex items-center gap-2 text-xs font-semibold text-[#1E40AF] dark:text-[#38BDF8]">
-              <Server className="w-3.5 h-3.5" />
-              <span>{t('teamsync.eyebrow')}</span>
-            </div>
-            <h2 id="teamsync-modal-title" className="text-lg font-serif-display font-bold text-[#0F172A] dark:text-[#F1F5F9]">
-              {t('teamsync.title')}
-            </h2>
+    <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-w-3xl max-h-[90vh] flex flex-col p-0">
+        <DialogHeader className="px-5 sm:px-6 py-4">
+          <div className="flex items-center gap-2 text-xs font-semibold text-[#1E40AF] dark:text-[#38BDF8]">
+            <Server className="w-3.5 h-3.5" />
+            <span>{t('teamsync.eyebrow')}</span>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-2 min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg text-[#64748B] hover:text-[#0F172A] dark:hover:text-white hover:bg-[#E2E8F0] dark:hover:bg-[#1E293B] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E40AF]"
-            title={t('common.close')}
-            aria-label={t('common.close')}
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
+          <DialogTitle>{t('teamsync.title')}</DialogTitle>
+        </DialogHeader>
 
         {/* 3-Step Progress Bar */}
-        <div className="px-6 py-3 border-b border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div className="flex items-center gap-4">
+        <div className="px-5 sm:px-6 py-3 border-b border-border bg-background flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
+          <div className="flex items-center gap-3 sm:gap-4">
             <button
               type="button"
               onClick={() => setStep(1)}
-              className={`inline-flex items-center gap-1.5 font-medium ${
+              className={`inline-flex items-center gap-1.5 font-medium cursor-pointer transition-colors ${
                 step === 1
                   ? 'text-[#1E40AF] dark:text-[#38BDF8] font-bold'
-                  : 'text-[#64748B] hover:text-[#0F172A]'
+                  : 'text-muted-foreground hover:text-foreground'
               }`}
             >
-              <span className="w-5 h-5 rounded-full border border-current flex items-center justify-center text-[11px] ">
+              <span className="w-5 h-5 rounded-full border border-current flex items-center justify-center text-[11px]">
                 {toPersianDigits(1)}
               </span>
               <span>{t('teamsync.step1_label')}</span>
             </button>
 
-            <span className="text-[#CBD5E1] dark:text-[#334155]">←</span>
+            <span className="text-border">←</span>
 
             <button
               type="button"
               disabled={!verifiedRole}
               onClick={() => verifiedRole && setStep(2)}
-              className={`inline-flex items-center gap-1.5 font-medium disabled:opacity-40 ${
+              className={`inline-flex items-center gap-1.5 font-medium cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed transition-colors ${
                 step === 2
                   ? 'text-[#1E40AF] dark:text-[#38BDF8] font-bold'
-                  : 'text-[#64748B] hover:text-[#0F172A]'
+                  : 'text-muted-foreground hover:text-foreground'
               }`}
             >
-              <span className="w-5 h-5 rounded-full border border-current flex items-center justify-center text-[11px] ">
+              <span className="w-5 h-5 rounded-full border border-current flex items-center justify-center text-[11px]">
                 {toPersianDigits(2)}
               </span>
               <span>{t('teamsync.step2_label')}</span>
             </button>
 
-            <span className="text-[#CBD5E1] dark:text-[#334155]">←</span>
+            <span className="text-border">←</span>
 
             <button
               type="button"
               disabled={!connectedUser}
               onClick={() => connectedUser && setStep(3)}
-              className={`inline-flex items-center gap-1.5 font-medium disabled:opacity-40 ${
+              className={`inline-flex items-center gap-1.5 font-medium cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed transition-colors ${
                 step === 3
                   ? 'text-[#1E40AF] dark:text-[#38BDF8] font-bold'
-                  : 'text-[#64748B] hover:text-[#0F172A]'
+                  : 'text-muted-foreground hover:text-foreground'
               }`}
             >
-              <span className="w-5 h-5 rounded-full border border-current flex items-center justify-center text-[11px] ">
+              <span className="w-5 h-5 rounded-full border border-current flex items-center justify-center text-[11px]">
                 {toPersianDigits(3)}
               </span>
               <span>
@@ -372,18 +348,18 @@ export const TeamServerSyncModal: React.FC<TeamServerSyncModalProps> = ({
           </div>
 
           {connState.lastSyncedAt && (
-            <span className="text-[11px] text-[#64748B] ">
+            <span className="text-[11px] text-muted-foreground">
               {t('teamsync.last_synced', { date: formatDateShort(connState.lastSyncedAt) })}
             </span>
           )}
         </div>
 
-        <div className="p-6 space-y-6">
+        <div className="p-5 sm:p-6 space-y-6 overflow-y-auto flex-1">
           {/* STEP 1: SERVER URL & DUAL SECRET KEY */}
           {step === 1 && (
             <form onSubmit={handleVerifyServerAndKey} className="space-y-5">
-              <div className="p-4 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/70 dark:bg-[#111A2E] space-y-2 text-xs leading-relaxed text-[#475569] dark:text-[#94A3B8]">
-                <p className="font-semibold text-[#0F172A] dark:text-[#F1F5F9]">
+              <div className="p-4 rounded-xl border border-border bg-surface/60 space-y-2 text-xs leading-relaxed text-text-secondary">
+                <p className="font-semibold text-foreground">
                   {t('teamsync.step1_info_title')}
                 </p>
                 <p>{t('teamsync.step1_info_desc')}</p>
@@ -391,22 +367,22 @@ export const TeamServerSyncModal: React.FC<TeamServerSyncModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setSecretKey('FOLIO-WRITER-INVITE-2026')}
-                    className={`p-3 rounded-lg border text-right transition-colors ${
+                    className={`p-3 rounded-lg border text-right transition-colors cursor-pointer ${
                       secretKey === 'FOLIO-WRITER-INVITE-2026'
                         ? 'border-[#1E40AF] dark:border-[#38BDF8] bg-[#1E40AF]/10 dark:bg-[#38BDF8]/10'
-                        : 'border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] hover:border-[#1E40AF]/50'
+                        : 'border-border bg-card hover:border-[#1E40AF]/50'
                     }`}
                   >
-                    <div className="flex items-center justify-between text-xs font-bold text-[#0F172A] dark:text-[#F1F5F9]">
+                    <div className="flex items-center justify-between text-xs font-bold text-foreground">
                       <span>{t('teamsync.writer_key_title')}</span>
                       <span className="text-[10px] font-normal text-[#1E40AF] dark:text-[#38BDF8]">
                         {t('teamsync.quick_select')}
                       </span>
                     </div>
-                    <div className="text-[11px]  text-[#64748B] mt-1" dir="ltr">
+                    <div className="text-[11px] font-mono text-muted-foreground mt-1" dir="ltr">
                       FOLIO-WRITER-INVITE-2026
                     </div>
-                    <div className="text-[11px] text-[#64748B] mt-1">
+                    <div className="text-[11px] text-muted-foreground mt-1">
                       {t('teamsync.writer_key_desc')}
                     </div>
                   </button>
@@ -414,22 +390,22 @@ export const TeamServerSyncModal: React.FC<TeamServerSyncModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setSecretKey('FOLIO-ADMIN-MASTER-2026')}
-                    className={`p-3 rounded-lg border text-right transition-colors ${
+                    className={`p-3 rounded-lg border text-right transition-colors cursor-pointer ${
                       secretKey === 'FOLIO-ADMIN-MASTER-2026'
                         ? 'border-[#1E40AF] dark:border-[#38BDF8] bg-[#1E40AF]/10 dark:bg-[#38BDF8]/10'
-                        : 'border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] hover:border-[#1E40AF]/50'
+                        : 'border-border bg-card hover:border-[#1E40AF]/50'
                     }`}
                   >
-                    <div className="flex items-center justify-between text-xs font-bold text-[#0F172A] dark:text-[#F1F5F9]">
+                    <div className="flex items-center justify-between text-xs font-bold text-foreground">
                       <span>{t('teamsync.admin_key_title')}</span>
                       <span className="text-[10px] font-normal text-[#1E40AF] dark:text-[#38BDF8]">
                         {t('teamsync.quick_select')}
                       </span>
                     </div>
-                    <div className="text-[11px]  text-[#64748B] mt-1" dir="ltr">
+                    <div className="text-[11px] font-mono text-muted-foreground mt-1" dir="ltr">
                       FOLIO-ADMIN-MASTER-2026
                     </div>
-                    <div className="text-[11px] text-[#64748B] mt-1">
+                    <div className="text-[11px] text-muted-foreground mt-1">
                       {t('teamsync.admin_key_desc')}
                     </div>
                   </button>
@@ -438,29 +414,31 @@ export const TeamServerSyncModal: React.FC<TeamServerSyncModalProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-medium">{t('teamsync.server_url_label')}</label>
-                  <input
+                  <Label htmlFor="teamsync-server-url">{t('teamsync.server_url_label')}</Label>
+                  <Input
+                    id="teamsync-server-url"
                     type="url"
                     required
                     value={serverUrl}
                     onChange={(e) => setServerUrl(e.target.value)}
                     placeholder="https://folio.example.com"
-                    className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/60 dark:bg-[#111A2E] text-xs  focus:outline-none focus:border-[#1E40AF]"
+                    className="text-xs font-mono"
                     dir="ltr"
                   />
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-medium">{t('teamsync.secret_key_label')}</label>
+                  <Label htmlFor="teamsync-secret-key">{t('teamsync.secret_key_label')}</Label>
                   <div className="relative">
-                    <KeyRound className="w-3.5 h-3.5 text-[#1E40AF] dark:text-[#38BDF8] absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
+                    <KeyRound className="w-3.5 h-3.5 text-[#1E40AF] dark:text-[#38BDF8] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <Input
+                      id="teamsync-secret-key"
                       type="text"
                       required
                       value={secretKey}
                       onChange={(e) => setSecretKey(e.target.value)}
                       placeholder="FOLIO-WRITER-INVITE-2026"
-                      className="w-full pl-9 pr-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/60 dark:bg-[#111A2E] text-xs  focus:outline-none focus:border-[#1E40AF]"
+                      className="pl-9 text-xs font-mono"
                       dir="ltr"
                     />
                   </div>
@@ -468,30 +446,22 @@ export const TeamServerSyncModal: React.FC<TeamServerSyncModalProps> = ({
               </div>
 
               {step1Error && (
-                <div className="p-3 rounded-lg border border-red-500/30 bg-red-500/10 text-xs text-red-700 dark:text-red-300 flex items-center gap-2">
+                <div className="p-3 rounded-lg border border-destructive/30 bg-destructive/10 text-xs text-destructive dark:text-[#F87171] flex items-center gap-2">
                   <AlertCircle className="w-4 h-4 shrink-0" />
                   <span>{step1Error}</span>
                 </div>
               )}
 
-              <div className="flex items-center justify-end gap-3 pt-2 border-t border-[#E2E8F0] dark:border-[#1E293B]">
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="px-4 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] text-xs font-medium text-[#64748B] hover:text-[#0F172A]"
-                >
+              <div className="flex items-center justify-end gap-3 pt-3 border-t border-border">
+                <Button type="button" variant="outline" size="sm" onClick={onClose}>
                   {t('common.cancel')}
-                </button>
-                <button
-                  type="submit"
-                  disabled={verifyingKey}
-                  className="inline-flex items-center gap-2 px-5 py-2 rounded-lg bg-[#1E40AF] text-white text-xs font-semibold hover:bg-[#1E3A8A] disabled:opacity-50 transition-colors"
-                >
+                </Button>
+                <Button type="submit" size="sm" disabled={verifyingKey}>
                   <span>
                     {verifyingKey ? t('teamsync.verifying_btn') : t('teamsync.verify_next_btn')}
                   </span>
                   <ArrowLeft className="w-3.5 h-3.5" />
-                </button>
+                </Button>
               </div>
             </form>
           )}
@@ -506,134 +476,118 @@ export const TeamServerSyncModal: React.FC<TeamServerSyncModalProps> = ({
                     {t('teamsync.key_verified_banner', { role: verifiedRoleLabel })}
                   </span>
                 </div>
-                <button
+                <Button
                   type="button"
+                  variant="link"
+                  size="xs"
                   onClick={() => setStep(1)}
-                  className="text-[11px] underline text-[#64748B] hover:text-[#0F172A]"
+                  className="text-muted-foreground"
                 >
                   {t('teamsync.change_key_btn')}
-                </button>
+                </Button>
               </div>
 
-              <div className="flex items-center gap-1 p-1 rounded-xl bg-[#E2E8F0] dark:bg-[#1E293B] w-fit">
-                <button
-                  type="button"
-                  onClick={() => setAuthMode('register')}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-                    authMode === 'register'
-                      ? 'bg-[#F8FAFC] dark:bg-[#0B111E] text-[#0F172A] dark:text-[#F1F5F9] shadow-2xs font-semibold'
-                      : 'text-[#64748B] hover:text-[#0F172A]'
-                  }`}
-                >
-                  {t('teamsync.mode_register')}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setAuthMode('login')}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-                    authMode === 'login'
-                      ? 'bg-[#F8FAFC] dark:bg-[#0B111E] text-[#0F172A] dark:text-[#F1F5F9] shadow-2xs font-semibold'
-                      : 'text-[#64748B] hover:text-[#0F172A]'
-                  }`}
-                >
-                  {t('teamsync.mode_login')}
-                </button>
-              </div>
+              <Tabs
+                value={authMode}
+                onValueChange={(v) => setAuthMode(v as 'register' | 'login')}
+              >
+                <TabsList>
+                  <TabsTrigger value="register">{t('teamsync.mode_register')}</TabsTrigger>
+                  <TabsTrigger value="login">{t('teamsync.mode_login')}</TabsTrigger>
+                </TabsList>
+              </Tabs>
 
-              <p className="text-xs text-[#64748B] dark:text-[#94A3B8] leading-relaxed">
+              <p className="text-xs text-muted-foreground leading-relaxed">
                 {t('teamsync.step2_desc')}
               </p>
 
               {authMode === 'login' && (
-                <div className="p-3 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/60 dark:bg-[#111A2E] flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <span className="text-[#64748B]">{t('teamsync.preset_accounts_label')}</span>
+                <div className="p-3 rounded-lg border border-border bg-surface/60 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="text-muted-foreground">{t('teamsync.preset_accounts_label')}</span>
                   <div className="flex items-center gap-2">
-                    <button
+                    <Button
                       type="button"
+                      variant="outline"
+                      size="xs"
                       onClick={() => {
                         setUsername('elena');
                         setPassword('editor123');
                       }}
-                      className="px-2.5 py-1 rounded border border-[#E2E8F0] dark:border-[#1E293B] hover:border-[#1E40AF] text-[11px] "
                     >
                       @elena
-                    </button>
-                    <button
+                    </Button>
+                    <Button
                       type="button"
+                      variant="outline"
+                      size="xs"
                       onClick={() => {
                         setUsername('admin');
                         setPassword('admin123');
                       }}
-                      className="px-2.5 py-1 rounded border border-[#E2E8F0] dark:border-[#1E293B] hover:border-[#1E40AF] text-[11px] "
                     >
                       @admin
-                    </button>
+                    </Button>
                   </div>
                 </div>
               )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-medium">{t('modal.auth.username')}</label>
-                  <input
+                  <Label htmlFor="teamsync-username">{t('modal.auth.username')}</Label>
+                  <Input
+                    id="teamsync-username"
                     type="text"
                     required
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
                     placeholder="nima_writer"
-                    className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/60 dark:bg-[#111A2E] text-xs  focus:outline-none focus:border-[#1E40AF]"
+                    className="text-xs"
                     dir="ltr"
                   />
                 </div>
 
                 {authMode === 'register' && (
                   <div className="space-y-1.5">
-                    <label className="block text-xs font-medium">{t('modal.auth.display_name')}</label>
-                    <input
+                    <Label htmlFor="teamsync-display-name">{t('modal.auth.display_name')}</Label>
+                    <Input
+                      id="teamsync-display-name"
                       type="text"
                       required
                       value={displayName}
                       onChange={(e) => setDisplayName(e.target.value)}
-                      className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/60 dark:bg-[#111A2E] text-xs focus:outline-none focus:border-[#1E40AF]"
+                      className="text-xs"
                     />
                   </div>
                 )}
 
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-medium">{t('modal.auth.password')}</label>
-                  <input
+                  <Label htmlFor="teamsync-password">{t('modal.auth.password')}</Label>
+                  <Input
+                    id="teamsync-password"
                     type="password"
                     required
                     minLength={4}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/60 dark:bg-[#111A2E] text-xs  focus:outline-none focus:border-[#1E40AF]"
+                    className="text-xs"
                     dir="ltr"
                   />
                 </div>
               </div>
 
               {step2Error && (
-                <div className="p-3 rounded-lg border border-red-500/30 bg-red-500/10 text-xs text-red-700 dark:text-red-300 flex items-center gap-2">
+                <div className="p-3 rounded-lg border border-destructive/30 bg-destructive/10 text-xs text-destructive dark:text-[#F87171] flex items-center gap-2">
                   <AlertCircle className="w-4 h-4 shrink-0" />
                   <span>{step2Error}</span>
                 </div>
               )}
 
-              <div className="flex items-center justify-between gap-3 pt-2 border-t border-[#E2E8F0] dark:border-[#1E293B]">
-                <button
-                  type="button"
-                  onClick={() => setStep(1)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] text-xs font-medium text-[#64748B] hover:text-[#0F172A]"
-                >
+              <div className="flex items-center justify-between gap-3 pt-3 border-t border-border">
+                <Button type="button" variant="outline" size="sm" onClick={() => setStep(1)}>
                   <ArrowRight className="w-3.5 h-3.5" />
                   <span>{t('common.back')}</span>
-                </button>
-                <button
-                  type="submit"
-                  disabled={connectingAccount}
-                  className="inline-flex items-center gap-2 px-5 py-2 rounded-lg bg-[#1E40AF] text-white text-xs font-semibold hover:bg-[#1E3A8A] disabled:opacity-50 transition-colors"
-                >
+                </Button>
+                <Button type="submit" size="sm" disabled={connectingAccount}>
                   <UserPlus className="w-3.5 h-3.5" />
                   <span>
                     {connectingAccount
@@ -642,7 +596,7 @@ export const TeamServerSyncModal: React.FC<TeamServerSyncModalProps> = ({
                       ? t('teamsync.register_next_btn')
                       : t('teamsync.login_next_btn')}
                   </span>
-                </button>
+                </Button>
               </div>
             </form>
           )}
@@ -650,10 +604,10 @@ export const TeamServerSyncModal: React.FC<TeamServerSyncModalProps> = ({
           {/* STEP 3: SELECTIVE LOCAL POSTS MIGRATION WIZARD */}
           {step === 3 && (
             <div className="space-y-5">
-              <div className="p-3.5 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/70 dark:bg-[#111A2E] flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="p-3.5 rounded-xl border border-border bg-surface/60 flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div>
-                  <span className="text-[#64748B]">{t('teamsync.connected_as')} </span>
-                  <strong className="text-[#0F172A] dark:text-[#F1F5F9]">
+                  <span className="text-muted-foreground">{t('teamsync.connected_as')} </span>
+                  <strong className="text-foreground">
                     {connectedUser?.displayName} (@{connectedUser?.username})
                   </strong>
                   <span className="mx-1.5">•</span>
@@ -662,8 +616,10 @@ export const TeamServerSyncModal: React.FC<TeamServerSyncModalProps> = ({
                   </span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <button
+                  <Button
                     type="button"
+                    variant="link"
+                    size="xs"
                     onClick={() => {
                       const next: Record<string, boolean> = {};
                       localPosts.forEach((p) => {
@@ -671,22 +627,23 @@ export const TeamServerSyncModal: React.FC<TeamServerSyncModalProps> = ({
                       });
                       setSelectedPostIds(next);
                     }}
-                    className="text-[11px] text-[#1E40AF] dark:text-[#38BDF8] hover:underline"
                   >
                     {t('teamsync.select_all', { count: toPersianDigits(localPosts.length) })}
-                  </button>
-                  <span className="text-[#CBD5E1]">•</span>
-                  <button
+                  </Button>
+                  <span className="text-border">•</span>
+                  <Button
                     type="button"
+                    variant="link"
+                    size="xs"
                     onClick={() => setSelectedPostIds({})}
-                    className="text-[11px] text-[#64748B] hover:underline"
+                    className="text-muted-foreground"
                   >
                     {t('teamsync.deselect_all')}
-                  </button>
+                  </Button>
                 </div>
               </div>
 
-              <div className="space-y-2.5 max-h-72 overflow-y-auto pr-1">
+              <div className="space-y-2.5 max-h-72 overflow-y-auto pl-1">
                 {localPosts.map((post) => {
                   const isChecked = Boolean(selectedPostIds[post.id]);
                   const action = postTargetActions[post.id] || 'DRAFT';
@@ -698,7 +655,7 @@ export const TeamServerSyncModal: React.FC<TeamServerSyncModalProps> = ({
                       className={`p-3.5 rounded-xl border transition-colors flex flex-wrap items-center justify-between gap-3 ${
                         isChecked
                           ? 'border-[#1E40AF] dark:border-[#38BDF8] bg-[#1E40AF]/5 dark:bg-[#38BDF8]/10'
-                          : 'border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E]'
+                          : 'border-border bg-card'
                       }`}
                     >
                       <label className="flex items-start gap-3 cursor-pointer flex-1 min-w-[220px]">
@@ -714,10 +671,10 @@ export const TeamServerSyncModal: React.FC<TeamServerSyncModalProps> = ({
                           className="mt-1 rounded border-[#1E40AF] text-[#1E40AF] focus:ring-[#1E40AF]"
                         />
                         <div className="space-y-1">
-                          <div className="text-xs font-serif-display font-bold text-[#0F172A] dark:text-[#F1F5F9]">
+                          <div className="text-xs font-serif-display font-bold text-foreground">
                             {post.title}
                           </div>
-                          <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#64748B]">
+                          <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
                             <span className="inline-flex items-center gap-1">
                               <FileText className="w-3 h-3" />
                               <span>
@@ -748,24 +705,30 @@ export const TeamServerSyncModal: React.FC<TeamServerSyncModalProps> = ({
                       </label>
 
                       <div className="flex items-center gap-2">
-                        <span className="text-[11px] text-[#64748B]">{t('teamsync.target_status_label')}</span>
-                        <select
+                        <span className="text-[11px] text-muted-foreground">
+                          {t('teamsync.target_status_label')}
+                        </span>
+                        <Select
                           value={action}
                           disabled={!isChecked}
-                          onChange={(e) =>
+                          onValueChange={(val) =>
                             setPostTargetActions((prev) => ({
                               ...prev,
-                              [post.id]: e.target.value as 'DRAFT' | 'PENDING_REVIEW' | 'RELEASED',
+                              [post.id]: val as 'DRAFT' | 'PENDING_REVIEW' | 'RELEASED',
                             }))
                           }
-                          className="px-2.5 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9] dark:bg-[#111A2E] text-xs font-medium disabled:opacity-40"
                         >
-                          <option value="DRAFT">{t('teamsync.action_draft')}</option>
-                          <option value="PENDING_REVIEW">{t('teamsync.action_review')}</option>
-                          {verifiedRole === 'ADMIN' && (
-                            <option value="RELEASED">{t('teamsync.action_publish')}</option>
-                          )}
-                        </select>
+                          <SelectTrigger className="w-40 h-8 text-xs">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="DRAFT">{t('teamsync.action_draft')}</SelectItem>
+                            <SelectItem value="PENDING_REVIEW">{t('teamsync.action_review')}</SelectItem>
+                            {verifiedRole === 'ADMIN' && (
+                              <SelectItem value="RELEASED">{t('teamsync.action_publish')}</SelectItem>
+                            )}
+                          </SelectContent>
+                        </Select>
                       </div>
                     </div>
                   );
@@ -773,14 +736,14 @@ export const TeamServerSyncModal: React.FC<TeamServerSyncModalProps> = ({
               </div>
 
               {verifiedRole !== 'ADMIN' && (
-                <div className="p-3 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/60 dark:bg-[#111A2E] text-[11px] text-[#475569] dark:text-[#94A3B8] flex items-center gap-2">
+                <div className="p-3 rounded-lg border border-border bg-surface/60 text-[11px] text-text-secondary flex items-center gap-2">
                   <Lock className="w-3.5 h-3.5 text-[#1E40AF] dark:text-[#38BDF8] shrink-0" />
                   <span>{t('teamsync.moderation_notice')}</span>
                 </div>
               )}
 
               {step3Error && (
-                <div className="p-3 rounded-lg border border-red-500/30 bg-red-500/10 text-xs text-red-700 dark:text-red-300 flex items-center gap-2">
+                <div className="p-3 rounded-lg border border-destructive/30 bg-destructive/10 text-xs text-destructive dark:text-[#F87171] flex items-center gap-2">
                   <AlertCircle className="w-4 h-4 shrink-0" />
                   <span>{step3Error}</span>
                 </div>
@@ -793,21 +756,22 @@ export const TeamServerSyncModal: React.FC<TeamServerSyncModalProps> = ({
                 </div>
               )}
 
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[#E2E8F0] dark:border-[#1E293B]">
-                <button
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-border">
+                <Button
                   type="button"
+                  variant="outline"
+                  size="sm"
                   disabled={syncingPosts}
                   onClick={() => handleSyncSelectedPosts(true)}
-                  className="px-3.5 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] text-xs font-medium text-[#64748B] hover:text-[#0F172A] dark:hover:text-white"
                 >
                   {t('teamsync.skip_migration_btn')}
-                </button>
+                </Button>
 
-                <button
+                <Button
                   type="button"
+                  size="sm"
                   disabled={syncingPosts}
                   onClick={() => handleSyncSelectedPosts(false)}
-                  className="inline-flex items-center gap-2 px-5 py-2 rounded-lg bg-[#1E40AF] text-white text-xs font-semibold hover:bg-[#1E3A8A] disabled:opacity-50 transition-colors shadow-sm"
                 >
                   <UploadCloud className="w-4 h-4" />
                   <span>
@@ -815,13 +779,12 @@ export const TeamServerSyncModal: React.FC<TeamServerSyncModalProps> = ({
                       ? t('teamsync.syncing_btn')
                       : t('teamsync.sync_selected_btn', { count: toPersianDigits(selectedCount) })}
                   </span>
-                </button>
+                </Button>
               </div>
             </div>
           )}
         </div>
-      </div>
-    </div>
-    </Portal>
+      </DialogContent>
+    </Dialog>
   );
 };

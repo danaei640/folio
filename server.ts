@@ -430,8 +430,10 @@ export function ensureSystemDefaults() {
 export function seedMockData(force = false) {
   ensureSystemDefaults();
 
-  const postCount = (db.prepare('SELECT COUNT(*) as c FROM posts').get() as { c: number }).c;
-  if (!force && postCount > 0) return;
+  const releasedCount = (
+    db.prepare("SELECT COUNT(*) as c FROM posts WHERE status = 'RELEASED'").get() as { c: number }
+  ).c;
+  if (!force && releasedCount > 0) return;
 
   const now = new Date().toISOString();
 
@@ -1256,13 +1258,19 @@ function ensureCanonicalPostMetadata() {
 
 ensureSystemDefaults();
 
+const releasedPostCount = (
+  db.prepare("SELECT COUNT(*) as c FROM posts WHERE status = 'RELEASED'").get() as { c: number }
+).c;
+
 const SHOULD_SEED_MOCK_DATA =
-  process.env.FOLIO_MOCK_DATA === 'true' ||
-  process.env.FOLIO_LOAD_MOCK_DATA === 'true' ||
-  process.env.SEED_MOCK_DATA === 'true' ||
-  process.env.SEED_TEST_DATA === 'true' ||
-  process.argv.includes('--mock') ||
-  process.argv.includes('--seed');
+  process.env.FOLIO_DISABLE_AUTO_SEED !== 'true' &&
+  (releasedPostCount === 0 ||
+    process.env.FOLIO_MOCK_DATA === 'true' ||
+    process.env.FOLIO_LOAD_MOCK_DATA === 'true' ||
+    process.env.SEED_MOCK_DATA === 'true' ||
+    process.env.SEED_TEST_DATA === 'true' ||
+    process.argv.includes('--mock') ||
+    process.argv.includes('--seed'));
 
 if (SHOULD_SEED_MOCK_DATA) {
   console.log('🌱 Seeding development test and mock data into SQLite...');

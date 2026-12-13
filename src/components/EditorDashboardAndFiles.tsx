@@ -34,6 +34,16 @@ import {
 import { t, toPersianDigits } from '../lib/i18n';
 import { fetchGraphPosts, fetchPostsPage } from '../lib/postsApi';
 import { LoadMoreButton, PaginationControls, usePagination } from './Pagination';
+import { Button } from './ui/button';
+import { Input } from './ui/input';
+import { Tabs, TabsList, TabsTrigger } from './ui/tabs';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from './ui/select';
 
 interface EditorDashboardProps {
   fieldDefinitions: FieldDefinition[];
@@ -234,12 +244,13 @@ export const EditorDashboardView: React.FC<EditorDashboardProps> = ({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           {onOpenTeamSyncModal && (
-            <button
+            <Button
               type="button"
+              variant="subtlePrimary"
+              size="sm"
               onClick={onOpenTeamSyncModal}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md border border-[#1E40AF]/40 bg-[#1E40AF]/10 text-[#1E40AF] dark:text-[#38BDF8] text-xs font-semibold hover:bg-[#1E40AF]/20 transition-colors whitespace-nowrap shrink-0"
             >
               <Upload className="w-3.5 h-3.5" />
               <span>
@@ -247,52 +258,47 @@ export const EditorDashboardView: React.FC<EditorDashboardProps> = ({
                   ? t('editor.action.connect_server')
                   : t('editor.action.sync_server')}
               </span>
-            </button>
+            </Button>
           )}
 
-          <button
+          <Button
             type="button"
+            variant={showVaultGraph ? 'default' : 'outline'}
+            size="sm"
             onClick={() => setShowVaultGraph((v) => !v)}
-            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-md border text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-              showVaultGraph
-                ? 'border-[#1E40AF] bg-[#1E40AF] text-white'
-                : 'border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9] dark:bg-[#111A2E] hover:border-[#1E40AF]'
-            }`}
           >
-            <Share2 className="w-3.5 h-3.5 text-current" />
+            <Share2 className="w-3.5 h-3.5" />
             <span>
               {showVaultGraph
                 ? t('posts.filter.hide_graph')
                 : t('posts.filter.show_graph')}
             </span>
-          </button>
+          </Button>
 
-          <button
+          <Button
             type="button"
+            variant="outline"
+            size="sm"
             onClick={onNavigateFiles}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9] dark:bg-[#111A2E] text-xs font-medium hover:border-[#1E40AF] transition-colors whitespace-nowrap shrink-0"
           >
             <HardDrive className="w-3.5 h-3.5 text-[#1E40AF] dark:text-[#38BDF8]" />
             <span>{t('editor.action.media_files')}</span>
-          </button>
+          </Button>
 
-          <button
+          <Button
             type="button"
+            variant="subtlePrimary"
+            size="sm"
             onClick={onOpenObsidianModal}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md border border-[#1E40AF]/40 bg-[#1E40AF]/10 text-[#1E40AF] dark:text-[#38BDF8] text-xs font-medium hover:bg-[#1E40AF]/20 transition-colors whitespace-nowrap shrink-0"
           >
             <FolderUp className="w-3.5 h-3.5" />
             <span>{t('editor.action.import_obsidian')}</span>
-          </button>
+          </Button>
 
-          <button
-            type="button"
-            onClick={onCreateNewPost}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-[#1E40AF] text-white text-xs font-medium hover:bg-[#1E3A8A] transition-colors whitespace-nowrap shrink-0 shadow-sm"
-          >
+          <Button type="button" size="sm" onClick={onCreateNewPost}>
             <Plus className="w-3.5 h-3.5" />
             <span>{t('editor.action.new_post')}</span>
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -311,73 +317,61 @@ export const EditorDashboardView: React.FC<EditorDashboardProps> = ({
       )}
 
       {/* Editor Filter Bar (Status Tabs + Dynamic Field Filters) */}
-      <div className="p-4 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/70 dark:bg-[#111A2E] space-y-3">
+      <div className="p-4 rounded-xl border border-border bg-surface/65 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-1 p-1 rounded-md bg-[#E2E8F0] dark:bg-[#1E293B]">
-            {(
-              [
-                {
-                  id: 'ALL',
-                  label: `${t('editor.filter.all')} (${toPersianDigits(allCount)})`,
-                },
-                {
-                  id: 'RELEASED',
-                  label: `${t('editor.filter.released')} (${toPersianDigits(releasedCount)})`,
-                },
-                ...(!isLocalZeroAuth || pendingCount > 0
-                  ? [
-                      {
-                        id: 'PENDING_REVIEW' as const,
-                        label: `${t('editor.filter.pending')} (${toPersianDigits(pendingCount)})`,
-                      },
-                    ]
-                  : []),
-                ...(!isLocalZeroAuth || rejectedCount > 0
-                  ? [
-                      {
-                        id: 'REJECTED' as const,
-                        label: `${t('editor.filter.rejected')} (${toPersianDigits(rejectedCount)})`,
-                      },
-                    ]
-                  : []),
-                {
-                  id: 'DRAFT',
-                  label: `${t('editor.filter.draft')} (${toPersianDigits(draftCount)})`,
-                },
-                {
-                  id: 'LOCKED',
-                  label: `${t('editor.filter.locked')} (${toPersianDigits(lockedCount)})`,
-                },
-              ] as const
-            ).map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setStatusFilter(tab.id)}
-                className={`px-3 py-1 rounded text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                  statusFilter === tab.id
-                    ? 'bg-[#F8FAFC] dark:bg-[#0B111E] text-[#0F172A] dark:text-[#F8FAFC] shadow-2xs font-semibold'
-                    : 'text-[#64748B] hover:text-[#0F172A] dark:hover:text-white'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
+          <Tabs
+            value={statusFilter}
+            onValueChange={(val) =>
+              setStatusFilter(
+                val as
+                  | 'ALL'
+                  | 'RELEASED'
+                  | 'PENDING_REVIEW'
+                  | 'REJECTED'
+                  | 'DRAFT'
+                  | 'LOCKED'
+              )
+            }
+          >
+            <TabsList className="flex-wrap h-auto">
+              <TabsTrigger value="ALL">
+                {`${t('editor.filter.all')} (${toPersianDigits(allCount)})`}
+              </TabsTrigger>
+              <TabsTrigger value="RELEASED">
+                {`${t('editor.filter.released')} (${toPersianDigits(releasedCount)})`}
+              </TabsTrigger>
+              {(!isLocalZeroAuth || pendingCount > 0) && (
+                <TabsTrigger value="PENDING_REVIEW">
+                  {`${t('editor.filter.pending')} (${toPersianDigits(pendingCount)})`}
+                </TabsTrigger>
+              )}
+              {(!isLocalZeroAuth || rejectedCount > 0) && (
+                <TabsTrigger value="REJECTED">
+                  {`${t('editor.filter.rejected')} (${toPersianDigits(rejectedCount)})`}
+                </TabsTrigger>
+              )}
+              <TabsTrigger value="DRAFT">
+                {`${t('editor.filter.draft')} (${toPersianDigits(draftCount)})`}
+              </TabsTrigger>
+              <TabsTrigger value="LOCKED">
+                {`${t('editor.filter.locked')} (${toPersianDigits(lockedCount)})`}
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
 
           <div className="relative w-full sm:w-72">
-            <Search className="w-3.5 h-3.5 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
+            <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={t('editor.search.placeholder')}
-              className="w-full pl-8 pr-3 py-1.5 rounded border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-xs"
+              className="pl-8 h-8 text-xs"
             />
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2 border-t border-[#E2E8F0] dark:border-[#1E293B]">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2.5 border-t border-border">
           {fieldDefinitions
             .filter(
               (f) =>
@@ -387,33 +381,37 @@ export const EditorDashboardView: React.FC<EditorDashboardProps> = ({
             )
             .map((fieldDef) => (
               <div key={fieldDef.id} className="flex items-center gap-2">
-                <label className="text-[11px] font-medium text-[#64748B] shrink-0 w-24 truncate">
+                <label className="text-[11px] font-medium text-muted-foreground shrink-0 w-24 truncate">
                   {fieldDef.label}:
                 </label>
                 {fieldDef.type === 'KEYWORD' && fieldDef.options && fieldDef.options.length > 0 ? (
-                  <select
+                  <Select
                     value={fieldFilters[fieldDef.name] || 'ALL'}
-                    onChange={(e) =>
-                      setFieldFilters((prev) => ({ ...prev, [fieldDef.name]: e.target.value }))
+                    onValueChange={(val) =>
+                      setFieldFilters((prev) => ({ ...prev, [fieldDef.name]: val }))
                     }
-                    className="flex-1 px-2 py-1 rounded border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-xs"
                   >
-                    <option value="ALL">{t('common.all')}</option>
-                    {fieldDef.options.map((opt) => (
-                      <option key={opt} value={opt}>
-                        {opt}
-                      </option>
-                    ))}
-                  </select>
+                    <SelectTrigger className="flex-1 h-8 text-xs">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="ALL">{t('common.all')}</SelectItem>
+                      {fieldDef.options.map((opt) => (
+                        <SelectItem key={opt} value={opt}>
+                          {opt}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 ) : (
-                  <input
+                  <Input
                     type="text"
                     value={fieldFilters[fieldDef.name] || ''}
                     onChange={(e) =>
                       setFieldFilters((prev) => ({ ...prev, [fieldDef.name]: e.target.value }))
                     }
                     placeholder={fieldDef.label}
-                    className="flex-1 px-2 py-1 rounded border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-xs "
+                    className="flex-1 h-8 text-xs"
                   />
                 )}
               </div>
@@ -441,22 +439,19 @@ export const EditorDashboardView: React.FC<EditorDashboardProps> = ({
               </p>
             </div>
             <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
-              <button
-                type="button"
-                onClick={onCreateNewPost}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#1E40AF] text-white text-xs font-semibold hover:bg-[#1E3A8A] transition-colors shadow-xs"
-              >
+              <Button type="button" size="sm" onClick={onCreateNewPost}>
                 <Plus className="w-3.5 h-3.5" />
                 <span>{t('editor.empty_fresh.new_post')}</span>
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
+                variant="outline"
+                size="sm"
                 onClick={onOpenObsidianModal}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-[#CBD5E1] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-xs font-semibold text-[#0F172A] dark:text-[#F8FAFC] hover:border-[#1E40AF] transition-colors"
               >
                 <Upload className="w-3.5 h-3.5" />
                 <span>{t('editor.empty_fresh.import_obsidian')}</span>
-              </button>
+              </Button>
             </div>
           </div>
         ) : (
@@ -628,11 +623,13 @@ export const EditorDashboardView: React.FC<EditorDashboardProps> = ({
                 </div>
               </div>
 
-              <div className="px-5 py-3 border-t border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC]/70 dark:bg-[#0B111E]/60 flex flex-wrap items-center justify-between gap-2">
-                <button
+              <div className="px-5 py-3 border-t border-border bg-card/70 flex flex-wrap items-center justify-between gap-2">
+                <Button
                   type="button"
+                  variant="link"
+                  size="xs"
                   onClick={() => onOpenEditor(post.id)}
-                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[#1E40AF] dark:text-[#38BDF8] hover:underline whitespace-nowrap shrink-0"
+                  className="px-0"
                 >
                   <Edit3 className="w-3.5 h-3.5" />
                   <span>
@@ -640,39 +637,43 @@ export const EditorDashboardView: React.FC<EditorDashboardProps> = ({
                       ? t('editor.card.locked_by_peer')
                       : t('post.action.edit_in_studio')}
                   </span>
-                </button>
+                </Button>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1.5">
                   {!isLocalZeroAuth &&
                     currentUser.role === 'EDITOR' &&
                     (post.status === 'DRAFT' || post.status === 'REJECTED') &&
                     onSubmitPostForReview && (
-                      <button
+                      <Button
                         type="button"
+                        size="xs"
                         onClick={() => void handleSubmitForReview(post.id)}
-                        className="px-2.5 py-1 rounded bg-[#1E40AF] text-white text-[11px] font-medium hover:bg-[#1E3A8A] transition-colors whitespace-nowrap shrink-0"
                       >
                         {t('editor.action.submit_for_review')}
-                      </button>
+                      </Button>
                     )}
 
-                  <button
+                  <Button
                     type="button"
+                    variant="ghost"
+                    size="xs"
                     onClick={() => onPreviewPost(post.id)}
-                    className="inline-flex items-center gap-1 text-xs text-[#64748B] hover:text-[#0F172A] dark:hover:text-white"
                     title={t('editor.action.preview')}
                   >
                     <Eye className="w-3.5 h-3.5" />
                     <span>{t('editor.action.preview')}</span>
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
+                    variant="ghost"
+                    size="iconSm"
                     onClick={() => void handleDelete(post.id)}
-                    className="p-1 text-[#64748B] hover:text-red-600"
+                    className="text-muted-foreground hover:text-destructive"
                     title={t('common.delete')}
+                    aria-label={t('common.delete')}
                   >
                     <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                  </Button>
                 </div>
               </div>
             </div>
@@ -781,13 +782,9 @@ export const EditorFilesView: React.FC<EditorFilesViewProps> = ({
         </div>
 
         <div className="flex items-center gap-2.5">
-          <button
-            type="button"
-            onClick={onBackToEditor}
-            className="px-3 py-2 rounded-md border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9] dark:bg-[#111A2E] text-xs font-medium hover:border-[#1E40AF]"
-          >
+          <Button type="button" variant="outline" size="sm" onClick={onBackToEditor}>
             {t('editor.action.back_to_dashboard')}
-          </button>
+          </Button>
 
           <input
             ref={fileInputRef}
@@ -797,17 +794,17 @@ export const EditorFilesView: React.FC<EditorFilesViewProps> = ({
             onChange={handleUploadFile}
             className="hidden"
           />
-          <button
+          <Button
             type="button"
+            size="sm"
             disabled={uploading}
             onClick={() => fileInputRef.current?.click()}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-[#1E40AF] text-white text-xs font-medium hover:bg-[#1E3A8A] disabled:opacity-50"
           >
             <Upload className="w-3.5 h-3.5" />
             <span>
               {uploading ? t('common.loading') : t('files.upload')}
             </span>
-          </button>
+          </Button>
         </div>
       </div>
 

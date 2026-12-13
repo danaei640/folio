@@ -4,7 +4,10 @@
  */
 
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { DirectionProvider } from '@radix-ui/react-direction';
 import { Moon, Sun, MonitorSmartphone } from 'lucide-react';
+import { Button } from './components/ui/button';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './components/ui/tooltip';
 import type {
   FieldDefinition,
   PostRecord,
@@ -834,283 +837,281 @@ export default function App() {
   };
 
   return (
-    <div
-      className="min-h-screen flex flex-col bg-[#F8FAFC] dark:bg-[#0B111E] text-[#0F172A] dark:text-[#F1F5F9] transition-colors"
-      dir="rtl"
-    >
-      {/* ROLE-GATED COOL EDITORIAL TOP BAR */}
-      <header className="flex items-center justify-between gap-6 px-6 h-[68px] border-b border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC]/95 dark:bg-[#0B111E]/95 backdrop-blur-sm sticky top-0 z-30">
-        {/* Zone 1: Editorial Wordmark */}
-        <div className="flex items-center gap-3.5 shrink-0">
-          <a
-            href="/posts"
-            onClick={(e) => {
-              e.preventDefault();
-              navigate('/posts');
-            }}
-            className="flex items-center gap-3 group"
-          >
-            <img
-              src="/logo.svg"
-              alt="Folio Logo"
-              className="w-9 h-9 shrink-0 transition-transform group-hover:scale-105"
-            />
-            <span className="text-2xl font-serif-display font-black tracking-tight text-[#0F172A] dark:text-[#F8FAFC] whitespace-nowrap">
-              {t('app.brand.name')}
-            </span>
-          </a>
-          <span className="hidden sm:inline-block text-xs font-serif-display text-[#1E40AF] dark:text-[#38BDF8] font-semibold">
-            {t('app.brand.tagline')}
-          </span>
-        </div>
+    <DirectionProvider dir="rtl">
+      <TooltipProvider delayDuration={250}>
+        <div
+          className="min-h-screen flex flex-col bg-background text-foreground transition-colors"
+          dir="rtl"
+        >
+          {/* ROLE-GATED COOL EDITORIAL TOP BAR (3-ZONE CONTRACT) */}
+          <header className="flex items-center justify-between gap-8 px-6 h-[64px] border-b border-border bg-background/95 backdrop-blur-sm sticky top-0 z-30">
+            {/* Zone 1: Clean Single-Line Editorial Wordmark */}
+            <a
+              href="/posts"
+              onClick={(e) => {
+                e.preventDefault();
+                navigate('/posts');
+              }}
+              className="flex items-center gap-2.5 group whitespace-nowrap shrink-0"
+            >
+              <img
+                src="/logo.svg"
+                alt={t('app.brand.name')}
+                className="w-8 h-8 shrink-0 transition-transform group-hover:scale-105"
+              />
+              <span className="text-xl font-serif-display font-black tracking-tight text-foreground whitespace-nowrap">
+                {t('app.brand.name')}
+              </span>
+            </a>
 
-        {/* Zone 2: Role-Gated Navigation Links */}
-        <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-[#64748B] dark:text-[#94A3B8] font-sans-ui">
-          <a
-            href="/posts"
-            onClick={(e) => {
-              e.preventDefault();
-              navigate('/posts');
-            }}
-            className={`hover:text-[#0F172A] dark:hover:text-white transition-colors whitespace-nowrap shrink-0 ${
-              route.pathname.startsWith('/posts')
-                ? 'text-[#0F172A] dark:text-[#F8FAFC]'
-                : ''
-            }`}
-          >
-            {t('app.nav.posts')}
-          </a>
+            {/* Zone 2: Role-Gated Single-Line Editorial Navigation Links */}
+            <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-muted-foreground font-sans-ui">
+              <a
+                href="/posts"
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigate('/posts');
+                }}
+                className={`py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 ${
+                  route.pathname.startsWith('/posts')
+                    ? 'text-foreground border-[#1E40AF] dark:border-[#38BDF8] font-semibold'
+                    : 'border-transparent hover:text-foreground'
+                }`}
+              >
+                {t('app.nav.posts')}
+              </a>
 
-          <a
-            href="/tags"
-            onClick={(e) => {
-              e.preventDefault();
-              navigate('/tags');
-            }}
-            className={`hover:text-[#0F172A] dark:hover:text-white transition-colors whitespace-nowrap shrink-0 ${
-              route.pathname.startsWith('/tags')
-                ? 'text-[#0F172A] dark:text-[#F8FAFC]'
-                : ''
-            }`}
-          >
-            {t('app.nav.tags')}
-          </a>
+              <a
+                href="/tags"
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigate('/tags');
+                }}
+                className={`py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 ${
+                  route.pathname.startsWith('/tags')
+                    ? 'text-foreground border-[#1E40AF] dark:border-[#38BDF8] font-semibold'
+                    : 'border-transparent hover:text-foreground'
+                }`}
+              >
+                {t('app.nav.tags')}
+              </a>
 
-          <a
-            href="#"
-            onClick={(e) => {
-              e.preventDefault();
+              <a
+                href="#"
+                onClick={(e) => {
+                  e.preventDefault();
+                  setHistoryDrawerOpen(true);
+                }}
+                className="py-1 border-b-2 border-transparent hover:text-foreground transition-colors whitespace-nowrap shrink-0"
+              >
+                {t('app.nav.library')}
+              </a>
+
+              {canAccessEditor && (
+                <a
+                  href="/editor"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    navigate('/editor');
+                  }}
+                  className={`py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 ${
+                    route.pathname.startsWith('/editor')
+                      ? 'text-foreground border-[#1E40AF] dark:border-[#38BDF8] font-semibold'
+                      : 'border-transparent hover:text-foreground'
+                  }`}
+                >
+                  {t('app.nav.editor')}
+                </a>
+              )}
+
+              {canAccessAdmin && (
+                <a
+                  href="/admin/users"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    navigate('/admin/users');
+                  }}
+                  className={`py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 ${
+                    route.pathname.startsWith('/admin')
+                      ? 'text-foreground border-[#1E40AF] dark:border-[#38BDF8] font-semibold'
+                      : 'border-transparent hover:text-foreground'
+                  }`}
+                >
+                  {t('app.nav.admin')}
+                </a>
+              )}
+            </nav>
+
+            {/* Zone 3: Theme Toggle & Account Action */}
+            <div className="flex items-center gap-2 shrink-0 font-sans-ui">
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    onClick={handleToggleDarkMode}
+                    aria-label={darkMode ? t('app.theme.light') : t('app.theme.dark')}
+                  >
+                    {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>
+                  {darkMode ? t('app.theme.light') : t('app.theme.dark')}
+                </TooltipContent>
+              </Tooltip>
+
+              {(canAccessEditor || offlineModeActive) && (
+                <Button
+                  variant={offlineModeActive ? 'amber' : 'outline'}
+                  size="sm"
+                  onClick={() => setTauriModalOpen(true)}
+                  className="hidden sm:inline-flex"
+                >
+                  <MonitorSmartphone className="w-3.5 h-3.5" />
+                  <span>{offlineModeActive ? t('app.nav.local_mode') : t('app.nav.desktop_app')}</span>
+                </Button>
+              )}
+
+              {currentUser ? (
+                <Button variant="secondary" size="sm" onClick={handleLogout}>
+                  {t('app.nav.logout', { name: currentUser.displayName || currentUser.username })}
+                </Button>
+              ) : (
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    setPendingLikePostId(null);
+                    setPendingReadLaterPostId(null);
+                    setAccountMergeModalOpen(true);
+                  }}
+                >
+                  {t('app.nav.login_register')}
+                </Button>
+              )}
+            </div>
+          </header>
+
+          {/* MAIN ROUTE VIEWPORT */}
+          <main className="flex-1">{renderMainViewport()}</main>
+
+          {/* INVERTED EDITORIAL FOOTER */}
+          <EditorialFooter
+            navigate={navigate}
+            onOpenHistoryDrawer={(tab) => {
+              if (tab) setHistoryDrawerTab(tab);
               setHistoryDrawerOpen(true);
             }}
-            className="hover:text-[#0F172A] dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
-          >
-            {t('app.nav.library')}
-          </a>
+            onOpenTauriModal={() => setTauriModalOpen(true)}
+            onOpenTeamSyncModal={() => setTeamSyncModalOpen(true)}
+            onOpenAccountModal={() => {
+              setPendingLikePostId(null);
+              setPendingReadLaterPostId(null);
+              setAccountMergeModalOpen(true);
+            }}
+            onResetProfile={handleResetVisitorProfile}
+            currentUser={currentUser}
+            canAccessEditor={canAccessEditor}
+            canAccessAdmin={canAccessAdmin}
+            offlineModeActive={offlineModeActive}
+            darkMode={darkMode}
+            onToggleDarkMode={handleToggleDarkMode}
+            visitorProfile={visitorProfile}
+          />
 
-          {canAccessEditor && (
-            <a
-              href="/editor"
-              onClick={(e) => {
-                e.preventDefault();
-                navigate('/editor');
-              }}
-              className={`hover:text-[#0F172A] dark:hover:text-white transition-colors whitespace-nowrap shrink-0 ${
-                route.pathname.startsWith('/editor')
-                  ? 'text-[#0F172A] dark:text-[#F8FAFC]'
-                  : ''
-              }`}
-            >
-              {t('app.nav.editor')}
-            </a>
-          )}
+          {/* PERSISTENT BOTTOM COOKIE CONSENT BANNER */}
+          <PersistentCookieBanner
+            visitorProfile={visitorProfile}
+            onAcceptConsent={handleAcceptCookieConsent}
+            onOpenHistoryDrawer={() => setHistoryDrawerOpen(true)}
+          />
 
-          {canAccessAdmin && (
-            <a
-              href="/admin/users"
-              onClick={(e) => {
-                e.preventDefault();
-                navigate('/admin/users');
-              }}
-              className={`hover:text-[#0F172A] dark:hover:text-white transition-colors whitespace-nowrap shrink-0 ${
-                route.pathname.startsWith('/admin')
-                  ? 'text-[#0F172A] dark:text-[#F8FAFC]'
-                  : ''
-              }`}
-            >
-              {t('app.nav.admin')}
-            </a>
-          )}
-        </nav>
+          {/* READER HISTORY, NOTES, READ-LATER, LIKED MONOGRAPHS & PREFERENCES DRAWER */}
+          <ReaderHistoryDrawer
+            isOpen={historyDrawerOpen}
+            initialTab={historyDrawerTab}
+            onClose={() => setHistoryDrawerOpen(false)}
+            visitorProfile={visitorProfile}
+            currentUser={currentUser}
+            posts={postsForReader}
+            darkMode={darkMode}
+            onToggleDarkMode={handleToggleDarkMode}
+            onUpdatePreferences={handleUpdateVisitorPreferences}
+            onToggleLikePost={handleToggleLikePost}
+            onToggleReadLaterPost={handleToggleReadLaterPost}
+            onUpdateReaderNote={handleUpdateReaderNote}
+            onDeleteReaderNote={handleDeleteReaderNote}
+            onOpenAccountMergeModal={() => {
+              setPendingLikePostId(null);
+              setPendingReadLaterPostId(null);
+              setAccountMergeModalOpen(true);
+            }}
+            onResetProfile={handleResetVisitorProfile}
+            onAcceptConsent={handleAcceptCookieConsent}
+            onOpenPost={(postId, resume) =>
+              navigate(resume ? `/posts/${postId}?resume=1` : `/posts/${postId}`)
+            }
+            onOpenTag={(tagName) => navigate(`/tags/${encodeURIComponent(tagName)}`)}
+          />
 
-        {/* Zone 3: Theme Toggle, Reader Library Mobile Trigger & Account Action */}
-        <div className="flex items-center gap-2.5 shrink-0 font-sans-ui">
-          <button
-            type="button"
-            onClick={handleToggleDarkMode}
-            className="p-2 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] text-[#475569] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-white hover:bg-[#F1F5F9] dark:hover:bg-[#111A2E] transition-colors"
-            title={darkMode ? t('app.theme.light') : t('app.theme.dark')}
-          >
-            {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-          </button>
+          {/* READER ACCOUNT CREATION & COOKIE-TO-PROFILE MERGE MODAL */}
+          <ReaderAccountMergeModal
+            isOpen={accountMergeModalOpen}
+            onClose={() => {
+              setAccountMergeModalOpen(false);
+              setPendingLikePostId(null);
+              setPendingReadLaterPostId(null);
+            }}
+            visitorProfile={visitorProfile}
+            pendingLikePost={
+              pendingLikePostId
+                ? postsForReader.find((p) => p.id === pendingLikePostId) || null
+                : null
+            }
+            pendingReadLaterPost={
+              pendingReadLaterPostId
+                ? postsForReader.find((p) => p.id === pendingReadLaterPostId) || null
+                : null
+            }
+            onRegisterReaderAndMerge={handleRegisterReaderAndMerge}
+            onLoginReaderAndMerge={handleLoginReaderAndMerge}
+            onLikeWithCookieOnly={handleDirectCookieLike}
+            onReadLaterWithCookieOnly={handleDirectCookieReadLater}
+          />
 
-          {(canAccessEditor || offlineModeActive) && (
-            <button
-              type="button"
-              onClick={() => setTauriModalOpen(true)}
-              className={`px-3 py-2 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 hidden sm:flex items-center gap-1.5 ${
-                offlineModeActive
-                  ? 'border-[#CA8A04]/40 bg-[#CA8A04]/10 text-[#A16207] dark:text-[#FACC15]'
-                  : 'border-[#E2E8F0] dark:border-[#1E293B] text-[#475569] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-white hover:bg-[#F1F5F9] dark:hover:bg-[#111A2E]'
-              }`}
-            >
-              <MonitorSmartphone className="w-3.5 h-3.5" />
-              <span>{offlineModeActive ? t('app.nav.local_mode') : t('app.nav.desktop_app')}</span>
-            </button>
-          )}
+          {/* TAURI V2 & OFFLINE LOCAL ENGINE STUDIO MODAL */}
+          <TauriOfflineModal
+            isOpen={tauriModalOpen}
+            onClose={() => setTauriModalOpen(false)}
+            onVaultChanged={fetchAllData}
+            onOpenTeamSyncModal={() => setTeamSyncModalOpen(true)}
+          />
 
-          {currentUser ? (
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="px-3.5 py-2 text-xs font-medium text-[#0F172A] dark:text-[#F1F5F9] bg-[#F1F5F9] dark:bg-[#111A2E] border border-[#E2E8F0] dark:border-[#1E293B] rounded-lg hover:border-[#1E40AF] dark:hover:border-[#38BDF8] transition-colors whitespace-nowrap shrink-0"
-            >
-              {t('app.nav.logout', { name: currentUser.displayName || currentUser.username })}
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => {
-                setPendingLikePostId(null);
-                setPendingReadLaterPostId(null);
-                setAccountMergeModalOpen(true);
-              }}
-              className="px-4 py-2 text-xs font-medium text-white bg-[#1E40AF] dark:bg-[#0284C7] rounded-lg hover:bg-[#1E3A8A] dark:hover:bg-[#0369A1] transition-colors whitespace-nowrap shrink-0 shadow-xs"
-            >
-              {t('app.nav.login_register')}
-            </button>
-          )}
+          {/* OFFLINE-TO-SERVER TEAM CONNECTION, DUAL-KEY ROLE & SELECTIVE POST MIGRATION MODAL */}
+          <TeamServerSyncModal
+            isOpen={teamSyncModalOpen}
+            onClose={() => setTeamSyncModalOpen(false)}
+            currentUser={currentUser}
+            offlineModeActive={offlineModeActive}
+            onConnectedAndSynced={async (user) => {
+              setCurrentUser(user);
+              setOfflineModeActive(false);
+              await fetchAllData();
+              navigate(user.role === 'ADMIN' ? '/admin/users' : '/editor');
+            }}
+          />
+
+          {/* OBSIDIAN FOLDER IMPORT MODAL */}
+          <ObsidianImportModal
+            isOpen={obsidianModalOpen}
+            onClose={() => setObsidianModalOpen(false)}
+            onImportComplete={(createdPost) => {
+              setPosts((prev) => [createdPost, ...prev]);
+              setObsidianModalOpen(false);
+              navigate(`/editor?id=${createdPost.id}`);
+            }}
+          />
         </div>
-      </header>
-
-      {/* MAIN ROUTE VIEWPORT */}
-      <main className="flex-1">{renderMainViewport()}</main>
-
-      {/* INVERTED EDITORIAL FOOTER */}
-      <EditorialFooter
-        navigate={navigate}
-        onOpenHistoryDrawer={(tab) => {
-          if (tab) setHistoryDrawerTab(tab);
-          setHistoryDrawerOpen(true);
-        }}
-        onOpenTauriModal={() => setTauriModalOpen(true)}
-        onOpenTeamSyncModal={() => setTeamSyncModalOpen(true)}
-        onOpenAccountModal={() => {
-          setPendingLikePostId(null);
-          setPendingReadLaterPostId(null);
-          setAccountMergeModalOpen(true);
-        }}
-        onResetProfile={handleResetVisitorProfile}
-        currentUser={currentUser}
-        canAccessEditor={canAccessEditor}
-        canAccessAdmin={canAccessAdmin}
-        offlineModeActive={offlineModeActive}
-        darkMode={darkMode}
-        onToggleDarkMode={handleToggleDarkMode}
-        visitorProfile={visitorProfile}
-      />
-
-      {/* PERSISTENT BOTTOM COOKIE CONSENT BANNER */}
-      <PersistentCookieBanner
-        visitorProfile={visitorProfile}
-        onAcceptConsent={handleAcceptCookieConsent}
-        onOpenHistoryDrawer={() => setHistoryDrawerOpen(true)}
-      />
-
-      {/* READER HISTORY, NOTES, READ-LATER, LIKED MONOGRAPHS & PREFERENCES DRAWER */}
-      <ReaderHistoryDrawer
-        isOpen={historyDrawerOpen}
-        initialTab={historyDrawerTab}
-        onClose={() => setHistoryDrawerOpen(false)}
-        visitorProfile={visitorProfile}
-        currentUser={currentUser}
-        posts={postsForReader}
-        darkMode={darkMode}
-        onToggleDarkMode={handleToggleDarkMode}
-        onUpdatePreferences={handleUpdateVisitorPreferences}
-        onToggleLikePost={handleToggleLikePost}
-        onToggleReadLaterPost={handleToggleReadLaterPost}
-        onUpdateReaderNote={handleUpdateReaderNote}
-        onDeleteReaderNote={handleDeleteReaderNote}
-        onOpenAccountMergeModal={() => {
-          setPendingLikePostId(null);
-          setPendingReadLaterPostId(null);
-          setAccountMergeModalOpen(true);
-        }}
-        onResetProfile={handleResetVisitorProfile}
-        onAcceptConsent={handleAcceptCookieConsent}
-        onOpenPost={(postId, resume) =>
-          navigate(resume ? `/posts/${postId}?resume=1` : `/posts/${postId}`)
-        }
-        onOpenTag={(tagName) => navigate(`/tags/${encodeURIComponent(tagName)}`)}
-      />
-
-      {/* READER ACCOUNT CREATION & COOKIE-TO-PROFILE MERGE MODAL */}
-      <ReaderAccountMergeModal
-        isOpen={accountMergeModalOpen}
-        onClose={() => {
-          setAccountMergeModalOpen(false);
-          setPendingLikePostId(null);
-          setPendingReadLaterPostId(null);
-        }}
-        visitorProfile={visitorProfile}
-        pendingLikePost={
-          pendingLikePostId
-            ? postsForReader.find((p) => p.id === pendingLikePostId) || null
-            : null
-        }
-        pendingReadLaterPost={
-          pendingReadLaterPostId
-            ? postsForReader.find((p) => p.id === pendingReadLaterPostId) || null
-            : null
-        }
-        onRegisterReaderAndMerge={handleRegisterReaderAndMerge}
-        onLoginReaderAndMerge={handleLoginReaderAndMerge}
-        onLikeWithCookieOnly={handleDirectCookieLike}
-        onReadLaterWithCookieOnly={handleDirectCookieReadLater}
-      />
-
-      {/* TAURI V2 & OFFLINE LOCAL ENGINE STUDIO MODAL */}
-      <TauriOfflineModal
-        isOpen={tauriModalOpen}
-        onClose={() => setTauriModalOpen(false)}
-        onVaultChanged={fetchAllData}
-        onOpenTeamSyncModal={() => setTeamSyncModalOpen(true)}
-      />
-
-      {/* OFFLINE-TO-SERVER TEAM CONNECTION, DUAL-KEY ROLE & SELECTIVE POST MIGRATION MODAL */}
-      <TeamServerSyncModal
-        isOpen={teamSyncModalOpen}
-        onClose={() => setTeamSyncModalOpen(false)}
-        currentUser={currentUser}
-        offlineModeActive={offlineModeActive}
-        onConnectedAndSynced={async (user) => {
-          setCurrentUser(user);
-          setOfflineModeActive(false);
-          await fetchAllData();
-          navigate(user.role === 'ADMIN' ? '/admin/users' : '/editor');
-        }}
-      />
-
-      {/* OBSIDIAN FOLDER IMPORT MODAL */}
-      <ObsidianImportModal
-        isOpen={obsidianModalOpen}
-        onClose={() => setObsidianModalOpen(false)}
-        onImportComplete={(createdPost) => {
-          setPosts((prev) => [createdPost, ...prev]);
-          setObsidianModalOpen(false);
-          navigate(`/editor?id=${createdPost.id}`);
-        }}
-      />
-    </div>
+      </TooltipProvider>
+    </DirectionProvider>
   );
 }

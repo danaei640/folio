@@ -1,11 +1,10 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   FolderUp,
   FileText,
   Image as ImageIcon,
   Film,
   CheckCircle2,
-  X,
   Sparkles,
   HardDrive,
   Loader2,
@@ -23,7 +22,15 @@ import {
   uploadMediaFileToMinio,
 } from '../lib/utils';
 import { t, toPersianDigits } from '../lib/i18n';
-import { Portal } from './Portal';
+import { Button } from './ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from './ui/dialog';
 
 interface ObsidianImportModalProps {
   isOpen: boolean;
@@ -134,8 +141,6 @@ export const ObsidianImportModal: React.FC<ObsidianImportModalProps> = ({
   const [isImporting, setIsImporting] = useState(false);
   const [importLog, setImportLog] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
-
-  if (!isOpen) return null;
 
   const readFileAsText = (file: File): Promise<string> =>
     new Promise((resolve, reject) => {
@@ -404,58 +409,19 @@ export const ObsidianImportModal: React.FC<ObsidianImportModalProps> = ({
     }
   };
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
-
   const mdCount = stagedFiles.filter((f) => f.isMarkdown).length;
   const attachmentCount = stagedFiles.filter((f) => !f.isMarkdown).length;
 
   return (
-    <Portal>
-      <div
-        className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4"
-        dir="rtl"
-        onClick={onClose}
-      >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="obsidian-import-title"
-        className="w-full max-w-2xl rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] shadow-2xl overflow-hidden font-sans-ui"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Modal Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9] dark:bg-[#111A2E]">
-          <div>
-            <h2 id="obsidian-import-title" className="text-lg font-serif-display font-bold text-[#0F172A] dark:text-[#F1F5F9]">
-              {t('obsidian.modal.title')}
-            </h2>
-            <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
-              {t('obsidian.modal.subtitle')}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-2 min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-md text-[#64748B] hover:text-[#0F172A] dark:hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E40AF]"
-            aria-label={t('common.close')}
-            title={t('common.close')}
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
+    <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-w-2xl p-0">
+        <DialogHeader>
+          <DialogTitle>{t('obsidian.modal.title')}</DialogTitle>
+          <DialogDescription>{t('obsidian.modal.subtitle')}</DialogDescription>
+        </DialogHeader>
 
         {/* Modal Body */}
-        <div className="p-6 space-y-5 max-h-[75vh] overflow-y-auto">
+        <div className="p-5 sm:p-6 space-y-5 max-h-[72vh] overflow-y-auto">
           <input
             ref={folderInputRef}
             type="file"
@@ -471,13 +437,13 @@ export const ObsidianImportModal: React.FC<ObsidianImportModalProps> = ({
             <button
               type="button"
               onClick={() => folderInputRef.current?.click()}
-              className="flex flex-col items-start p-4 rounded-xl border border-dashed border-[#1E40AF]/40 dark:border-[#38BDF8]/40 bg-[#F1F5F9]/70 dark:bg-[#111A2E]/70 hover:bg-[#F1F5F9] dark:hover:bg-[#1E293B] transition-colors text-right"
+              className="flex flex-col items-start p-4 rounded-xl border border-dashed border-[#1E40AF]/40 dark:border-[#38BDF8]/40 bg-surface/70 hover:bg-surface transition-colors text-right cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <div className="flex items-center gap-2 text-xs font-semibold text-[#1E40AF] dark:text-[#38BDF8] mb-1">
                 <FolderUp className="w-4 h-4" />
                 <span>{t('obsidian.select_folder_btn')}</span>
               </div>
-              <p className="text-xs text-[#64748B] dark:text-[#94A3B8] leading-relaxed">
+              <p className="text-xs text-muted-foreground leading-relaxed">
                 {t('obsidian.select_folder_desc')}
               </p>
             </button>
@@ -485,26 +451,26 @@ export const ObsidianImportModal: React.FC<ObsidianImportModalProps> = ({
             <button
               type="button"
               onClick={handleLoadSampleVault}
-              className="flex flex-col items-start p-4 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/70 dark:bg-[#111A2E]/70 hover:border-[#1E40AF] dark:hover:border-[#38BDF8] transition-colors text-right"
+              className="flex flex-col items-start p-4 rounded-xl border border-border bg-surface/70 hover:border-[#1E40AF] dark:hover:border-[#38BDF8] transition-colors text-right cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <div className="flex items-center gap-2 text-xs font-semibold text-[#0F172A] dark:text-[#F1F5F9] mb-1">
+              <div className="flex items-center gap-2 text-xs font-semibold text-foreground mb-1">
                 <Sparkles className="w-4 h-4 text-[#CA8A04] dark:text-[#EAB308]" />
                 <span>{t('obsidian.load_sample_btn')}</span>
               </div>
-              <p className="text-xs text-[#64748B] dark:text-[#94A3B8] leading-relaxed">
+              <p className="text-xs text-muted-foreground leading-relaxed">
                 {t('obsidian.load_sample_desc')}
               </p>
             </button>
           </div>
 
           {stagedFiles.length > 0 && (
-            <div className="rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/50 dark:bg-[#111A2E]/60 p-4 space-y-3">
-              <div className="flex items-center justify-between border-b border-[#E2E8F0] dark:border-[#1E293B] pb-2.5">
-                <div className="flex items-center gap-2 text-xs font-semibold text-[#0F172A] dark:text-[#F1F5F9]">
+            <div className="rounded-xl border border-border bg-surface/60 p-4 space-y-3">
+              <div className="flex items-center justify-between border-b border-border pb-2.5">
+                <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
                   <HardDrive className="w-3.5 h-3.5 text-[#1E40AF] dark:text-[#38BDF8]" />
                   <span>{t('obsidian.folder_label', { name: folderName })}</span>
                 </div>
-                <div className="text-xs text-[#64748B] dark:text-[#94A3B8] ">
+                <div className="text-xs text-muted-foreground">
                   {t('obsidian.staged_summary', {
                     md: toPersianDigits(mdCount),
                     media: toPersianDigits(attachmentCount),
@@ -516,7 +482,7 @@ export const ObsidianImportModal: React.FC<ObsidianImportModalProps> = ({
                 {stagedFiles.map((file, idx) => (
                   <div
                     key={idx}
-                    className="flex items-center justify-between text-xs py-1 px-2.5 rounded-lg bg-[#F8FAFC] dark:bg-[#0B111E] border border-[#E2E8F0] dark:border-[#1E293B]"
+                    className="flex items-center justify-between text-xs py-1.5 px-2.5 rounded-lg bg-card border border-border"
                   >
                     <div className="flex items-center gap-2 truncate">
                       {file.isMarkdown ? (
@@ -526,11 +492,11 @@ export const ObsidianImportModal: React.FC<ObsidianImportModalProps> = ({
                       ) : (
                         <ImageIcon className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400 shrink-0" />
                       )}
-                      <span className=" truncate text-[#0F172A] dark:text-[#F1F5F9]" dir="ltr">
+                      <span className="truncate text-foreground" dir="ltr">
                         {file.relativePath}
                       </span>
                     </div>
-                    <span className="text-[11px]  text-[#64748B] shrink-0 mr-2">
+                    <span className="text-[11px] text-muted-foreground shrink-0 mr-2">
                       {formatBytes(file.size)}
                     </span>
                   </div>
@@ -540,7 +506,7 @@ export const ObsidianImportModal: React.FC<ObsidianImportModalProps> = ({
           )}
 
           {importLog.length > 0 && (
-            <div className="p-3 rounded-lg border border-emerald-600/30 bg-emerald-500/10 text-xs space-y-1 ">
+            <div className="p-3 rounded-lg border border-emerald-600/30 bg-emerald-500/10 text-xs space-y-1">
               {importLog.map((line, idx) => (
                 <div key={idx} className="flex items-center gap-1.5 text-emerald-800 dark:text-emerald-300">
                   <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
@@ -551,26 +517,21 @@ export const ObsidianImportModal: React.FC<ObsidianImportModalProps> = ({
           )}
 
           {error && (
-            <div className="p-3 rounded-lg border border-red-500/30 bg-red-500/10 text-xs text-red-700 dark:text-red-300">
+            <div className="p-3 rounded-lg border border-destructive/30 bg-destructive/10 text-xs text-destructive dark:text-[#F87171]">
               {error}
             </div>
           )}
         </div>
 
-        {/* Modal Footer */}
-        <div className="flex items-center justify-end gap-3 px-6 py-3.5 border-t border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9] dark:bg-[#111A2E]">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 py-2 rounded-lg text-xs font-medium text-[#64748B] hover:text-[#0F172A] dark:hover:text-white transition-colors"
-          >
+        <DialogFooter>
+          <Button type="button" variant="ghost" size="sm" onClick={onClose}>
             {t('common.cancel')}
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
+            size="sm"
             disabled={stagedFiles.length === 0 || isImporting}
             onClick={executeObsidianImport}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-medium bg-[#1E40AF] text-white hover:bg-[#1E3A8A] disabled:opacity-40 transition-colors whitespace-nowrap shrink-0"
           >
             {isImporting ? (
               <>
@@ -583,10 +544,9 @@ export const ObsidianImportModal: React.FC<ObsidianImportModalProps> = ({
                 <span>{t('obsidian.import_open_btn')}</span>
               </>
             )}
-          </button>
-        </div>
-      </div>
-    </div>
-    </Portal>
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 };

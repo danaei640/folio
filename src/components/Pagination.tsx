@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { t, toPersianDigits } from '../lib/i18n';
+import { Button } from './ui/button';
 
 type ItemKeyGetter<T> = (item: T, index: number) => string | number;
 
@@ -41,10 +42,6 @@ export interface UsePaginationResult<T> {
   goNext: () => void;
 }
 
-/**
- * Clamps numbered pagination over an in-memory list. Resets to page 1 whenever
- * the list signature changes (new filter, search, sort, or data length change).
- */
 export function usePagination<T>(
   items: T[],
   pageSize: number,
@@ -105,10 +102,6 @@ export interface UseLoadMoreResult<T> {
   showAll: () => void;
 }
 
-/**
- * Progressive "load more" reveal over an in-memory list. Resets the visible
- * count whenever the list signature changes.
- */
 export function useLoadMore<T>(
   items: T[],
   pageSize: number,
@@ -155,20 +148,15 @@ export interface PaginationControlsProps {
   page: number;
   totalPages: number;
   onChange: (page: number) => void;
-  /** Optional range summary, e.g. "نمایش ۱ تا ۲۰ از ۴۵ مورد". */
   rangeStart?: number;
   rangeEnd?: number;
   totalItems?: number;
   showSummary?: boolean;
   className?: string;
   size?: 'sm' | 'md';
-  /** Scrolls this element into view whenever the page changes. */
   scrollTargetRef?: React.RefObject<HTMLElement | null>;
 }
 
-/**
- * Numbered pagination controls with RTL-aware prev/next arrows and Persian digits.
- */
 export const PaginationControls: React.FC<PaginationControlsProps> = ({
   page,
   totalPages,
@@ -189,8 +177,7 @@ export const PaginationControls: React.FC<PaginationControlsProps> = ({
   };
 
   const pageNumbers = getPageNumbers(page, totalPages);
-  const buttonSize = size === 'sm' ? 'min-h-[36px] min-w-[36px] px-2 text-[11px]' : 'min-h-[40px] min-w-[40px] px-2.5 text-xs';
-  const navSize = size === 'sm' ? 'min-h-[36px] min-w-[36px]' : 'min-h-[40px] min-w-[40px]';
+  const btnSizeClass = size === 'sm' ? 'h-8 min-w-[32px] px-2 text-[11px]' : 'h-9 min-w-[36px] px-2.5 text-xs';
 
   return (
     <div
@@ -199,7 +186,7 @@ export const PaginationControls: React.FC<PaginationControlsProps> = ({
       aria-label={t('common.pagination')}
     >
       {showSummary && typeof totalItems === 'number' ? (
-        <span className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+        <span className="text-[11px] text-muted-foreground tabular-nums">
           {t('common.pagination_range', {
             start: rangeStart ?? 0,
             end: rangeEnd ?? 0,
@@ -211,52 +198,48 @@ export const PaginationControls: React.FC<PaginationControlsProps> = ({
       )}
 
       <div className="flex items-center gap-1">
-        <button
-          type="button"
+        <Button
+          variant="outline"
+          size={size === 'sm' ? 'iconSm' : 'icon'}
           onClick={() => handleChange(page - 1)}
           disabled={page <= 1}
           aria-label={t('common.prev_page')}
-          className={`${navSize} inline-flex items-center justify-center rounded-md border border-[#E2E8F0] dark:border-[#1E293B] bg-white dark:bg-[#111A2E] text-[#475569] dark:text-[#94A3B8] transition-colors hover:border-[#1E40AF] hover:text-[#1E40AF] disabled:opacity-40 disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E40AF]`}
         >
           <ChevronRight className="w-4 h-4" />
-        </button>
+        </Button>
 
         {pageNumbers.map((pageNumber) =>
           typeof pageNumber === 'number' ? (
-            <button
+            <Button
               key={pageNumber}
-              type="button"
+              variant={pageNumber === page ? 'default' : 'outline'}
               onClick={() => handleChange(pageNumber)}
               aria-current={pageNumber === page ? 'page' : undefined}
               aria-label={t('common.pagination_page', { page: pageNumber })}
-              className={`${buttonSize} inline-flex items-center justify-center rounded-md border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E40AF] ${
-                pageNumber === page
-                  ? 'border-[#1E40AF] bg-[#1E40AF] text-white font-bold'
-                  : 'border-[#E2E8F0] dark:border-[#1E293B] bg-white dark:bg-[#111A2E] text-[#475569] dark:text-[#94A3B8] hover:border-[#1E40AF] hover:text-[#1E40AF]'
-              }`}
+              className={`${btnSizeClass} tabular-nums`}
             >
               {toPersianDigits(pageNumber)}
-            </button>
+            </Button>
           ) : (
             <span
               key={pageNumber}
               aria-hidden="true"
-              className={`${buttonSize} inline-flex items-center justify-center text-[#94A3B8] select-none`}
+              className={`${btnSizeClass} inline-flex items-center justify-center text-muted-foreground select-none`}
             >
               …
             </span>
           )
         )}
 
-        <button
-          type="button"
+        <Button
+          variant="outline"
+          size={size === 'sm' ? 'iconSm' : 'icon'}
           onClick={() => handleChange(page + 1)}
           disabled={page >= totalPages}
           aria-label={t('common.next_page')}
-          className={`${navSize} inline-flex items-center justify-center rounded-md border border-[#E2E8F0] dark:border-[#1E293B] bg-white dark:bg-[#111A2E] text-[#475569] dark:text-[#94A3B8] transition-colors hover:border-[#1E40AF] hover:text-[#1E40AF] disabled:opacity-40 disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E40AF]`}
         >
           <ChevronLeft className="w-4 h-4" />
-        </button>
+        </Button>
       </div>
     </div>
   );
@@ -268,13 +251,9 @@ export interface LoadMoreButtonProps {
   onClick: () => void;
   loading?: boolean;
   className?: string;
-  /** Label override; defaults to "نمایش {count} مورد بیشتر". */
   label?: string;
 }
 
-/**
- * Centered "load more" trigger showing the remaining item count.
- */
 export const LoadMoreButton: React.FC<LoadMoreButtonProps> = ({
   hasMore,
   remaining,
@@ -286,11 +265,12 @@ export const LoadMoreButton: React.FC<LoadMoreButtonProps> = ({
   if (!hasMore) return null;
   return (
     <div className={`flex justify-center font-sans-ui ${className}`}>
-      <button
-        type="button"
+      <Button
+        variant="outline"
+        size="lg"
         onClick={onClick}
         disabled={loading}
-        className="inline-flex items-center justify-center min-h-[44px] gap-2 px-5 py-2.5 rounded-lg border border-[#CBD5E1] dark:border-[#1E293B] bg-white dark:bg-[#111A2E] text-xs font-semibold text-[#1E40AF] dark:text-[#38BDF8] transition-colors hover:border-[#1E40AF] hover:bg-[#1E40AF]/5 disabled:opacity-60 disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E40AF]"
+        className="text-xs font-semibold text-[#1E40AF] dark:text-[#38BDF8] hover:border-[#1E40AF] dark:hover:border-[#38BDF8]"
       >
         <ChevronLeft className="w-4 h-4 -rotate-90" />
         <span>
@@ -298,7 +278,7 @@ export const LoadMoreButton: React.FC<LoadMoreButtonProps> = ({
             ? t('common.loading')
             : label ?? t('common.load_more_count', { count: remaining })}
         </span>
-      </button>
+      </Button>
     </div>
   );
 };

@@ -47,8 +47,37 @@ import {
 } from './BlockRenderer';
 import { ImageWithFallback } from './MediaGroupAndLightbox';
 import { KnowledgeGraphView } from './KnowledgeGraphView';
-import { Portal } from './Portal';
 import { LoadMoreButton, useLoadMore } from './Pagination';
+import { Button } from './ui/button';
+import { Input } from './ui/input';
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from './ui/dialog';
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+} from './ui/sheet';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from './ui/select';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from './ui/dropdown-menu';
 import {
   apiFetch,
   buildRecommendedItem,
@@ -151,6 +180,17 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
   );
   const [dynamicFilters, setDynamicFilters] = useState<Record<string, string>>({});
   const [isFilterMenuOpen, setIsFilterMenuOpen] = useState<boolean>(false);
+  const [isDesktopLg, setIsDesktopLg] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(min-width: 1024px)').matches : true
+  );
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(min-width: 1024px)');
+    const onChange = () => setIsDesktopLg(mq.matches);
+    onChange();
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
   const [openFilterSections, setOpenFilterSections] = useState<Record<string, boolean>>({
     sort: true,
     type: true,
@@ -802,27 +842,31 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                       {fieldDef.label}
                     </label>
                     {distinctValues.length > 0 && distinctValues.length <= 8 ? (
-                      <select
+                      <Select
                         value={dynamicFilters[fieldDef.name] || 'ALL'}
-                        onChange={(e) =>
+                        onValueChange={(val) =>
                           setDynamicFilters((prev) => ({
                             ...prev,
-                            [fieldDef.name]: e.target.value,
+                            [fieldDef.name]: val,
                           }))
                         }
-                        className="w-full px-2.5 py-1.5 rounded-md border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-xs"
                       >
-                        <option value="ALL">
-                          {t('posts.filter.all_field_values', { label: fieldDef.label })}
-                        </option>
-                        {distinctValues.map((val) => (
-                          <option key={val} value={val}>
-                            {toPersianDigits(val)}
-                          </option>
-                        ))}
-                      </select>
+                        <SelectTrigger className="h-8 text-xs">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="ALL">
+                            {t('posts.filter.all_field_values', { label: fieldDef.label })}
+                          </SelectItem>
+                          {distinctValues.map((val) => (
+                            <SelectItem key={val} value={val}>
+                              {toPersianDigits(val)}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                     ) : (
-                      <input
+                      <Input
                         type="text"
                         value={dynamicFilters[fieldDef.name] || ''}
                         onChange={(e) =>
@@ -834,7 +878,7 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                         placeholder={t('posts.filter.search_field_placeholder', {
                           label: fieldDef.label,
                         })}
-                        className="w-full px-2.5 py-1.5 rounded-md border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-xs"
+                        className="h-8 text-xs"
                       />
                     )}
                   </div>
@@ -1079,143 +1123,130 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
                 </div>
 
                 {/* '?' HANDY & SIMPLE SEARCH RULES DIALOG */}
-                {isSearchHelpDialogOpen && (
-                  <Portal>
-                    <div
-                      dir="rtl"
-                      onClick={() => setIsSearchHelpDialogOpen(false)}
-                      className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 font-sans-ui"
-                    >
-                      <div
-                        onClick={(e) => e.stopPropagation()}
-                        className="w-full max-w-lg rounded-2xl border border-[#CBD5E1] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-[#0F172A] dark:text-[#F8FAFC] shadow-2xl overflow-hidden"
-                      >
-                        <div className="px-5 py-4 border-b border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9] dark:bg-[#111A2E] flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-2">
-                            <HelpCircle className="w-4 h-4 text-[#1E40AF] dark:text-[#38BDF8]" />
-                            <h3 className="text-sm sm:text-base font-serif-display font-bold">
-                              {t('posts.search.help_title')}
-                            </h3>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => setIsSearchHelpDialogOpen(false)}
-                            className="p-1 rounded-md text-[#64748B] hover:text-[#0F172A] dark:hover:text-white"
-                          >
-                            <X className="w-4 h-4" />
-                          </button>
-                        </div>
+                <Dialog
+                  open={isSearchHelpDialogOpen}
+                  onOpenChange={setIsSearchHelpDialogOpen}
+                >
+                  <DialogContent className="max-w-lg p-0">
+                    <DialogHeader>
+                      <DialogTitle className="flex items-center gap-2 text-sm sm:text-base">
+                        <HelpCircle className="w-4 h-4 text-[#1E40AF] dark:text-[#38BDF8]" />
+                        <span>{t('posts.search.help_title')}</span>
+                      </DialogTitle>
+                    </DialogHeader>
 
-                        <div className="p-5 space-y-3 text-xs leading-relaxed">
-                          <p className="text-[#475569] dark:text-[#94A3B8]">
-                            {t('posts.search.help_intro')}
-                          </p>
+                    <div className="p-5 space-y-3 text-xs leading-relaxed">
+                      <p className="text-text-secondary">
+                        {t('posts.search.help_intro')}
+                      </p>
 
-                          <div className="space-y-2">
-                            <div className="p-3 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/65 dark:bg-[#111A2E] flex items-center justify-between gap-3">
-                              <div className="space-y-0.5">
-                                <div className="font-bold text-[#1E40AF] dark:text-[#38BDF8]">
-                                  {t('posts.search.rule_exact_title')}
-                                </div>
-                                <div className="text-[#475569] dark:text-[#94A3B8]">
-                                  {t('posts.search.rule_exact_desc')}
-                                </div>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setHeroSearchQuery(`${t('posts.search.sample_exact')} `);
-                                  setIsSearchHelpDialogOpen(false);
-                                  heroSearchInputRef.current?.focus();
-                                }}
-                                className="px-2.5 py-1.5 rounded-lg border border-[#CBD5E1] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] hover:border-[#1E40AF]  text-[11px] shrink-0"
-                              >
-                                {t('posts.search.sample_exact')}
-                              </button>
+                      <div className="space-y-2">
+                        <div className="p-3 rounded-xl border border-border bg-surface/65 flex items-center justify-between gap-3">
+                          <div className="space-y-0.5">
+                            <div className="font-bold text-[#1E40AF] dark:text-[#38BDF8]">
+                              {t('posts.search.rule_exact_title')}
                             </div>
-
-                            <div className="p-3 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/65 dark:bg-[#111A2E] flex items-center justify-between gap-3">
-                              <div className="space-y-0.5">
-                                <div className="font-bold text-[#0F172A] dark:text-[#F8FAFC]">
-                                  {t('posts.search.rule_and_title')}
-                                </div>
-                                <div className="text-[#475569] dark:text-[#94A3B8]">
-                                  {t('posts.search.rule_and_desc')}
-                                </div>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setHeroSearchQuery(`${t('posts.search.sample_and')} `);
-                                  setIsSearchHelpDialogOpen(false);
-                                  heroSearchInputRef.current?.focus();
-                                }}
-                                className="px-2.5 py-1.5 rounded-lg border border-[#CBD5E1] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] hover:border-[#1E40AF]  text-[11px] shrink-0"
-                              >
-                                {t('posts.search.sample_and')}
-                              </button>
-                            </div>
-
-                            <div className="p-3 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/65 dark:bg-[#111A2E] flex items-center justify-between gap-3">
-                              <div className="space-y-0.5">
-                                <div className="font-bold text-[#0284C7] dark:text-[#38BDF8]">
-                                  {t('posts.search.rule_or_title')}
-                                </div>
-                                <div className="text-[#475569] dark:text-[#94A3B8]">
-                                  {t('posts.search.rule_or_desc')}
-                                </div>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setHeroSearchQuery(`${t('posts.search.sample_or')} `);
-                                  setIsSearchHelpDialogOpen(false);
-                                  heroSearchInputRef.current?.focus();
-                                }}
-                                className="px-2.5 py-1.5 rounded-lg border border-[#CBD5E1] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] hover:border-[#1E40AF]  text-[11px] shrink-0"
-                              >
-                                {t('posts.search.sample_or')}
-                              </button>
-                            </div>
-
-                            <div className="p-3 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/65 dark:bg-[#111A2E] flex items-center justify-between gap-3">
-                              <div className="space-y-0.5">
-                                <div className="font-bold text-[#DC2626] dark:text-[#F87171]">
-                                  {t('posts.search.rule_not_title')}
-                                </div>
-                                <div className="text-[#475569] dark:text-[#94A3B8]">
-                                  {t('posts.search.rule_not_desc')}
-                                </div>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setHeroSearchQuery(`${t('posts.search.sample_not')} `);
-                                  setIsSearchHelpDialogOpen(false);
-                                  heroSearchInputRef.current?.focus();
-                                }}
-                                className="px-2.5 py-1.5 rounded-lg border border-[#CBD5E1] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] hover:border-[#1E40AF]  text-[11px] shrink-0"
-                              >
-                                {t('posts.search.sample_not')}
-                              </button>
+                            <div className="text-text-secondary">
+                              {t('posts.search.rule_exact_desc')}
                             </div>
                           </div>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="xs"
+                            onClick={() => {
+                              setHeroSearchQuery(`${t('posts.search.sample_exact')} `);
+                              setIsSearchHelpDialogOpen(false);
+                              heroSearchInputRef.current?.focus();
+                            }}
+                          >
+                            {t('posts.search.sample_exact')}
+                          </Button>
                         </div>
 
-                        <div className="px-5 py-3 border-t border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9] dark:bg-[#111A2E] flex items-center justify-between text-[11px] text-[#64748B]">
-                          <span>{t('posts.search.shortcut_hint')}</span>
-                          <button
+                        <div className="p-3 rounded-xl border border-border bg-surface/65 flex items-center justify-between gap-3">
+                          <div className="space-y-0.5">
+                            <div className="font-bold text-foreground">
+                              {t('posts.search.rule_and_title')}
+                            </div>
+                            <div className="text-text-secondary">
+                              {t('posts.search.rule_and_desc')}
+                            </div>
+                          </div>
+                          <Button
                             type="button"
-                            onClick={() => setIsSearchHelpDialogOpen(false)}
-                            className="px-3.5 py-1.5 rounded-lg bg-[#1E40AF] text-white font-semibold hover:bg-[#1E3A8A] transition-colors"
+                            variant="outline"
+                            size="xs"
+                            onClick={() => {
+                              setHeroSearchQuery(`${t('posts.search.sample_and')} `);
+                              setIsSearchHelpDialogOpen(false);
+                              heroSearchInputRef.current?.focus();
+                            }}
                           >
-                            {t('posts.search.got_it')}
-                          </button>
+                            {t('posts.search.sample_and')}
+                          </Button>
+                        </div>
+
+                        <div className="p-3 rounded-xl border border-border bg-surface/65 flex items-center justify-between gap-3">
+                          <div className="space-y-0.5">
+                            <div className="font-bold text-[#0284C7] dark:text-[#38BDF8]">
+                              {t('posts.search.rule_or_title')}
+                            </div>
+                            <div className="text-text-secondary">
+                              {t('posts.search.rule_or_desc')}
+                            </div>
+                          </div>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="xs"
+                            onClick={() => {
+                              setHeroSearchQuery(`${t('posts.search.sample_or')} `);
+                              setIsSearchHelpDialogOpen(false);
+                              heroSearchInputRef.current?.focus();
+                            }}
+                          >
+                            {t('posts.search.sample_or')}
+                          </Button>
+                        </div>
+
+                        <div className="p-3 rounded-xl border border-border bg-surface/65 flex items-center justify-between gap-3">
+                          <div className="space-y-0.5">
+                            <div className="font-bold text-destructive dark:text-[#F87171]">
+                              {t('posts.search.rule_not_title')}
+                            </div>
+                            <div className="text-text-secondary">
+                              {t('posts.search.rule_not_desc')}
+                            </div>
+                          </div>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="xs"
+                            onClick={() => {
+                              setHeroSearchQuery(`${t('posts.search.sample_not')} `);
+                              setIsSearchHelpDialogOpen(false);
+                              heroSearchInputRef.current?.focus();
+                            }}
+                          >
+                            {t('posts.search.sample_not')}
+                          </Button>
                         </div>
                       </div>
                     </div>
-                  </Portal>
-                )}
+
+                    <DialogFooter className="sm:justify-between items-center text-[11px] text-muted-foreground">
+                      <span>{t('posts.search.shortcut_hint')}</span>
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => setIsSearchHelpDialogOpen(false)}
+                      >
+                        {t('posts.search.got_it')}
+                      </Button>
+                    </DialogFooter>
+                  </DialogContent>
+                </Dialog>
 
                 {/* Quick Interactive Search Prompts OR Active Realtime Breakdown Strip */}
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-sans-ui">
@@ -2410,37 +2441,25 @@ export const GuestPostsIndexView: React.FC<GuestPostsIndexProps> = ({
 
         {/* RESPONSIVE FILTER MENU FORMS */}
         {isFilterMenuOpen && !isHeroSearchActive && (
-          <>
-            <aside className="hidden lg:block w-80 xl:w-84 shrink-0 sticky top-[84px] rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] shadow-sm overflow-hidden font-sans-ui">
-              {renderCollapsibleFilterMenuContent(false)}
-            </aside>
-
-            <Portal>
-              {/* Dimmed backdrop for tablet drawer & mobile bottom sheet */}
-              <div
-                onClick={() => setIsFilterMenuOpen(false)}
-                className="lg:hidden fixed inset-0 z-50 bg-black/45 backdrop-blur-[2px] transition-opacity"
-              />
-
-              <aside
-                aria-label={t('posts.filter.drawer_title')}
-                className="hidden md:flex lg:hidden fixed top-0 bottom-0 left-0 z-50 w-80 flex-col border-r border-[#CBD5E1] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] shadow-2xl font-sans-ui"
-              >
-                {renderCollapsibleFilterMenuContent(false)}
-              </aside>
-
-              <div className="md:hidden fixed inset-x-0 bottom-0 z-50 flex flex-col max-h-[80vh] rounded-t-2xl border-t border-[#CBD5E1] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] shadow-[0_-12px_32px_rgba(15,23,42,0.18)] font-sans-ui">
-                <div
-                  onClick={() => setIsFilterMenuOpen(false)}
-                  className="pt-2.5 pb-1 flex justify-center cursor-pointer shrink-0 bg-[#F1F5F9] dark:bg-[#111A2E] rounded-t-2xl"
-                >
-                  <span className="w-10 h-1 rounded-full bg-[#CBD5E1] dark:bg-[#334155]" />
-                </div>
-                {renderCollapsibleFilterMenuContent(true)}
-              </div>
-            </Portal>
-          </>
+          <aside className="hidden lg:block w-80 xl:w-84 shrink-0 sticky top-[84px] rounded-xl border border-border bg-background shadow-sm overflow-hidden font-sans-ui">
+            {renderCollapsibleFilterMenuContent(false)}
+          </aside>
         )}
+
+        <Sheet
+          open={isFilterMenuOpen && !isHeroSearchActive && !isDesktopLg}
+          onOpenChange={(open) => setIsFilterMenuOpen(open)}
+        >
+          <SheetContent
+            side="left"
+            hideCloseButton
+            aria-label={t('posts.filter.drawer_title')}
+            className="w-[min(88vw,340px)] p-0"
+          >
+            <SheetTitle className="sr-only">{t('posts.filter.drawer_title')}</SheetTitle>
+            {renderCollapsibleFilterMenuContent(false)}
+          </SheetContent>
+        </Sheet>
       </div>
     </div>
   );
@@ -2506,9 +2525,6 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
       ? visitorProfile.preferences.readerJustify
       : post.justifyParagraphs
   );
-  const [moreMenuOpen, setMoreMenuOpen] = useState<boolean>(false);
-  const [notesMenuOpen, setNotesMenuOpen] = useState<boolean>(false);
-  const [bannerNotesMenuOpen, setBannerNotesMenuOpen] = useState<boolean>(false);
   const [scrollProgress, setScrollProgress] = useState<number>(0);
   const [vaultAssets, setVaultAssets] = useState<MediaAssetRecord[]>([]);
   const [resumeBannerDismissed, setResumeBannerDismissed] = useState<boolean>(false);
@@ -2824,14 +2840,7 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
     (isPostLiked && !visitorProfile?.postLikeCounts?.[post.id] ? 1 : 0);
 
   return (
-    <div
-      className="relative pb-24"
-      onClick={() => {
-        if (moreMenuOpen) setMoreMenuOpen(false);
-        if (notesMenuOpen) setNotesMenuOpen(false);
-        if (bannerNotesMenuOpen) setBannerNotesMenuOpen(false);
-      }}
-    >
+    <div className="relative pb-24">
       {/* Thin Reading Progress Bar */}
       <div className="fixed top-0 left-0 right-0 z-40 h-0.5 bg-transparent pointer-events-none">
         <div
@@ -2841,38 +2850,35 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
       </div>
 
       {/* Reader Utility Ribbon */}
-      <div className="border-b border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/75 dark:bg-[#111A2E]/75 px-6 py-2.5">
+      <div className="border-b border-border bg-surface/75 px-6 py-2.5">
         <div className="max-w-4xl mx-auto flex flex-wrap items-center justify-between gap-4 font-sans-ui">
-          <button
-            type="button"
-            onClick={onBack}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-[#475569] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
-          >
+          <Button type="button" variant="ghost" size="sm" onClick={onBack} className="px-2">
             <ArrowRight className="w-3.5 h-3.5" />
             <span>{t('post.back_to_posts')}</span>
-          </button>
+          </Button>
 
           <div className="flex flex-wrap items-center gap-2">
             {savedScrollPct >= 5 && savedScrollPct < 98 && (
-              <button
+              <Button
                 type="button"
+                variant="subtlePrimary"
+                size="xs"
                 onClick={() => handleResumeReadingScroll(savedScrollPct)}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-[#1E40AF]/40 bg-[#1E40AF]/10 hover:bg-[#1E40AF] text-[#1E40AF] dark:text-[#38BDF8] hover:text-white text-xs font-medium transition-colors whitespace-nowrap shrink-0"
                 title={t('post.continue_reading.floating', { percent: savedScrollPct })}
               >
                 <PlayCircle className="w-3.5 h-3.5" />
                 <span>
                   {t('posts.section.resume_from', { percent: savedScrollPct })}
                 </span>
-              </button>
+              </Button>
             )}
 
             {onOpenNotesDrawer && (
-              <div className="relative inline-flex items-center rounded border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] hover:border-[#1E40AF] transition-colors whitespace-nowrap shrink-0 shadow-2xs">
+              <div className="inline-flex items-center rounded-lg border border-border bg-card shadow-2xs overflow-hidden">
                 <button
                   type="button"
                   onClick={onOpenNotesDrawer}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-[#475569] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-[#F8FAFC] transition-colors"
+                  className="inline-flex items-center gap-1.5 px-2.5 h-8 text-xs font-medium text-text-secondary hover:text-foreground hover:bg-surface/60 transition-colors cursor-pointer"
                   title={t('post.action.notes')}
                 >
                   <Highlighter className="w-3.5 h-3.5 text-[#CA8A04] dark:text-[#EAB308]" />
@@ -2882,70 +2888,48 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
                   </span>
                 </button>
 
-                <div className="h-3.5 w-px bg-[#E2E8F0] dark:bg-[#1E293B]" />
+                <div className="h-4 w-px bg-border" />
 
-                <div className="relative" onClick={(e) => e.stopPropagation()}>
-                  <button
-                    type="button"
-                    onClick={() => setNotesMenuOpen((v) => !v)}
-                    className="px-1.5 py-1 text-[#64748B] hover:text-[#1E40AF] dark:hover:text-[#38BDF8] transition-colors"
-                    title={t('reader.notes.more_options')}
-                    aria-label={t('reader.notes.more_options')}
-                  >
-                    <MoreVertical className="w-3.5 h-3.5" />
-                  </button>
-
-                  {notesMenuOpen && (
-                    <div className="absolute left-0 top-full mt-1.5 z-50 w-56 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#111A2E] shadow-2xl p-1.5 text-xs space-y-1 font-sans-ui">
-                      <div className="px-2 py-1 text-[10px] font-semibold text-[#64748B] border-b border-[#E2E8F0] dark:border-[#1E293B]">
-                        {t('reader.notes.export_dropdown')} ({toPersianDigits(postReaderNotes.length)})
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setNotesMenuOpen(false);
-                          handleExportNotesPdf();
-                        }}
-                        disabled={postReaderNotes.length === 0}
-                        className={`w-full px-2.5 py-2 rounded flex items-center gap-2 text-right transition-colors ${
-                          postReaderNotes.length === 0
-                            ? 'opacity-40 cursor-not-allowed text-[#64748B]'
-                            : 'hover:bg-[#E2E8F0] dark:hover:bg-[#1E293B] text-[#0F172A] dark:text-[#F8FAFC]'
-                        }`}
-                      >
-                        <Printer className="w-3.5 h-3.5 text-[#1E40AF] dark:text-[#38BDF8] shrink-0" />
-                        <span>{t('reader.notes.export_pdf')}</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setNotesMenuOpen(false);
-                          handleExportNotesMarkdown();
-                        }}
-                        disabled={postReaderNotes.length === 0}
-                        className={`w-full px-2.5 py-2 rounded flex items-center gap-2 text-right transition-colors ${
-                          postReaderNotes.length === 0
-                            ? 'opacity-40 cursor-not-allowed text-[#64748B]'
-                            : 'hover:bg-[#E2E8F0] dark:hover:bg-[#1E293B] text-[#0F172A] dark:text-[#F8FAFC]'
-                        }`}
-                      >
-                        <FileText className="w-3.5 h-3.5 text-[#CA8A04] dark:text-[#EAB308] shrink-0" />
-                        <span>{t('reader.notes.export_markdown')}</span>
-                      </button>
-                    </div>
-                  )}
-                </div>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <button
+                      type="button"
+                      className="px-2 h-8 text-muted-foreground hover:text-[#1E40AF] dark:hover:text-[#38BDF8] hover:bg-surface/60 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      title={t('reader.notes.more_options')}
+                      aria-label={t('reader.notes.more_options')}
+                    >
+                      <MoreVertical className="w-3.5 h-3.5" />
+                    </button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-56">
+                    <DropdownMenuLabel>
+                      {t('reader.notes.export_dropdown')} ({toPersianDigits(postReaderNotes.length)})
+                    </DropdownMenuLabel>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      disabled={postReaderNotes.length === 0}
+                      onSelect={handleExportNotesPdf}
+                    >
+                      <Printer className="w-3.5 h-3.5 text-[#1E40AF] dark:text-[#38BDF8] shrink-0" />
+                      <span>{t('reader.notes.export_pdf')}</span>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      disabled={postReaderNotes.length === 0}
+                      onSelect={handleExportNotesMarkdown}
+                    >
+                      <FileText className="w-3.5 h-3.5 text-[#CA8A04] dark:text-[#EAB308] shrink-0" />
+                      <span>{t('reader.notes.export_markdown')}</span>
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
               </div>
             )}
 
-            <button
+            <Button
               type="button"
+              size="sm"
+              variant={isPostReadLater ? 'amber' : 'outline'}
               onClick={() => onToggleReadLaterPost?.(post.id)}
-              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded border text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                isPostReadLater
-                  ? 'border-[#CA8A04] bg-[#CA8A04] text-white'
-                  : 'border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-[#0F172A] dark:text-[#F1F5F9] hover:border-[#CA8A04]'
-              }`}
             >
               <Bookmark
                 className={`w-3.5 h-3.5 ${
@@ -2957,16 +2941,13 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
                   ? t('post.action.saved_read_later')
                   : t('post.action.read_later')}
               </span>
-            </button>
+            </Button>
 
-            <button
+            <Button
               type="button"
+              size="sm"
+              variant={isPostLiked ? 'default' : 'outline'}
               onClick={() => onToggleLikePost?.(post.id)}
-              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded border text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                isPostLiked
-                  ? 'border-[#1E40AF] bg-[#1E40AF] text-white'
-                  : 'border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-[#0F172A] dark:text-[#F1F5F9] hover:border-[#1E40AF]'
-              }`}
             >
               <Heart
                 className={`w-3.5 h-3.5 ${
@@ -2977,115 +2958,91 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
                 {isPostLiked ? t('post.action.liked') : t('post.action.like')}
               </span>
               {postLikesCount > 0 && (
-                <span className=" text-[11px] opacity-90">
+                <span className="text-[11px] opacity-90">
                   ({toPersianDigits(postLikesCount)})
                 </span>
               )}
-            </button>
+            </Button>
 
-            <div className="relative" onClick={(e) => e.stopPropagation()}>
-              <button
-                type="button"
-                onClick={() => setMoreMenuOpen((v) => !v)}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-xs font-medium text-[#0F172A] dark:text-[#F1F5F9] hover:border-[#1E40AF] transition-colors"
-              >
-                <MoreHorizontal className="w-3.5 h-3.5 text-[#1E40AF] dark:text-[#38BDF8]" />
-                <span>{t('post.reading_options.title')}</span>
-              </button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button type="button" variant="outline" size="sm">
+                  <MoreHorizontal className="w-3.5 h-3.5 text-[#1E40AF] dark:text-[#38BDF8]" />
+                  <span>{t('post.reading_options.title')}</span>
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-60">
+                <DropdownMenuItem
+                  onSelect={(e) => {
+                    e.preventDefault();
+                    const nextDir: TextDirection =
+                      readerDirection === 'RTL' ? 'LTR' : 'RTL';
+                    setReaderDirection(nextDir);
+                    onUpdateVisitorPreferences?.({ readerDirection: nextDir });
+                  }}
+                  className="justify-between"
+                >
+                  <span className="flex items-center gap-2">
+                    <Languages className="w-3.5 h-3.5 text-[#1E40AF] dark:text-[#38BDF8]" />
+                    <span>{t('tags.detail.text_direction')}</span>
+                  </span>
+                  <span className="font-semibold text-[#1E40AF] dark:text-[#38BDF8]">
+                    {readerDirection === 'RTL'
+                      ? t('post.reading_options.rtl')
+                      : t('post.reading_options.ltr')}
+                  </span>
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onSelect={(e) => {
+                    e.preventDefault();
+                    const nextJustify = !readerJustify;
+                    setReaderJustify(nextJustify);
+                    onUpdateVisitorPreferences?.({ readerJustify: nextJustify });
+                  }}
+                  className="justify-between"
+                >
+                  <span className="flex items-center gap-2">
+                    {readerJustify ? (
+                      <AlignJustify className="w-3.5 h-3.5 text-[#1E40AF] dark:text-[#38BDF8]" />
+                    ) : (
+                      <AlignLeft className="w-3.5 h-3.5 text-muted-foreground" />
+                    )}
+                    <span>{t('post.reading_options.justify')}</span>
+                  </span>
+                  <span className="font-semibold">
+                    {readerJustify ? t('common.active') : t('common.inactive')}
+                  </span>
+                </DropdownMenuItem>
 
-              {moreMenuOpen && (
-                <div className="absolute left-0 top-full mt-1.5 z-50 w-60 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#111A2E] shadow-2xl p-1.5 text-xs space-y-1 font-sans-ui">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const nextDir: TextDirection =
-                        readerDirection === 'RTL' ? 'LTR' : 'RTL';
-                      setReaderDirection(nextDir);
-                      onUpdateVisitorPreferences?.({ readerDirection: nextDir });
-                    }}
-                    className="w-full px-2.5 py-2 rounded hover:bg-[#E2E8F0] dark:hover:bg-[#1E293B] flex items-center justify-between"
-                  >
-                    <span className="flex items-center gap-2">
-                      <Languages className="w-3.5 h-3.5 text-[#1E40AF] dark:text-[#38BDF8]" />
-                      <span>{t('tags.detail.text_direction')}</span>
-                    </span>
-                    <span className=" font-semibold text-[#1E40AF] dark:text-[#38BDF8]">
-                      {readerDirection === 'RTL'
-                        ? t('post.reading_options.rtl')
-                        : t('post.reading_options.ltr')}
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const nextJustify = !readerJustify;
-                      setReaderJustify(nextJustify);
-                      onUpdateVisitorPreferences?.({ readerJustify: nextJustify });
-                    }}
-                    className="w-full px-2.5 py-2 rounded hover:bg-[#E2E8F0] dark:hover:bg-[#1E293B] flex items-center justify-between"
-                  >
-                    <span className="flex items-center gap-2">
-                      {readerJustify ? (
-                        <AlignJustify className="w-3.5 h-3.5 text-[#1E40AF] dark:text-[#38BDF8]" />
-                      ) : (
-                        <AlignLeft className="w-3.5 h-3.5 text-[#64748B]" />
-                      )}
-                      <span>{t('post.reading_options.justify')}</span>
-                    </span>
-                    <span className=" font-semibold">
-                      {readerJustify ? t('common.active') : t('common.inactive')}
-                    </span>
-                  </button>
-
-                  <div className="pt-1 mt-1 border-t border-[#E2E8F0] dark:border-[#1E293B]">
-                    <div className="px-2.5 py-1 text-[10px] font-semibold text-[#64748B]">
-                      {t('reader.notes.export_dropdown')} ({toPersianDigits(postReaderNotes.length)})
-                    </div>
-                    <button
-                      type="button"
-                      disabled={postReaderNotes.length === 0}
-                      onClick={() => {
-                        setMoreMenuOpen(false);
-                        handleExportNotesPdf();
-                      }}
-                      className={`w-full px-2.5 py-2 rounded flex items-center gap-2 text-right transition-colors ${
-                        postReaderNotes.length === 0
-                          ? 'opacity-40 cursor-not-allowed text-[#64748B]'
-                          : 'hover:bg-[#E2E8F0] dark:hover:bg-[#1E293B] text-[#0F172A] dark:text-[#F8FAFC]'
-                      }`}
-                    >
-                      <Printer className="w-3.5 h-3.5 text-[#1E40AF] dark:text-[#38BDF8] shrink-0" />
-                      <span>{t('reader.notes.export_pdf')}</span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={postReaderNotes.length === 0}
-                      onClick={() => {
-                        setMoreMenuOpen(false);
-                        handleExportNotesMarkdown();
-                      }}
-                      className={`w-full px-2.5 py-2 rounded flex items-center gap-2 text-right transition-colors ${
-                        postReaderNotes.length === 0
-                          ? 'opacity-40 cursor-not-allowed text-[#64748B]'
-                          : 'hover:bg-[#E2E8F0] dark:hover:bg-[#1E293B] text-[#0F172A] dark:text-[#F8FAFC]'
-                      }`}
-                    >
-                      <FileText className="w-3.5 h-3.5 text-[#CA8A04] dark:text-[#EAB308] shrink-0" />
-                      <span>{t('reader.notes.export_markdown')}</span>
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
+                <DropdownMenuSeparator />
+                <DropdownMenuLabel>
+                  {t('reader.notes.export_dropdown')} ({toPersianDigits(postReaderNotes.length)})
+                </DropdownMenuLabel>
+                <DropdownMenuItem
+                  disabled={postReaderNotes.length === 0}
+                  onSelect={handleExportNotesPdf}
+                >
+                  <Printer className="w-3.5 h-3.5 text-[#1E40AF] dark:text-[#38BDF8] shrink-0" />
+                  <span>{t('reader.notes.export_pdf')}</span>
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  disabled={postReaderNotes.length === 0}
+                  onSelect={handleExportNotesMarkdown}
+                >
+                  <FileText className="w-3.5 h-3.5 text-[#CA8A04] dark:text-[#EAB308] shrink-0" />
+                  <span>{t('reader.notes.export_markdown')}</span>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
 
             {canEdit && (
-              <button
+              <Button
                 type="button"
+                size="sm"
                 onClick={() => onEditPost(post.id)}
-                className="px-3 py-1 rounded bg-[#1E40AF] text-white text-xs font-medium hover:bg-[#1E3A8A] transition-colors whitespace-nowrap shrink-0"
               >
                 {t('post.action.edit_in_studio')}
-              </button>
+              </Button>
             )}
           </div>
         </div>
@@ -3223,43 +3180,30 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
               <span className="text-[#A16207] dark:text-[#FACC15] font-semibold">
                 {t('post.annotation_active_count', { count: postReaderNotes.length })}
               </span>
-              <div className="relative" onClick={(e) => e.stopPropagation()}>
-                <button
-                  type="button"
-                  onClick={() => setBannerNotesMenuOpen((v) => !v)}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[#CA8A04]/40 bg-[#CA8A04]/10 hover:bg-[#CA8A04]/20 text-[#A16207] dark:text-[#FACC15] font-semibold transition-colors"
-                  title={t('reader.notes.more_options')}
-                >
-                  <MoreHorizontal className="w-3 h-3" />
-                  <span>{t('reader.notes.export_dropdown')}</span>
-                </button>
-                {bannerNotesMenuOpen && (
-                  <div className="absolute left-0 top-full mt-1 z-50 w-52 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#111A2E] shadow-2xl p-1 text-xs space-y-1">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setBannerNotesMenuOpen(false);
-                        handleExportNotesPdf();
-                      }}
-                      className="w-full px-2.5 py-1.5 rounded flex items-center gap-2 hover:bg-[#E2E8F0] dark:hover:bg-[#1E293B] text-[#0F172A] dark:text-[#F8FAFC] text-right"
-                    >
-                      <Printer className="w-3.5 h-3.5 text-[#1E40AF] dark:text-[#38BDF8]" />
-                      <span>{t('reader.notes.export_pdf')}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setBannerNotesMenuOpen(false);
-                        handleExportNotesMarkdown();
-                      }}
-                      className="w-full px-2.5 py-1.5 rounded flex items-center gap-2 hover:bg-[#E2E8F0] dark:hover:bg-[#1E293B] text-[#0F172A] dark:text-[#F8FAFC] text-right"
-                    >
-                      <FileText className="w-3.5 h-3.5 text-[#CA8A04] dark:text-[#EAB308]" />
-                      <span>{t('reader.notes.export_markdown')}</span>
-                    </button>
-                  </div>
-                )}
-              </div>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    className="h-6 px-2 border-[#CA8A04]/40 bg-[#CA8A04]/10 hover:bg-[#CA8A04]/20 text-[#A16207] dark:text-[#FACC15]"
+                    title={t('reader.notes.more_options')}
+                  >
+                    <MoreHorizontal className="w-3 h-3" />
+                    <span>{t('reader.notes.export_dropdown')}</span>
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-52">
+                  <DropdownMenuItem onSelect={handleExportNotesPdf}>
+                    <Printer className="w-3.5 h-3.5 text-[#1E40AF] dark:text-[#38BDF8]" />
+                    <span>{t('reader.notes.export_pdf')}</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={handleExportNotesMarkdown}>
+                    <FileText className="w-3.5 h-3.5 text-[#CA8A04] dark:text-[#EAB308]" />
+                    <span>{t('reader.notes.export_markdown')}</span>
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             </div>
           )}
         </div>
@@ -3653,82 +3597,55 @@ export const GuestPostDetailView: React.FC<GuestPostDetailProps> = ({
             </span>
           </button>
 
-          {outlineSheetOpen && (
-            <Portal>
-              <div
-                dir="rtl"
-                onClick={() => setOutlineSheetOpen(false)}
-                className="lg:hidden fixed inset-0 z-50 bg-black/45 backdrop-blur-[2px] flex flex-col justify-end font-sans-ui"
-              >
-                <div
-                  onClick={(e) => e.stopPropagation()}
-                  className="w-full max-h-[75vh] rounded-t-2xl border-t border-[#CBD5E1] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] shadow-2xl flex flex-col overflow-hidden"
-                >
-                  <div
-                    onClick={() => setOutlineSheetOpen(false)}
-                    className="pt-2.5 pb-1 flex justify-center cursor-pointer shrink-0 bg-[#F1F5F9] dark:bg-[#111A2E]"
-                  >
-                    <span className="w-10 h-1 rounded-full bg-[#CBD5E1] dark:bg-[#334155]" />
-                  </div>
+          <Sheet open={outlineSheetOpen} onOpenChange={setOutlineSheetOpen}>
+            <SheetContent side="bottom" className="max-h-[75vh] p-0">
+              <SheetHeader className="px-5 py-3.5">
+                <SheetTitle className="flex items-center gap-2 text-sm">
+                  <List className="w-4 h-4 text-[#1E40AF] dark:text-[#38BDF8]" />
+                  <span>{t('post.outline.mobile_button')}</span>
+                </SheetTitle>
+              </SheetHeader>
 
-                  <div className="px-5 py-3 border-b border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9] dark:bg-[#111A2E] flex items-center justify-between gap-2 shrink-0">
-                    <div className="flex items-center gap-2">
-                      <List className="w-4 h-4 text-[#1E40AF] dark:text-[#38BDF8]" />
-                      <span className="text-sm font-serif-display font-bold text-[#0F172A] dark:text-[#F8FAFC]">
-                        {t('post.outline.mobile_button')}
-                      </span>
-                    </div>
+              <div className="p-4 overflow-y-auto divide-y divide-border/60">
+                {outlineHeadings.map((item) => {
+                  const isActive = activeHeadingId === item.id;
+                  const indentClass =
+                    item.level === 1
+                      ? 'pr-1 font-serif-display font-bold text-sm'
+                      : item.level === 2
+                      ? 'pr-5 font-semibold text-xs'
+                      : 'pr-9 font-normal text-xs text-text-secondary';
+
+                  return (
                     <button
+                      key={item.id}
                       type="button"
-                      onClick={() => setOutlineSheetOpen(false)}
-                      className="p-1 rounded-md text-[#64748B] hover:text-[#0F172A] dark:hover:text-white"
+                      onClick={() => handleScrollToOutlineHeading(item.id)}
+                      className={`w-full py-2.5 px-2 text-right flex items-center justify-between gap-3 rounded-lg transition-colors cursor-pointer ${indentClass} ${
+                        isActive
+                          ? 'bg-[#1E40AF]/10 text-[#1E40AF] dark:text-[#38BDF8]'
+                          : 'text-foreground hover:bg-surface'
+                      }`}
                     >
-                      <X className="w-4 h-4" />
-                    </button>
-                  </div>
-
-                  <div className="p-4 overflow-y-auto divide-y divide-[#E2E8F0]/60 dark:divide-[#1E293B]/60">
-                    {outlineHeadings.map((item) => {
-                      const isActive = activeHeadingId === item.id;
-                      const indentClass =
-                        item.level === 1
-                          ? 'pr-1 font-serif-display font-bold text-sm'
-                          : item.level === 2
-                          ? 'pr-5 font-semibold text-xs'
-                          : 'pr-9 font-normal text-xs text-[#475569] dark:text-[#94A3B8]';
-
-                      return (
-                        <button
-                          key={item.id}
-                          type="button"
-                          onClick={() => handleScrollToOutlineHeading(item.id)}
-                          className={`w-full py-2.5 px-2 text-right flex items-center justify-between gap-3 rounded-lg transition-colors ${indentClass} ${
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full shrink-0 ${
                             isActive
-                              ? 'bg-[#1E40AF]/10 text-[#1E40AF] dark:text-[#38BDF8]'
-                              : 'text-[#0F172A] dark:text-[#F8FAFC] hover:bg-[#F1F5F9] dark:hover:bg-[#111A2E]'
+                              ? 'bg-[#1E40AF] dark:bg-[#38BDF8]'
+                              : 'bg-border'
                           }`}
-                        >
-                          <div className="flex items-center gap-2 min-w-0">
-                            <span
-                              className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                                isActive
-                                  ? 'bg-[#1E40AF] dark:bg-[#38BDF8]'
-                                  : 'bg-[#CBD5E1] dark:bg-[#334155]'
-                              }`}
-                            />
-                            <span className="truncate">{item.text}</span>
-                          </div>
-                          <span className="text-[10px]  text-[#64748B] shrink-0">
-                            {toPersianDigits(item.type.toUpperCase())}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
+                        />
+                        <span className="truncate">{item.text}</span>
+                      </div>
+                      <span className="text-[10px] text-muted-foreground shrink-0">
+                        {toPersianDigits(item.type.toUpperCase())}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
-            </Portal>
-          )}
+            </SheetContent>
+          </Sheet>
         </>
       )}
 

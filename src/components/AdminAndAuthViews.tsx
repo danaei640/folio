@@ -45,6 +45,19 @@ import {
 import { t, toPersianDigits } from '../lib/i18n';
 import { fetchPostDetail, fetchPostsPage } from '../lib/postsApi';
 import { PaginationControls, usePagination } from './Pagination';
+import { Button } from './ui/button';
+import { Input } from './ui/input';
+import { Textarea } from './ui/textarea';
+import { Label } from './ui/label';
+import { Switch } from './ui/switch';
+import { Tabs, TabsList, TabsTrigger } from './ui/tabs';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from './ui/select';
 
 // ============================================================================
 // 1. AUTHENTICATION PAGE (/auth)
@@ -125,26 +138,26 @@ export const AuthLoginView: React.FC<AuthLoginViewProps> = ({
   return (
     <div className="min-h-[82vh] flex items-center justify-center px-6 py-12 font-sans-ui">
       <div
-        className="w-full max-w-md rounded-2xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/90 dark:bg-[#111A2E] p-8 shadow-sm space-y-6"
+        className="w-full max-w-md rounded-2xl border border-border bg-card p-8 shadow-sm space-y-6"
         dir="rtl"
       >
-        <div className="space-y-1.5 border-b border-[#E2E8F0] dark:border-[#1E293B] pb-4">
+        <div className="space-y-1.5 border-b border-border pb-4">
           <div className="flex items-center gap-2 text-xs font-medium text-[#1E40AF] dark:text-[#38BDF8]">
             <Lock className="w-3.5 h-3.5" />
             <span>{t('auth.page.eyebrow')}</span>
           </div>
-          <h1 className="text-2xl sm:text-3xl font-serif-display font-extrabold text-[#0F172A] dark:text-[#F1F5F9]">
+          <h1 className="text-2xl sm:text-3xl font-serif-display font-extrabold text-foreground">
             {t('auth.page.title')}
           </h1>
-          <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+          <p className="text-xs text-muted-foreground">
             {t('auth.page.subtitle')}
           </p>
         </div>
 
         {/* One-Click Seeded Credential Presets */}
         {availablePresets.length > 0 && (
-          <div className="p-3.5 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] space-y-2">
-            <div className="text-[11px] font-medium text-[#64748B]">
+          <div className="p-3.5 rounded-xl border border-border bg-surface/60 space-y-2">
+            <div className="text-[11px] font-medium text-muted-foreground">
               {t('auth.page.presets_label')}
             </div>
             <div
@@ -160,12 +173,12 @@ export const AuthLoginView: React.FC<AuthLoginViewProps> = ({
                     setUsername(preset.username);
                     setPassword(preset.passwordHint);
                   }}
-                  className="px-2.5 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] hover:border-[#1E40AF] dark:hover:border-[#38BDF8] text-right transition-colors"
+                  className="px-2.5 py-2 rounded-lg border border-border bg-card hover:border-[#1E40AF] dark:hover:border-[#38BDF8] text-right transition-colors cursor-pointer"
                 >
-                  <div className="text-xs font-semibold text-[#0F172A] dark:text-[#F1F5F9]">
+                  <div className="text-xs font-semibold text-foreground">
                     {preset.displayName}
                   </div>
-                  <div className="text-[10px] text-[#64748B]" dir="ltr">
+                  <div className="text-[10px] font-mono text-muted-foreground" dir="ltr">
                     {preset.passwordHint}
                   </div>
                 </button>
@@ -176,62 +189,56 @@ export const AuthLoginView: React.FC<AuthLoginViewProps> = ({
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-1.5">
-            <label className="block text-xs font-medium text-[#0F172A] dark:text-[#F1F5F9]">
-              {t('modal.auth.username')}
-            </label>
-            <input
+            <Label htmlFor="auth-login-username">{t('modal.auth.username')}</Label>
+            <Input
+              id="auth-login-username"
               type="text"
               required
               value={username}
               onChange={(e) => setUsername(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-sm  focus:outline-none focus:border-[#1E40AF]"
               dir="ltr"
             />
           </div>
 
           <div className="space-y-1.5">
-            <label className="block text-xs font-medium text-[#0F172A] dark:text-[#F1F5F9]">
-              {t('modal.auth.password')}
-            </label>
-            <input
+            <Label htmlFor="auth-login-password">{t('modal.auth.password')}</Label>
+            <Input
+              id="auth-login-password"
               type="password"
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-sm  focus:outline-none focus:border-[#1E40AF]"
               dir="ltr"
             />
           </div>
 
           {error && (
-            <div className="p-3 rounded-lg border border-red-500/30 bg-red-500/10 text-xs text-red-700 dark:text-red-300">
+            <div className="p-3 rounded-lg border border-destructive/30 bg-destructive/10 text-xs text-destructive dark:text-[#F87171]">
               {error}
             </div>
           )}
 
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg bg-[#1E40AF] text-white text-xs font-semibold hover:bg-[#1E3A8A] disabled:opacity-50 transition-colors shadow-sm"
-          >
+          <Button type="submit" disabled={loading} className="w-full">
             <span>{loading ? t('auth.page.submitting') : t('auth.page.submit_btn')}</span>
             <ArrowLeft className="w-3.5 h-3.5" />
-          </button>
+          </Button>
         </form>
 
         {onOpenTeamSyncModal && (
-          <div className="pt-4 border-t border-[#E2E8F0] dark:border-[#1E293B] space-y-2">
-            <div className="text-[11px] text-[#64748B]">
+          <div className="pt-4 border-t border-border space-y-2">
+            <div className="text-[11px] text-muted-foreground">
               {t('auth.page.team_sync_hint')}
             </div>
-            <button
+            <Button
               type="button"
+              variant="subtlePrimary"
+              size="sm"
               onClick={onOpenTeamSyncModal}
-              className="w-full inline-flex items-center justify-center gap-2 py-2 px-3 rounded-lg border border-[#1E40AF]/40 bg-[#1E40AF]/10 text-[#1E40AF] dark:text-[#38BDF8] text-xs font-semibold hover:bg-[#1E40AF]/20 transition-colors"
+              className="w-full"
             >
               <Upload className="w-3.5 h-3.5" />
               <span>{t('auth.page.team_sync_btn')}</span>
-            </button>
+            </Button>
           </div>
         )}
       </div>
@@ -628,87 +635,51 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-[#F1F5F9] dark:bg-[#111A2E] border border-[#E2E8F0] dark:border-[#1E293B]">
-          <button
-            type="button"
-            onClick={() => setActiveSection('moderation')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-              activeSection === 'moderation'
-                ? 'bg-[#F8FAFC] dark:bg-[#0B111E] text-[#1E40AF] dark:text-[#38BDF8] shadow-2xs font-semibold'
-                : 'text-[#64748B] hover:text-[#0F172A]'
-            }`}
-          >
-            <FileCheck className="w-3.5 h-3.5" />
-            <span>
-              {t('admin.tab.moderation', {
-                count: toPersianDigits(moderationCounts.PENDING_REVIEW || 0),
-              })}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveSection('users')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-              activeSection === 'users'
-                ? 'bg-[#F8FAFC] dark:bg-[#0B111E] text-[#1E40AF] dark:text-[#38BDF8] shadow-2xs font-semibold'
-                : 'text-[#64748B] hover:text-[#0F172A]'
-            }`}
-          >
-            <Shield className="w-3.5 h-3.5" />
-            <span>
-              {t('admin.tab.users', { count: toPersianDigits(users.length) })}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveSection('fields')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-              activeSection === 'fields'
-                ? 'bg-[#F8FAFC] dark:bg-[#0B111E] text-[#1E40AF] dark:text-[#38BDF8] shadow-2xs font-semibold'
-                : 'text-[#64748B] hover:text-[#0F172A]'
-            }`}
-          >
-            <Sliders className="w-3.5 h-3.5" />
-            <span>
-              {t('admin.tab.fields', { count: toPersianDigits(fieldDefinitions.length) })}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setActiveSection('analytics');
+        <Tabs
+          value={activeSection}
+          onValueChange={(val) => {
+            const next = val as 'moderation' | 'users' | 'fields' | 'analytics' | 'airgap';
+            setActiveSection(next);
+            if (next === 'analytics') {
               fetchCookieAnalytics();
-            }}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-              activeSection === 'analytics'
-                ? 'bg-[#F8FAFC] dark:bg-[#0B111E] text-[#1E40AF] dark:text-[#38BDF8] shadow-2xs font-semibold'
-                : 'text-[#64748B] hover:text-[#0F172A]'
-            }`}
-          >
-            <BarChart3 className="w-3.5 h-3.5" />
-            <span>
-              {t('admin.tab.analytics', {
-                count: toPersianDigits(analyticsData?.summary.totalVisitors || 0),
-              })}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveSection('airgap')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-              activeSection === 'airgap'
-                ? 'bg-[#F8FAFC] dark:bg-[#0B111E] text-[#1E40AF] dark:text-[#38BDF8] shadow-2xs font-semibold'
-                : 'text-[#64748B] hover:text-[#0F172A]'
-            }`}
-          >
-            <Server className="w-3.5 h-3.5" />
-            <span>{t('admin.tab.architecture')}</span>
-          </button>
-        </div>
+            }
+          }}
+        >
+          <TabsList className="flex-wrap h-auto">
+            <TabsTrigger value="moderation">
+              <FileCheck className="w-3.5 h-3.5" />
+              <span>
+                {t('admin.tab.moderation', {
+                  count: toPersianDigits(moderationCounts.PENDING_REVIEW || 0),
+                })}
+              </span>
+            </TabsTrigger>
+            <TabsTrigger value="users">
+              <Shield className="w-3.5 h-3.5" />
+              <span>
+                {t('admin.tab.users', { count: toPersianDigits(users.length) })}
+              </span>
+            </TabsTrigger>
+            <TabsTrigger value="fields">
+              <Sliders className="w-3.5 h-3.5" />
+              <span>
+                {t('admin.tab.fields', { count: toPersianDigits(fieldDefinitions.length) })}
+              </span>
+            </TabsTrigger>
+            <TabsTrigger value="analytics">
+              <BarChart3 className="w-3.5 h-3.5" />
+              <span>
+                {t('admin.tab.analytics', {
+                  count: toPersianDigits(analyticsData?.summary.totalVisitors || 0),
+                })}
+              </span>
+            </TabsTrigger>
+            <TabsTrigger value="airgap">
+              <Server className="w-3.5 h-3.5" />
+              <span>{t('admin.tab.architecture')}</span>
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
       </div>
 
       {/* SECTION 0: POST MODERATION QUEUE & DUAL-KEY TEAM SERVER GOVERNANCE */}
@@ -762,32 +733,32 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
                     </button>
                   </div>
                 </div>
-                <input
+                <Input
                   type="text"
                   required
                   value={teamKeysConfig.writerInviteKey}
                   onChange={(e) =>
                     setTeamKeysConfig((prev) => ({ ...prev, writerInviteKey: e.target.value }))
                   }
-                  className="w-full px-3 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/60 dark:bg-[#111A2E] text-xs "
+                  className="h-8 text-xs font-mono"
                   dir="ltr"
                 />
-                <div className="text-[11px] text-[#64748B]">
+                <div className="text-[11px] text-muted-foreground">
                   {t('admin.keys.writer_hint')}
                 </div>
               </div>
 
               {/* Admin Master Key */}
-              <div className="space-y-1.5 p-3.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E]">
+              <div className="space-y-1.5 p-3.5 rounded-lg border border-border bg-card">
                 <div className="flex items-center justify-between">
-                  <label className="text-xs font-semibold text-[#1E40AF] dark:text-[#38BDF8]">
+                  <Label className="text-xs font-semibold text-[#1E40AF] dark:text-[#38BDF8]">
                     {t('admin.keys.admin_label')}
-                  </label>
+                  </Label>
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => handleCopyKey(teamKeysConfig.adminMasterKey, 'admin')}
-                      className="text-[11px] text-[#1E40AF] dark:text-[#38BDF8] inline-flex items-center gap-1 hover:underline"
+                      className="text-[11px] text-[#1E40AF] dark:text-[#38BDF8] inline-flex items-center gap-1 hover:underline cursor-pointer"
                     >
                       {copiedKeyId === 'admin' ? (
                         <>
@@ -801,45 +772,49 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
                         </>
                       )}
                     </button>
-                    <span className="text-[#CBD5E1]">•</span>
+                    <span className="text-border">•</span>
                     <button
                       type="button"
                       onClick={() => handleRotateKey('admin')}
-                      className="text-[11px] text-[#64748B] hover:text-[#0F172A]"
+                      className="text-[11px] text-muted-foreground hover:text-foreground cursor-pointer"
                     >
                       {t('admin.keys.rotate')}
                     </button>
                   </div>
                 </div>
-                <input
+                <Input
                   type="text"
                   required
                   value={teamKeysConfig.adminMasterKey}
                   onChange={(e) =>
                     setTeamKeysConfig((prev) => ({ ...prev, adminMasterKey: e.target.value }))
                   }
-                  className="w-full px-3 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/60 dark:bg-[#111A2E] text-xs "
+                  className="h-8 text-xs font-mono"
                   dir="ltr"
                 />
-                <div className="text-[11px] text-[#64748B]">
+                <div className="text-[11px] text-muted-foreground">
                   {t('admin.keys.admin_hint')}
                 </div>
               </div>
 
-              <label className="flex items-start gap-2.5 p-3 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] cursor-pointer text-xs">
-                <input
-                  type="checkbox"
+              <div className="flex items-center justify-between gap-3 p-3 rounded-lg border border-border bg-card text-xs">
+                <Label
+                  htmlFor="admin-require-review-switch"
+                  className="text-xs leading-relaxed cursor-pointer"
+                >
+                  {t('admin.keys.require_review_toggle')}
+                </Label>
+                <Switch
+                  id="admin-require-review-switch"
                   checked={teamKeysConfig.requireReviewForWriters}
-                  onChange={(e) =>
+                  onCheckedChange={(checked) =>
                     setTeamKeysConfig((prev) => ({
                       ...prev,
-                      requireReviewForWriters: e.target.checked,
+                      requireReviewForWriters: checked,
                     }))
                   }
-                  className="mt-0.5 rounded border-[#1E40AF] text-[#1E40AF]"
                 />
-                <span>{t('admin.keys.require_review_toggle')}</span>
-              </label>
+              </div>
 
               {keysFeedback && (
                 <div className="p-2.5 rounded-lg border border-emerald-600/40 bg-emerald-500/10 text-xs text-emerald-800 dark:text-emerald-300">
@@ -848,17 +823,14 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
               )}
 
               {keysError && (
-                <div className="p-2.5 rounded-lg border border-red-500/40 bg-red-500/10 text-xs text-red-600">
+                <div className="p-2.5 rounded-lg border border-destructive/40 bg-destructive/10 text-xs text-destructive dark:text-[#F87171]">
                   {keysError}
                 </div>
               )}
 
-              <button
-                type="submit"
-                className="w-full py-2 px-4 rounded-lg bg-[#1E40AF] text-white text-xs font-semibold hover:bg-[#1E3A8A] transition-colors shadow-sm"
-              >
+              <Button type="submit" size="sm" className="w-full">
                 {t('admin.keys.save_btn')}
-              </button>
+              </Button>
             </form>
           </div>
 
@@ -874,52 +846,31 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
                 </p>
               </div>
 
-              <div className="flex items-center gap-1 p-1 rounded-xl bg-[#E2E8F0] dark:bg-[#1E293B]">
-                {(
-                  [
-                    {
-                      id: 'PENDING_REVIEW',
-                      label: t('admin.moderation.tab_pending', {
-                        count: toPersianDigits(
-                          moderationCounts.PENDING_REVIEW || 0
-                        ),
-                      }),
-                    },
-                    {
-                      id: 'REJECTED',
-                      label: t('admin.moderation.tab_rejected', {
-                        count: toPersianDigits(
-                          moderationCounts.REJECTED || 0
-                        ),
-                      }),
-                    },
-                    {
-                      id: 'RELEASED',
-                      label: t('admin.moderation.tab_released', {
-                        count: toPersianDigits(
-                          moderationCounts.RELEASED || 0
-                        ),
-                      }),
-                    },
-                  ] as const
-                ).map((tab) => (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => {
-                      setQueueFilter(tab.id);
-                      setModerationPage(1);
-                    }}
-                    className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                      queueFilter === tab.id
-                        ? 'bg-[#F8FAFC] dark:bg-[#0B111E] text-[#1E40AF] dark:text-[#38BDF8] shadow-2xs font-semibold'
-                        : 'text-[#64748B] hover:text-[#0F172A]'
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
-              </div>
+              <Tabs
+                value={queueFilter}
+                onValueChange={(val) => {
+                  setQueueFilter(val as 'PENDING_REVIEW' | 'REJECTED' | 'RELEASED');
+                  setModerationPage(1);
+                }}
+              >
+                <TabsList>
+                  <TabsTrigger value="PENDING_REVIEW">
+                    {t('admin.moderation.tab_pending', {
+                      count: toPersianDigits(moderationCounts.PENDING_REVIEW || 0),
+                    })}
+                  </TabsTrigger>
+                  <TabsTrigger value="REJECTED">
+                    {t('admin.moderation.tab_rejected', {
+                      count: toPersianDigits(moderationCounts.REJECTED || 0),
+                    })}
+                  </TabsTrigger>
+                  <TabsTrigger value="RELEASED">
+                    {t('admin.moderation.tab_released', {
+                      count: toPersianDigits(moderationCounts.RELEASED || 0),
+                    })}
+                  </TabsTrigger>
+                </TabsList>
+              </Tabs>
             </div>
 
             {moderationLoading && moderationPosts.length === 0 ? (
@@ -977,10 +928,11 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
                           </div>
 
                           <div className="flex items-center gap-2">
-                            <button
+                            <Button
                               type="button"
+                              variant="outline"
+                              size="xs"
                               onClick={() => void togglePostPreview(post.id)}
-                              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] text-xs font-medium text-[#475569] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-white"
                             >
                               <Eye className="w-3.5 h-3.5" />
                               <span>
@@ -988,15 +940,16 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
                                   ? t('admin.moderation.hide_preview')
                                   : t('admin.moderation.show_preview')}
                               </span>
-                            </button>
+                            </Button>
                             {onOpenEditor && (
-                              <button
+                              <Button
                                 type="button"
+                                variant="subtlePrimary"
+                                size="xs"
                                 onClick={() => onOpenEditor(post.id)}
-                                className="px-2.5 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] text-xs font-medium text-[#1E40AF] dark:text-[#38BDF8] hover:border-[#1E40AF]"
                               >
                                 {t('reader.edit_in_studio')}
-                              </button>
+                              </Button>
                             )}
                           </div>
                         </div>
@@ -1041,12 +994,12 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
                           </div>
                         )}
 
-                        <div className="pt-3 border-t border-[#E2E8F0] dark:border-[#1E293B] space-y-3">
+                        <div className="pt-3 border-t border-border space-y-3">
                           <div className="space-y-1">
-                            <label className="block text-[11px] font-medium text-[#64748B]">
+                            <Label className="text-[11px] text-muted-foreground">
                               {t('admin.moderation.note_label')}
-                            </label>
-                            <input
+                            </Label>
+                            <Input
                               type="text"
                               value={noteValue}
                               onChange={(e) =>
@@ -1056,30 +1009,31 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
                                 }))
                               }
                               placeholder={t('admin.moderation.note_placeholder')}
-                              className="w-full px-3 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/50 dark:bg-[#111A2E] text-xs"
+                              className="h-8 text-xs"
                             />
                           </div>
 
                           <div className="flex flex-wrap items-center justify-end gap-2.5">
-                            <button
+                            <Button
                               type="button"
+                              variant="destructiveOutline"
+                              size="sm"
                               disabled={isBusy}
                               onClick={() => handleReviewPost(post.id, 'REJECT')}
-                              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg border border-red-600/40 bg-red-600/10 text-red-700 dark:text-red-300 text-xs font-semibold hover:bg-red-600/20 disabled:opacity-50 transition-colors"
                             >
                               <XCircle className="w-3.5 h-3.5" />
                               <span>{t('admin.moderation.reject_btn')}</span>
-                            </button>
+                            </Button>
 
-                            <button
+                            <Button
                               type="button"
+                              size="sm"
                               disabled={isBusy}
                               onClick={() => handleReviewPost(post.id, 'APPROVE')}
-                              className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-[#1E40AF] text-white text-xs font-semibold hover:bg-[#1E3A8A] disabled:opacity-50 transition-colors shadow-sm"
                             >
                               <CheckCircle2 className="w-3.5 h-3.5" />
                               <span>{t('admin.moderation.approve_btn')}</span>
-                            </button>
+                            </Button>
                           </div>
                         </div>
                       </div>
@@ -1117,52 +1071,56 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
               </div>
 
               <div className="space-y-1">
-                <label className="block text-xs font-medium">{t('modal.auth.username')}</label>
-                <input
+                <Label>{t('modal.auth.username')}</Label>
+                <Input
                   type="text"
                   required
                   value={newUsername}
                   onChange={(e) => setNewUsername(e.target.value)}
                   placeholder="s_kiani"
-                  className="w-full px-3 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-xs "
+                  className="h-8 text-xs"
                   dir="ltr"
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="block text-xs font-medium">{t('modal.auth.display_name')}</label>
-                <input
+                <Label>{t('modal.auth.display_name')}</Label>
+                <Input
                   type="text"
                   required
                   value={newDisplayName}
                   onChange={(e) => setNewDisplayName(e.target.value)}
-                  className="w-full px-3 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-xs"
+                  className="h-8 text-xs"
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="block text-xs font-medium">{t('modal.auth.password')}</label>
-                <input
+                <Label>{t('modal.auth.password')}</Label>
+                <Input
                   type="password"
                   required
                   minLength={6}
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
-                  className="w-full px-3 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-xs "
+                  className="h-8 text-xs"
                   dir="ltr"
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="block text-xs font-medium">{t('admin.users.role_label')}</label>
-                <select
+                <Label>{t('admin.users.role_label')}</Label>
+                <Select
                   value={newRole}
-                  onChange={(e) => setNewRole(e.target.value as UserRole)}
-                  className="w-full px-3 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-xs"
+                  onValueChange={(val) => setNewRole(val as UserRole)}
                 >
-                  <option value="EDITOR">{t('app.role.editor')}</option>
-                  <option value="ADMIN">{t('app.role.admin')}</option>
-                </select>
+                  <SelectTrigger className="h-8 text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="EDITOR">{t('app.role.editor')}</SelectItem>
+                    <SelectItem value="ADMIN">{t('app.role.admin')}</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
 
               {userFeedback && (
@@ -1172,17 +1130,14 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
               )}
 
               {userError && (
-                <div className="p-2.5 rounded-lg border border-red-500/40 bg-red-500/10 text-xs text-red-600">
+                <div className="p-2.5 rounded-lg border border-destructive/40 bg-destructive/10 text-xs text-destructive dark:text-[#F87171]">
                   {userError}
                 </div>
               )}
 
-              <button
-                type="submit"
-                className="w-full py-2 px-4 rounded-lg bg-[#1E40AF] text-white text-xs font-medium hover:bg-[#1E3A8A] transition-colors shadow-sm"
-              >
+              <Button type="submit" size="sm" className="w-full">
                 {t('admin.users.create_btn')}
-              </button>
+              </Button>
             </form>
           </div>
 
@@ -1239,25 +1194,27 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
                         )}
                       </td>
                       <td className="py-2.5 px-4 text-left space-x-2 space-x-reverse">
-                        <button
+                        <Button
                           type="button"
+                          variant="outline"
+                          size="xs"
                           onClick={() => handleToggleUserRole(u)}
-                          className="px-2 py-1 rounded border border-[#E2E8F0] dark:border-[#1E293B] text-[11px] hover:border-[#1E40AF]"
                         >
                           {u.role === 'ADMIN'
                             ? t('admin.users.switch_to_editor')
                             : t('admin.users.switch_to_admin')}
-                        </button>
+                        </Button>
                         {u.username !== 'admin' && (
-                          <button
+                          <Button
                             type="button"
+                            variant="destructiveOutline"
+                            size="xs"
                             onClick={() => handleToggleUserActive(u)}
-                            className="px-2 py-1 rounded border border-[#E2E8F0] dark:border-[#1E293B] text-[11px] hover:border-red-600"
                           >
                             {u.isActive
                               ? t('admin.users.suspend_btn')
                               : t('admin.users.activate_btn')}
-                          </button>
+                          </Button>
                         )}
                       </td>
                     </tr>
@@ -1325,101 +1282,97 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
               </div>
 
               <div className="space-y-1">
-                <label className="block text-xs font-medium">{t('admin.fields.label_input')}</label>
-                <input
+                <Label>{t('admin.fields.label_input')}</Label>
+                <Input
                   type="text"
                   required
                   value={fieldLabel}
                   onChange={(e) => setFieldLabel(e.target.value)}
-                  className="w-full px-3 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-xs"
+                  className="h-8 text-xs"
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="block text-xs font-medium">{t('admin.fields.key_input')}</label>
-                <input
+                <Label>{t('admin.fields.key_input')}</Label>
+                <Input
                   type="text"
                   value={fieldName}
                   onChange={(e) => setFieldName(e.target.value)}
                   placeholder="historicalCentury"
-                  className="w-full px-3 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-xs "
+                  className="h-8 text-xs font-mono"
                   dir="ltr"
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="block text-xs font-medium">{t('admin.fields.type_input')}</label>
-                <select
+                <Label>{t('admin.fields.type_input')}</Label>
+                <Select
                   value={fieldType}
-                  onChange={(e) => setFieldType(e.target.value as FieldValueType)}
-                  className="w-full px-3 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-xs"
+                  onValueChange={(val) => setFieldType(val as FieldValueType)}
                 >
-                  <option value="STRING">STRING</option>
-                  <option value="NUMBER">NUMBER</option>
-                  <option value="DATE">DATE</option>
-                  <option value="KEYWORD">KEYWORD</option>
-                </select>
+                  <SelectTrigger className="h-8 text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="STRING">STRING</SelectItem>
+                    <SelectItem value="NUMBER">NUMBER</SelectItem>
+                    <SelectItem value="DATE">DATE</SelectItem>
+                    <SelectItem value="KEYWORD">KEYWORD</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
 
               {fieldType === 'KEYWORD' && (
                 <div className="space-y-1">
-                  <label className="block text-xs font-medium">
-                    {t('admin.fields.options_input')}
-                  </label>
-                  <input
+                  <Label>{t('admin.fields.options_input')}</Label>
+                  <Input
                     type="text"
                     value={fieldOptions}
                     onChange={(e) => setFieldOptions(e.target.value)}
-                    className="w-full px-3 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-xs"
+                    className="h-8 text-xs"
                   />
                 </div>
               )}
 
               {fieldError && (
-                <div className="p-2.5 rounded-lg border border-red-500/40 bg-red-500/10 text-xs text-red-600">
+                <div className="p-2.5 rounded-lg border border-destructive/40 bg-destructive/10 text-xs text-destructive dark:text-[#F87171]">
                   {fieldError}
                 </div>
               )}
 
-              <button
-                type="submit"
-                className="w-full inline-flex items-center justify-center gap-1.5 py-2 px-4 rounded-lg bg-[#1E40AF] text-white text-xs font-medium hover:bg-[#1E3A8A] shadow-sm"
-              >
+              <Button type="submit" size="sm" className="w-full">
                 <Plus className="w-3.5 h-3.5" />
                 <span>{t('admin.fields.add_btn')}</span>
-              </button>
+              </Button>
             </form>
 
             {/* Define Tag Form */}
             <form
               onSubmit={handleCreateTag}
-              className="p-5 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/70 dark:bg-[#111A2E] space-y-3"
+              className="p-5 rounded-xl border border-border bg-surface/60 space-y-3"
             >
               <div className="flex items-center gap-2">
                 <TagIcon className="w-4 h-4 text-[#1E40AF] dark:text-[#38BDF8]" />
                 <h2 className="text-sm font-semibold">{t('admin.tags.create_title')}</h2>
               </div>
               <div className="space-y-2.5">
-                <input
+                <Input
                   type="text"
                   value={newTagName}
                   onChange={(e) => setNewTagName(e.target.value)}
                   placeholder={t('admin.tags.name_placeholder')}
-                  className="w-full px-3 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-xs"
+                  className="h-8 text-xs"
                 />
-                <textarea
+                <Textarea
                   rows={2}
                   value={newTagDescription}
                   onChange={(e) => setNewTagDescription(e.target.value)}
                   placeholder={t('admin.tags.desc_placeholder')}
-                  className="w-full px-3 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B111E] text-xs leading-relaxed"
+                  className="text-xs leading-relaxed min-h-[60px]"
                 />
-                <button
-                  type="submit"
-                  className="w-full py-2 px-3.5 rounded-lg bg-[#1E40AF] text-white text-xs font-medium hover:bg-[#1E3A8A] whitespace-nowrap shadow-sm"
-                >
+                <Button type="submit" size="sm" className="w-full">
                   {t('admin.tags.add_btn')}
-                </button>
+                </Button>
               </div>
             </form>
           </div>
@@ -1598,11 +1551,12 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
               <p className="text-xs text-[#64748B]">{t('admin.analytics.subtitle')}</p>
             </div>
 
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               onClick={fetchCookieAnalytics}
               disabled={analyticsLoading}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9] dark:bg-[#111A2E] text-xs font-medium hover:border-[#1E40AF] transition-colors"
             >
               <RefreshCw
                 className={`w-3.5 h-3.5 text-[#1E40AF] dark:text-[#38BDF8] ${
@@ -1610,7 +1564,7 @@ export const AdminDashboardView: React.FC<AdminDashboardProps> = ({
                 }`}
               />
               <span>{t('admin.analytics.refresh_btn')}</span>
-            </button>
+            </Button>
           </div>
 
           {!analyticsData ? (

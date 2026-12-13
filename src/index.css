@@ -62,10 +62,19 @@
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
   --color-border: var(--border);
+  --color-input: var(--input);
   --color-ring: var(--ring);
   --color-surface: var(--surface);
   --color-surface-alt: var(--surface-alt);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
   --color-text-secondary: var(--text-secondary);
   --color-text-muted: var(--text-muted);
   --color-primary: var(--primary);
@@ -73,6 +82,8 @@
   --color-primary-foreground: var(--primary-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
   --color-warning: var(--warning);
   --color-warning-foreground: var(--warning-foreground);
   --color-danger: var(--danger);
@@ -82,12 +93,21 @@
 }
 
 :root {
-  /* 20 tokens: neutral + brand + status */
+  /* Cool Persian Blue & Slate-Tinted Alabaster — shadcn + editorial tokens */
   --background: #F8FAFC;
   --foreground: #0F172A;
+  --card: #FFFFFF;
+  --card-foreground: #0F172A;
+  --popover: #FFFFFF;
+  --popover-foreground: #0F172A;
   --surface: #F1F5F9;
   --surface-alt: #E2E8F0;
+  --secondary: #F1F5F9;
+  --secondary-foreground: #0F172A;
+  --muted: #F1F5F9;
+  --muted-foreground: #64748B;
   --border: #E2E8F0;
+  --input: #CBD5E1;
   --border-subtle: #CBD5E1;
   --text-secondary: #475569;
   --text-muted: #64748B;
@@ -96,6 +116,8 @@
   --primary-foreground: #F8FAFC;
   --accent: #E0F2FE;
   --accent-foreground: #1E3A8A;
+  --destructive: #DC2626;
+  --destructive-foreground: #FFFFFF;
   --warning: #CA8A04;
   --warning-foreground: #A16207;
   --danger: #DC2626;
@@ -103,15 +125,25 @@
   --success: #059669;
   --success-foreground: #047857;
   --ring: #1E40AF;
+  --radius: 0.5rem;
 }
 
 .dark {
-  /* 20 tokens: neutral + brand + status */
+  /* Deep Midnight Cobalt & Sky Blue — shadcn + editorial tokens */
   --background: #0B111E;
   --foreground: #F1F5F9;
+  --card: #111A2E;
+  --card-foreground: #F1F5F9;
+  --popover: #111A2E;
+  --popover-foreground: #F1F5F9;
   --surface: #111A2E;
   --surface-alt: #1E293B;
+  --secondary: #1E293B;
+  --secondary-foreground: #F1F5F9;
+  --muted: #111A2E;
+  --muted-foreground: #94A3B8;
   --border: #1E293B;
+  --input: #334155;
   --border-subtle: #334155;
   --text-secondary: #94A3B8;
   --text-muted: #64748B;
@@ -120,6 +152,8 @@
   --primary-foreground: #0B111E;
   --accent: #1E293B;
   --accent-foreground: #E0F2FE;
+  --destructive: #EF4444;
+  --destructive-foreground: #FFFFFF;
   --warning: #EAB308;
   --warning-foreground: #FACC15;
   --danger: #EF4444;

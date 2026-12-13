@@ -1,6 +1,5 @@
 import React, { useEffect, useState, useRef } from 'react';
 import {
-  X,
   Laptop,
   Smartphone,
   Terminal,
@@ -12,7 +11,6 @@ import {
   Copy,
   FileCode,
   HardDrive,
-  Cpu,
   Layers,
   ShieldCheck,
 } from 'lucide-react';
@@ -26,7 +24,16 @@ import {
 } from '../lib/offlineEngine';
 import { apiFetch, formatBytes } from '../lib/utils';
 import { t, toPersianDigits } from '../lib/i18n';
-import { Portal } from './Portal';
+import { Button, buttonVariants } from './ui/button';
+import { Badge } from './ui/badge';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from './ui/dialog';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs';
 
 interface TauriPlatformItem {
   id: 'windows' | 'linux' | 'macos' | 'android';
@@ -111,18 +118,6 @@ export const TauriOfflineModal: React.FC<TauriOfflineModalProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
-
-  useEffect(() => {
-    if (!isOpen) return;
     setOfflineEnabled(isOfflineLocalModeEnabled());
     setVaultStats(getOfflineVaultStats());
 
@@ -135,8 +130,6 @@ export const TauriOfflineModal: React.FC<TauriOfflineModalProps> = ({
       })
       .catch(() => {});
   }, [isOpen]);
-
-  if (!isOpen) return null;
 
   const platforms = blueprint?.platforms || DEFAULT_PLATFORMS;
   const activePlatformObj =
@@ -214,56 +207,34 @@ export const TauriOfflineModal: React.FC<TauriOfflineModalProps> = ({
   };
 
   return (
-    <Portal>
-      <div
-        className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4 font-sans-ui"
-        dir="rtl"
-      >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="tauri-modal-title"
-        className="w-full max-w-4xl max-h-[90vh] flex flex-col rounded-2xl bg-[#F8FAFC] dark:bg-[#0B111E] border border-[#E2E8F0] dark:border-[#1E293B] shadow-2xl overflow-hidden text-[#0F172A] dark:text-[#F1F5F9]"
-      >
-        {/* Modal Header */}
-        <div className="flex items-center justify-between gap-4 px-6 py-4 border-b border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9] dark:bg-[#111A2E]">
+    <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-w-4xl max-h-[90vh] flex flex-col p-0">
+        <DialogHeader className="py-4 px-5 sm:px-6">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl overflow-hidden shrink-0 shadow-xs border border-[#1E40AF]/20">
               <img src="/logo-gradient-bg.svg" alt="Folio App Icon" className="w-10 h-10 object-cover" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 id="tauri-modal-title" className="text-base font-serif-display font-bold">
-                  {t('tauri.modal.title')}
-                </h2>
-                <span className="px-2 py-0.5 text-[10px] font-mono rounded bg-[#1E40AF] text-white" dir="ltr">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <DialogTitle className="text-base">{t('tauri.modal.title')}</DialogTitle>
+                <Badge variant="default" className="font-mono text-[10px]" dir="ltr">
                   Tauri v2.12 + Rust
-                </span>
+                </Badge>
                 {isNativeTauri && (
-                  <span className="px-2 py-0.5 text-[10px] font-medium rounded bg-emerald-700 text-white">
+                  <Badge variant="success" className="text-[10px]">
                     {t('tauri.native_active')}
-                  </span>
+                  </Badge>
                 )}
               </div>
-              <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-0.5">
+              <DialogDescription className="mt-0.5">
                 {t('tauri.modal.subtitle')}
-              </p>
+              </DialogDescription>
             </div>
           </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-2 min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg text-[#64748B] hover:text-[#0F172A] dark:hover:text-white hover:bg-[#E2E8F0]/60 dark:hover:bg-[#1E293B] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E40AF]"
-            title={t('common.close')}
-            aria-label={t('common.close')}
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
+        </DialogHeader>
 
         {/* Live Offline Mode Switch Bar */}
-        <div className="px-6 py-3 bg-[#F1F5F9]/70 dark:bg-[#111A2E]/80 border-b border-[#E2E8F0] dark:border-[#1E293B] flex flex-wrap items-center justify-between gap-4">
+        <div className="px-5 sm:px-6 py-3 bg-surface/60 border-b border-border flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             {offlineEnabled || isNativeTauri ? (
               <div className="flex items-center gap-2 text-[#A16207] dark:text-[#EAB308] text-xs font-semibold">
@@ -280,27 +251,25 @@ export const TauriOfflineModal: React.FC<TauriOfflineModalProps> = ({
 
           <div className="flex flex-wrap items-center gap-2">
             {onOpenTeamSyncModal && (
-              <button
+              <Button
                 type="button"
+                variant="subtlePrimary"
+                size="sm"
                 onClick={() => {
                   onClose();
                   onOpenTeamSyncModal();
                 }}
-                className="px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-2 border border-[#1E40AF]/40 bg-[#1E40AF]/10 text-[#1E40AF] dark:text-[#38BDF8] hover:bg-[#1E40AF]/20 transition-colors"
               >
                 <Upload className="w-3.5 h-3.5" />
                 <span>{t('tauri.connect_team_btn')}</span>
-              </button>
+              </Button>
             )}
 
-            <button
+            <Button
               type="button"
+              variant={offlineEnabled ? 'amber' : 'default'}
+              size="sm"
               onClick={() => handleToggleOfflineMode(!offlineEnabled)}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-2 transition-colors ${
-                offlineEnabled
-                  ? 'bg-[#CA8A04] text-white hover:bg-[#A16207]'
-                  : 'bg-[#1E40AF] text-white hover:bg-[#1E3A8A]'
-              }`}
             >
               {offlineEnabled ? (
                 <>
@@ -313,58 +282,40 @@ export const TauriOfflineModal: React.FC<TauriOfflineModalProps> = ({
                   <span>{t('tauri.switch_to_offline')}</span>
                 </>
               )}
-            </button>
+            </Button>
           </div>
         </div>
 
-        {/* Navigation Tabs */}
-        <div className="px-6 pt-3 border-b border-[#E2E8F0] dark:border-[#1E293B] flex items-center gap-2 bg-[#F8FAFC] dark:bg-[#0B111E]">
-          <button
-            type="button"
-            onClick={() => setActiveTab('platforms')}
-            className={`px-4 py-2.5 text-xs font-semibold border-b-2 transition-colors flex items-center gap-2 ${
-              activeTab === 'platforms'
-                ? 'border-[#1E40AF] dark:border-[#38BDF8] text-[#1E40AF] dark:text-[#38BDF8]'
-                : 'border-transparent text-[#64748B] hover:text-[#0F172A] dark:hover:text-white'
-            }`}
-          >
-            <Laptop className="w-3.5 h-3.5" />
-            <span>{t('tauri.tab.platforms')}</span>
-          </button>
+        {/* Radix Tabs */}
+        <Tabs
+          value={activeTab}
+          onValueChange={(val) =>
+            setActiveTab(val as 'platforms' | 'offline-vault' | 'source-files')
+          }
+          className="flex-1 flex flex-col min-h-0"
+        >
+          <div className="px-5 sm:px-6 pt-3 pb-2.5 border-b border-border bg-background">
+            <TabsList className="w-full sm:w-auto justify-start">
+              <TabsTrigger value="platforms">
+                <Laptop className="w-3.5 h-3.5" />
+                <span>{t('tauri.tab.platforms')}</span>
+              </TabsTrigger>
+              <TabsTrigger value="offline-vault">
+                <HardDrive className="w-3.5 h-3.5" />
+                <span>
+                  {t('tauri.tab.vault', { count: toPersianDigits(vaultStats.postsCount) })}
+                </span>
+              </TabsTrigger>
+              <TabsTrigger value="source-files">
+                <FileCode className="w-3.5 h-3.5" />
+                <span>{t('tauri.tab.source_files')}</span>
+              </TabsTrigger>
+            </TabsList>
+          </div>
 
-          <button
-            type="button"
-            onClick={() => setActiveTab('offline-vault')}
-            className={`px-4 py-2.5 text-xs font-semibold border-b-2 transition-colors flex items-center gap-2 ${
-              activeTab === 'offline-vault'
-                ? 'border-[#1E40AF] dark:border-[#38BDF8] text-[#1E40AF] dark:text-[#38BDF8]'
-                : 'border-transparent text-[#64748B] hover:text-[#0F172A] dark:hover:text-white'
-            }`}
-          >
-            <HardDrive className="w-3.5 h-3.5" />
-            <span>
-              {t('tauri.tab.vault', { count: toPersianDigits(vaultStats.postsCount) })}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('source-files')}
-            className={`px-4 py-2.5 text-xs font-semibold border-b-2 transition-colors flex items-center gap-2 ${
-              activeTab === 'source-files'
-                ? 'border-[#1E40AF] dark:border-[#38BDF8] text-[#1E40AF] dark:text-[#38BDF8]'
-                : 'border-transparent text-[#64748B] hover:text-[#0F172A] dark:hover:text-white'
-            }`}
-          >
-            <FileCode className="w-3.5 h-3.5" />
-            <span>{t('tauri.tab.source_files')}</span>
-          </button>
-        </div>
-
-        {/* Modal Body */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-6">
-          {activeTab === 'platforms' && (
-            <>
+          {/* Modal Body */}
+          <div className="flex-1 overflow-y-auto p-5 sm:p-6">
+            <TabsContent value="platforms" className="space-y-6 mt-0">
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                 {platforms.map((p) => {
                   const isSelected = p.id === selectedPlatform;
@@ -374,10 +325,10 @@ export const TauriOfflineModal: React.FC<TauriOfflineModalProps> = ({
                       key={p.id}
                       type="button"
                       onClick={() => setSelectedPlatform(p.id)}
-                      className={`text-right p-4 rounded-xl border transition-all flex flex-col justify-between gap-3 ${
+                      className={`text-right p-4 rounded-xl border transition-all flex flex-col justify-between gap-3 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                         isSelected
                           ? 'border-[#1E40AF] dark:border-[#38BDF8] bg-[#1E40AF]/5 dark:bg-[#38BDF8]/10 shadow-xs'
-                          : 'border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/60 dark:bg-[#111A2E] hover:border-[#64748B]'
+                          : 'border-border bg-surface/60 hover:border-[#64748B]'
                       }`}
                     >
                       <div className="flex items-center justify-between">
@@ -385,18 +336,18 @@ export const TauriOfflineModal: React.FC<TauriOfflineModalProps> = ({
                           className={`w-5 h-5 ${
                             isSelected
                               ? 'text-[#1E40AF] dark:text-[#38BDF8]'
-                              : 'text-[#64748B]'
+                              : 'text-muted-foreground'
                           }`}
                         />
-                        <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-[#E2E8F0] dark:bg-[#1E293B] text-[#475569] dark:text-[#94A3B8]">
+                        <Badge variant="secondary" className="text-[10px] font-mono uppercase">
                           {p.id}
-                        </span>
+                        </Badge>
                       </div>
                       <div>
-                        <div className="text-xs font-bold text-[#0F172A] dark:text-[#F1F5F9]" dir="ltr">
+                        <div className="text-xs font-bold text-foreground" dir="ltr">
                           {p.name}
                         </div>
-                        <div className="text-[11px] text-[#64748B] dark:text-[#94A3B8] mt-1" dir="ltr">
+                        <div className="text-[11px] text-muted-foreground mt-1" dir="ltr">
                           {p.bundles.join(' • ')}
                         </div>
                       </div>
@@ -405,13 +356,13 @@ export const TauriOfflineModal: React.FC<TauriOfflineModalProps> = ({
                 })}
               </div>
 
-              <div className="rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/70 dark:bg-[#111A2E] p-5 space-y-4">
+              <div className="rounded-xl border border-border bg-surface/60 p-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-4">
                   <div>
-                    <h3 className="text-sm font-bold text-[#0F172A] dark:text-[#F1F5F9]">
+                    <h3 className="text-sm font-bold text-foreground">
                       {t('tauri.platform.guide_title', { name: activePlatformObj.name })}
                     </h3>
-                    <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-0.5">
+                    <p className="text-xs text-muted-foreground mt-0.5">
                       {t('tauri.platform.arch_label')}{' '}
                       <span className="font-mono text-[11px]" dir="ltr">
                         {activePlatformObj.architectures.join(', ')}
@@ -419,10 +370,10 @@ export const TauriOfflineModal: React.FC<TauriOfflineModalProps> = ({
                     </p>
                   </div>
 
-                  <button
+                  <Button
                     type="button"
+                    size="sm"
                     onClick={() => handleDownloadBuildScript(activePlatformObj)}
-                    className="px-3.5 py-2 rounded-lg bg-[#1E40AF] hover:bg-[#1E3A8A] text-white text-xs font-semibold flex items-center gap-2 shadow-xs"
                   >
                     <Download className="w-3.5 h-3.5" />
                     <span>
@@ -430,11 +381,11 @@ export const TauriOfflineModal: React.FC<TauriOfflineModalProps> = ({
                         ext: activePlatformObj.id === 'windows' ? '.ps1' : '.sh',
                       })}
                     </span>
-                  </button>
+                  </Button>
                 </div>
 
                 <div className="space-y-2">
-                  <div className="text-xs font-medium text-[#475569] dark:text-[#94A3B8]">
+                  <div className="text-xs font-medium text-text-secondary">
                     {t('tauri.platform.cli_label')}
                   </div>
                   <div
@@ -445,10 +396,12 @@ export const TauriOfflineModal: React.FC<TauriOfflineModalProps> = ({
                       <Terminal className="w-4 h-4 text-[#38BDF8] shrink-0" />
                       <span>{activePlatformObj.command}</span>
                     </div>
-                    <button
+                    <Button
                       type="button"
+                      variant="ghost"
+                      size="xs"
                       onClick={() => handleCopy(activePlatformObj.command, 'cmd')}
-                      className="px-2.5 py-1 rounded bg-[#1E293B] hover:bg-[#334155] text-[11px] flex items-center gap-1 shrink-0"
+                      className="bg-[#1E293B] hover:bg-[#334155] text-[#F1F5F9] hover:text-white shrink-0"
                     >
                       {copiedCmd === 'cmd' ? (
                         <>
@@ -461,21 +414,21 @@ export const TauriOfflineModal: React.FC<TauriOfflineModalProps> = ({
                           <span>Copy</span>
                         </>
                       )}
-                    </button>
+                    </Button>
                   </div>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
-                  <div className="p-3.5 rounded-lg bg-[#F8FAFC] dark:bg-[#0B111E] border border-[#E2E8F0] dark:border-[#1E293B]">
-                    <div className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+                  <div className="p-3.5 rounded-lg bg-card border border-border">
+                    <div className="text-[11px] text-muted-foreground">
                       {t('tauri.platform.bundles_label')}
                     </div>
                     <div className="text-xs font-semibold mt-1" dir="ltr">
                       {activePlatformObj.bundles.join('   |   ')}
                     </div>
                   </div>
-                  <div className="p-3.5 rounded-lg bg-[#F8FAFC] dark:bg-[#0B111E] border border-[#E2E8F0] dark:border-[#1E293B]">
-                    <div className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+                  <div className="p-3.5 rounded-lg bg-card border border-border">
+                    <div className="text-[11px] text-muted-foreground">
                       {t('tauri.platform.output_dir_label')}
                     </div>
                     <div className="text-xs font-mono mt-1 break-all" dir="ltr">
@@ -484,18 +437,16 @@ export const TauriOfflineModal: React.FC<TauriOfflineModalProps> = ({
                   </div>
                 </div>
               </div>
-            </>
-          )}
+            </TabsContent>
 
-          {activeTab === 'offline-vault' && (
-            <div className="space-y-5">
+            <TabsContent value="offline-vault" className="space-y-5 mt-0">
               <div className="rounded-xl border border-[#1E40AF]/30 dark:border-[#38BDF8]/30 bg-[#1E40AF]/5 dark:bg-[#38BDF8]/10 p-5 flex flex-wrap items-center justify-between gap-4">
                 <div className="space-y-1 max-w-xl">
                   <div className="flex items-center gap-2">
                     <ShieldCheck className="w-4 h-4 text-[#1E40AF] dark:text-[#38BDF8]" />
                     <h3 className="text-sm font-bold">{t('tauri.portable.title')}</h3>
                   </div>
-                  <p className="text-xs text-[#475569] dark:text-[#94A3B8] leading-relaxed">
+                  <p className="text-xs text-text-secondary leading-relaxed">
                     {t('tauri.portable.desc')}
                   </p>
                 </div>
@@ -503,7 +454,7 @@ export const TauriOfflineModal: React.FC<TauriOfflineModalProps> = ({
                 <a
                   href="/api/tauri/export-standalone-html"
                   download
-                  className="px-4 py-2.5 rounded-xl bg-[#1E40AF] hover:bg-[#1E3A8A] text-white text-xs font-semibold flex items-center gap-2 shadow-sm shrink-0"
+                  className={buttonVariants({ variant: 'default', size: 'default' })}
                 >
                   <Download className="w-4 h-4" />
                   <span>{t('tauri.portable.download_btn')}</span>
@@ -511,32 +462,32 @@ export const TauriOfflineModal: React.FC<TauriOfflineModalProps> = ({
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div className="p-4 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/60 dark:bg-[#111A2E]">
-                  <div className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+                <div className="p-4 rounded-xl border border-border bg-surface/60">
+                  <div className="text-[11px] text-muted-foreground">
                     {t('tauri.stats.posts')}
                   </div>
                   <div className="text-xl font-bold mt-1">
                     {t('common.articles_count', { count: toPersianDigits(vaultStats.postsCount) })}
                   </div>
                 </div>
-                <div className="p-4 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/60 dark:bg-[#111A2E]">
-                  <div className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+                <div className="p-4 rounded-xl border border-border bg-surface/60">
+                  <div className="text-[11px] text-muted-foreground">
                     {t('tauri.stats.tags')}
                   </div>
                   <div className="text-xl font-bold mt-1">
                     {toPersianDigits(vaultStats.tagsCount)}
                   </div>
                 </div>
-                <div className="p-4 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/60 dark:bg-[#111A2E]">
-                  <div className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+                <div className="p-4 rounded-xl border border-border bg-surface/60">
+                  <div className="text-[11px] text-muted-foreground">
                     {t('tauri.stats.notes')}
                   </div>
                   <div className="text-xl font-bold mt-1">
                     {t('common.notes_count', { count: toPersianDigits(vaultStats.notesCount) })}
                   </div>
                 </div>
-                <div className="p-4 rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/60 dark:bg-[#111A2E]">
-                  <div className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+                <div className="p-4 rounded-xl border border-border bg-surface/60">
+                  <div className="text-[11px] text-muted-foreground">
                     {t('tauri.stats.storage')}
                   </div>
                   <div className="text-xl font-bold mt-1">
@@ -545,33 +496,35 @@ export const TauriOfflineModal: React.FC<TauriOfflineModalProps> = ({
                 </div>
               </div>
 
-              <div className="rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F1F5F9]/50 dark:bg-[#111A2E] p-5 space-y-4">
+              <div className="rounded-xl border border-border bg-surface/50 p-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-4">
                   <div>
                     <h4 className="text-sm font-bold">{t('tauri.backup.title')}</h4>
-                    <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-0.5">
+                    <p className="text-xs text-muted-foreground mt-0.5">
                       {t('tauri.backup.desc')}
                     </p>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
-                    <button
+                    <Button
                       type="button"
+                      variant="default"
+                      size="sm"
                       onClick={handleExportLocalVaultJson}
-                      className="px-3.5 py-2 rounded-lg bg-[#0F172A] dark:bg-[#F1F5F9] text-white dark:text-[#0F172A] text-xs font-semibold flex items-center gap-2"
                     >
                       <Download className="w-3.5 h-3.5" />
                       <span>{t('tauri.backup.export_btn')}</span>
-                    </button>
+                    </Button>
 
-                    <button
+                    <Button
                       type="button"
+                      variant="outline"
+                      size="sm"
                       onClick={() => fileInputRef.current?.click()}
-                      className="px-3.5 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#1E293B] hover:bg-[#E2E8F0]/60 dark:hover:bg-[#1E293B] text-xs font-semibold flex items-center gap-2"
                     >
                       <Upload className="w-3.5 h-3.5" />
                       <span>{t('tauri.backup.import_btn')}</span>
-                    </button>
+                    </Button>
                     <input
                       ref={fileInputRef}
                       type="file"
@@ -587,18 +540,16 @@ export const TauriOfflineModal: React.FC<TauriOfflineModalProps> = ({
                     className={`p-3 rounded-lg text-xs font-medium ${
                       importStatus.ok
                         ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30'
-                        : 'bg-red-500/15 text-red-800 dark:text-red-300 border border-red-500/30'
+                        : 'bg-destructive/15 text-destructive dark:text-[#F87171] border border-destructive/30'
                     }`}
                   >
                     {importStatus.message}
                   </div>
                 )}
               </div>
-            </div>
-          )}
+            </TabsContent>
 
-          {activeTab === 'source-files' && (
-            <div className="space-y-4">
+            <TabsContent value="source-files" className="space-y-4 mt-0">
               <div className="flex flex-wrap items-center gap-2">
                 {Object.keys(
                   blueprint?.files || {
@@ -608,23 +559,21 @@ export const TauriOfflineModal: React.FC<TauriOfflineModalProps> = ({
                     '.github/workflows/tauri-release.yml': '',
                   }
                 ).map((fileKey) => (
-                  <button
+                  <Button
                     key={fileKey}
                     type="button"
+                    size="xs"
+                    variant={selectedFileKey === fileKey ? 'default' : 'outline'}
                     onClick={() => setSelectedFileKey(fileKey)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-mono transition-colors ${
-                      selectedFileKey === fileKey
-                        ? 'bg-[#1E40AF] text-white'
-                        : 'bg-[#F1F5F9] dark:bg-[#111A2E] text-[#475569] dark:text-[#94A3B8] border border-[#E2E8F0] dark:border-[#1E293B]'
-                    }`}
+                    className="font-mono"
                     dir="ltr"
                   >
                     {fileKey}
-                  </button>
+                  </Button>
                 ))}
               </div>
 
-              <div className="rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#0F172A] text-[#F1F5F9] overflow-hidden">
+              <div className="rounded-xl border border-border bg-[#0F172A] text-[#F1F5F9] overflow-hidden">
                 <div
                   className="px-4 py-2.5 bg-[#1E293B] border-b border-[#334155] flex items-center justify-between text-xs font-mono"
                   dir="ltr"
@@ -633,12 +582,14 @@ export const TauriOfflineModal: React.FC<TauriOfflineModalProps> = ({
                     <Layers className="w-3.5 h-3.5" />
                     {selectedFileKey}
                   </span>
-                  <button
+                  <Button
                     type="button"
+                    variant="ghost"
+                    size="xs"
                     onClick={() =>
                       handleCopy(blueprint?.files?.[selectedFileKey] || '', selectedFileKey)
                     }
-                    className="px-2.5 py-1 rounded bg-[#334155] hover:bg-[#475569] text-[11px] flex items-center gap-1"
+                    className="bg-[#334155] hover:bg-[#475569] text-[#F1F5F9] hover:text-white"
                   >
                     {copiedCmd === selectedFileKey ? (
                       <>
@@ -651,7 +602,7 @@ export const TauriOfflineModal: React.FC<TauriOfflineModalProps> = ({
                         <span>Copy</span>
                       </>
                     )}
-                  </button>
+                  </Button>
                 </div>
                 <pre
                   className="p-4 text-xs font-mono overflow-x-auto max-h-80 leading-relaxed text-[#E2E8F0]"
@@ -660,11 +611,10 @@ export const TauriOfflineModal: React.FC<TauriOfflineModalProps> = ({
                   {blueprint?.files?.[selectedFileKey] || t('tauri.source_placeholder')}
                 </pre>
               </div>
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
-    </Portal>
+            </TabsContent>
+          </div>
+        </Tabs>
+      </DialogContent>
+    </Dialog>
   );
 };

@@ -819,5 +819,12 @@
   "reader.notes.export_single_pdf": "خروجی PDF این یادداشت",
   "reader.notes.export_single_markdown": "خروجی Markdown این یادداشت",
   "reader.notes.export_empty": "یادداشتی برای دریافت خروجی ثبت نشده است",
-  "reader.notes.more_options": "گزینه‌های بیشتر یادداشت‌ها"
+  "reader.notes.more_options": "گزینه‌های بیشتر یادداشت‌ها",
+  "common.no_results": "نتیجه‌ای یافت نشد",
+  "app.footer.aria_label": "پاورقی نشریه و دسترسی‌های سریع",
+  "app.footer.reset_confirm_title": "بازنشانی حافظه و پیشینه مطالعه محلی",
+  "app.footer.reset_confirm_desc": "تمامی داده‌های موقت مطالعه، تنظیمات ذخیره‌شده در این مرورگر و پیشینه غیرهمگام‌سازی‌شده پاک خواهند شد. آیا مطمئن هستید؟",
+  "app.footer.reset_confirm_btn": "بله، بازنشانی شود",
+  "drawer.notes.export_title_all": "یادداشت‌های شخصی خواننده",
+  "drawer.notes.export_title_single": "یادداشت مطالعه"
 }
